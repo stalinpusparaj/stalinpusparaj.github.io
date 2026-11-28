@@ -1,5 +1,10 @@
 // Punjabi: Event Sky's English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Royal wedding": "ਸ਼ਾਹੀ ਵਿਆਹ",
+  "Fairy-light garden": "ਪਰੀ-ਰੌਸ਼ਨੀਆਂ ਵਾਲਾ ਬਾਗ਼",
+  "Festival main stage": "ਫ਼ੈਸਟੀਵਲ ਮੁੱਖ ਸਟੇਜ",
+  "Winter wonderland": "ਸਰਦੀਆਂ ਦੀ ਜਾਦੂਈ ਦੁਨੀਆ",
+  "Cosmic dome": "ਬ੍ਰਹਿਮੰਡ ਗੁੰਬਦ",
   "Auto (changes every 3 minutes)": "ਆਟੋ (ਹਰ 3 ਮਿੰਟ ਬਾਅਦ ਬਦਲਦਾ ਹੈ)",
   "Night sky (no stage)": "ਰਾਤ ਦਾ ਅਸਮਾਨ (ਸਟੇਜ ਤੋਂ ਬਿਨਾਂ)",
   "Stage: {0}": "ਸਟੇਜ: {0}",

@@ -33,6 +33,12 @@ Neon
 Gold curtain
 Laser
 Prism
+Royal wedding
+Fairy-light garden
+Festival main stage
+Diwali
+Winter wonderland
+Cosmic dome
 Night sky
 Auto
 Music on
@@ -364,18 +370,26 @@ Something went wrong. Try again.
   // occasion's colours, brighter while a guest's wish is on screen and in the finale. Still with reduced motion.
   let light = null, lightFor = '';
   // ---------- the 3D stage (event-stage.js): its look and what its LED wall shows ----------
-  const STAGE_LOOKS = ['neon', 'gold', 'laser', 'prism'];
-  const LOOK_CYCLE = ['auto', 'neon', 'gold', 'laser', 'prism', 'sky'];
-  const LOOK_NAME = { auto: 'Auto', neon: 'Neon', gold: 'Gold curtain', laser: 'Laser', prism: 'Prism', sky: 'Night sky' };
+  const STAGE_LOOKS = ['neon', 'gold', 'laser', 'prism', 'royal', 'garden', 'edm', 'diwali', 'winter', 'cosmic'];
+  const LOOK_CYCLE = ['auto'].concat(STAGE_LOOKS, ['sky']);
+  const LOOK_NAME = { auto: 'Auto', neon: 'Neon', gold: 'Gold curtain', laser: 'Laser', prism: 'Prism', royal: 'Royal wedding', garden: 'Fairy-light garden',
+    edm: 'Festival main stage', diwali: 'Diwali', winter: 'Winter wonderland', cosmic: 'Cosmic dome', sky: 'Night sky' };
   // Auto starts from the occasion's look and moves to the next every 3 minutes (server time: every screen agrees).
-  const TPL_LOOK = { wedding: 'gold', anniversary: 'gold', proposal: 'gold', birthday: 'neon', party: 'neon', graduation: 'prism', corporate: 'laser' };
+  // Auto: the stages that suit the occasion, one after another (every screen agrees: server time).
+  const AUTO = {
+    wedding: ['royal', 'gold', 'garden', 'prism'], anniversary: ['royal', 'garden', 'gold', 'prism'], proposal: ['garden', 'royal', 'prism'],
+    valentine: ['garden', 'prism', 'royal'], birthday: ['neon', 'edm', 'prism', 'cosmic', 'laser'], party: ['edm', 'neon', 'laser', 'cosmic', 'prism'],
+    graduation: ['prism', 'cosmic', 'neon', 'laser'], corporate: ['laser', 'neon', 'cosmic', 'prism'], diwali: ['diwali', 'royal', 'gold'],
+    christmas: ['winter', 'cosmic', 'gold'], newyear: ['winter', 'edm', 'cosmic', 'neon'], mothersday: ['garden', 'royal', 'prism'], fathersday: ['garden', 'laser', 'prism'],
+  };
+  const AUTO_DEFAULT = ['neon', 'prism', 'gold', 'garden', 'cosmic'];
   // The host's choice (live.wall.sg, set in the console's Screens or with V / Stage on any screen), shared by every screen.
   const lookPref = () => (LOOK_CYCLE.includes(S.wall.sg) ? S.wall.sg : 'auto');
   function lookAt(T) {
     if (!window.EStage || S.role === 'slides') return 'sky';
     if (lookPref() !== 'auto') return lookPref();
-    const first = Math.max(0, STAGE_LOOKS.indexOf(TPL_LOOK[(S.pub && S.pub.tp) || ''] || 'neon'));
-    return STAGE_LOOKS[(first + Math.floor(Math.max(0, T) / 180000)) % STAGE_LOOKS.length];
+    const list = AUTO[(S.pub && S.pub.tp) || ''] || AUTO_DEFAULT;
+    return list[Math.floor(Math.max(0, T) / 180000) % list.length];
   }
   function cycleLook() {
     const sg = LOOK_CYCLE[(LOOK_CYCLE.indexOf(lookPref()) + 1) % LOOK_CYCLE.length];
@@ -834,12 +848,19 @@ Something went wrong. Try again.
   function slideSkyAct(p, s, a, side) {
     const h = hash(p.seed, `sky${s}:${side}`);
     if (h % 5 === 4) return null;
-    return window.EFX.burst({ id: `sky:${s}:${side}`, t: a + 500 + side * 2200 + (h >>> 8) % 1400, x: (side ? 0.56 : 0.1) + ((h >>> 4) % 34) / 100, y: 0.09 + ((h >>> 12) % 8) / 100, kind: KINDS[(h >>> 16) % KINDS.length], hue: HUES[(h >>> 20) % HUES.length], size: 0.85, bright: true, rocket: true });
+    const sh = showAt(a);
+    return window.EFX.burst({ id: `sky:${s}:${side}`, t: a + 500 + side * 2200 + (h >>> 8) % 1400, x: (side ? 0.56 : 0.1) + ((h >>> 4) % 34) / 100, y: 0.09 + ((h >>> 12) % 8) / 100, kind: sh.kinds[(h >>> 16) % sh.kinds.length], hue: sh.hues[(h >>> 20) % sh.hues.length], size: 0.85, bright: true, rocket: true });
   }
   function ambientAct(p, s, a) {
     const h = hash(p.seed, `amb${s}`);
-    if (h % 4 > 1) return null;
-    return window.EFX.burst({ id: `amb:${s}`, t: a + 900 + (h >>> 8) % 1500, x: 0.15 + ((h >>> 4) % 70) / 100, y: 0.16 + ((h >>> 12) % 18) / 100, kind: KINDS[(h >>> 16) % KINDS.length], hue: HUES[(h >>> 20) % HUES.length], size: 0.8, bright: false, rocket: true });
+    const sh = showAt(a);
+    if ((h % 100) / 100 >= 0.5 * sh.busy) return null;
+    return window.EFX.burst({ id: `amb:${s}`, t: a + 900 + (h >>> 8) % 1500, x: 0.15 + ((h >>> 4) % 70) / 100, y: 0.16 + ((h >>> 12) % 18) / 100, kind: sh.kinds[(h >>> 16) % sh.kinds.length], hue: sh.hues[(h >>> 20) % sh.hues.length], size: 0.8, bright: false, rocket: true });
+  }
+  // The stage's own firework show (event-stage.js SHOWS); the night sky keeps the full mix.
+  function showAt(T) {
+    const lk = lookAt(T), sh = window.EStage && window.EStage.SHOWS && window.EStage.SHOWS[lk];
+    return sh || { kinds: KINDS, hues: HUES, busy: 1 };
   }
   function finalePhotos(p, need) {
     const fin = finAt();

@@ -1,5 +1,10 @@
 // Kannada: Event Sky’s English UI text to its translation (see i18n.js; master list tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Royal wedding": "ರಾಜವೈಭವದ ಮದುವೆ",
+  "Fairy-light garden": "ದೀಪಗಳ ಉದ್ಯಾನ",
+  "Festival main stage": "ಉತ್ಸವದ ಮುಖ್ಯ ವೇದಿಕೆ",
+  "Winter wonderland": "ಚಳಿಗಾಲದ ಮಾಯಾಲೋಕ",
+  "Cosmic dome": "ಬ್ರಹ್ಮಾಂಡ ಗುಮ್ಮಟ",
   "Auto (changes every 3 minutes)": "ಸ್ವಯಂ (ಪ್ರತಿ 3 ನಿಮಿಷಕ್ಕೆ ಬದಲಾಗುತ್ತದೆ)",
   "Night sky (no stage)": "ರಾತ್ರಿಯ ಆಕಾಶ (ವೇದಿಕೆ ಇಲ್ಲ)",
   "Stage: {0}": "ವೇದಿಕೆ: {0}",

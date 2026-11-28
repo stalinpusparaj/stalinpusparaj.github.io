@@ -42,6 +42,60 @@
     },
   };
 
+  // Six more looks, each with its own set, lasers, lights and firework show (lpat: laser pattern, light: light layer,
+  // leds: LED wall patterns, show: the sky's fireworks).
+  Object.assign(LOOKS, {
+    royal: {
+      sky: ['#140a02', '#3a2208', '#5a3a10'], led: [[255, 196, 90], [255, 150, 60], [255, 236, 190]], beam: [[255, 226, 160], [255, 200, 120]],
+      laser: [[255, 200, 90], [255, 150, 70]], neon: [[255, 205, 110], [255, 120, 80]], side: 'none', stars: 0, floor: [70, 40, 10], up: 0.2,
+    },
+    garden: {
+      sky: ['#04141a', '#0a2a30', '#183a2a'], led: [[255, 226, 180], [255, 160, 200], [170, 240, 190]], beam: [[255, 236, 200], [255, 190, 220]],
+      laser: [[200, 255, 210], [255, 200, 230]], neon: [[255, 220, 170], [255, 150, 200]], side: 'none', stars: 0.6, floor: [20, 40, 24], up: 0.1,
+    },
+    edm: {
+      sky: ['#010612', '#031a3a', '#062a40'], led: [[60, 160, 255], [180, 255, 60], [255, 255, 255]], beam: [[220, 240, 255], [150, 255, 120]],
+      laser: [[120, 255, 80], [60, 200, 255], [255, 255, 255]], neon: [[60, 170, 255], [170, 255, 60]], side: 'none', stars: 0.3, floor: [6, 30, 60], up: 0.7, lasers: 2,
+    },
+    diwali: {
+      sky: ['#140404', '#3a0e10', '#5a1a0a'], led: [[255, 150, 30], [255, 60, 150], [255, 210, 80]], beam: [[255, 200, 120], [255, 150, 90]],
+      laser: [[255, 140, 30], [255, 70, 160], [255, 220, 80]], neon: [[255, 160, 40], [255, 70, 160]], side: 'none', stars: 0.3, floor: [70, 20, 10], up: 0.3,
+    },
+    winter: {
+      sky: ['#020a1a', '#0a1e3a', '#1a3050'], led: [[170, 220, 255], [255, 255, 255], [255, 90, 90]], beam: [[210, 235, 255], [255, 255, 255]],
+      laser: [[200, 235, 255], [255, 255, 255], [255, 110, 110]], neon: [[150, 210, 255], [255, 110, 110]], side: 'none', stars: 0.8, floor: [20, 40, 70], up: 0.3,
+    },
+    cosmic: {
+      sky: ['#05021a', '#120838', '#1a0a3a'], led: [[150, 90, 255], [60, 230, 220], [255, 80, 200]], beam: [[160, 120, 255], [80, 230, 220]],
+      laser: [[170, 110, 255], [60, 235, 220], [255, 90, 210]], neon: [[160, 110, 255], [60, 230, 220]], side: 'none', stars: 1, floor: [24, 10, 60], up: 0.8,
+    },
+  });
+  const STYLE = {
+    neon: { lpat: 'fan', light: 'beams', leds: ['wave', 'rings', 'chase', 'bars', 'sparkle'] },
+    gold: { lpat: 'fan', light: 'beams', leds: ['rings', 'sparkle', 'wave'] },
+    laser: { lpat: 'fan', light: 'beams', leds: ['bars', 'chase', 'rings'] },
+    prism: { lpat: 'cross', light: 'beams', leds: ['rings', 'wave', 'sparkle'] },
+    royal: { lpat: 'canopy', light: 'twinkle', leds: ['mandala', 'sparkle', 'rings'] },
+    garden: { lpat: 'mist', light: 'twinkle', leds: ['sparkle', 'wave', 'mandala'] },
+    edm: { lpat: 'tunnel', light: 'strobe', leds: ['bars', 'chase', 'rings'] },
+    diwali: { lpat: 'fan', light: 'flicker', leds: ['mandala', 'rings', 'sparkle'] },
+    winter: { lpat: 'scan', light: 'snow', leds: ['snow', 'sparkle', 'wave'] },
+    cosmic: { lpat: 'web', light: 'aurora', leds: ['rings', 'wave', 'sparkle'] },
+  };
+  // Each stage's own firework show over it: which shells and colours (hues as event-fx.js), and how busy the sky is.
+  const SHOWS = {
+    neon: { kinds: ['peony', 'ring', 'chrysanthemum'], hues: [205, 285, 330], busy: 1 },
+    gold: { kinds: ['kamuro', 'willow', 'peony'], hues: [42, 52, 22], busy: 1 },
+    laser: { kinds: ['chrysanthemum', 'palm', 'ring'], hues: [175, 330, 22, 140], busy: 1.2 },
+    prism: { kinds: ['peony', 'ring', 'heart'], hues: [285, 330, 205], busy: 1 },
+    royal: { kinds: ['kamuro', 'willow', 'heart'], hues: [42, 52, 350], busy: 0.9 },
+    garden: { kinds: ['peony', 'heart', 'chrysanthemum'], hues: [330, 140, 52, 175], busy: 0.8 },
+    edm: { kinds: ['chrysanthemum', 'palm', 'ring'], hues: [205, 140, 175, 52], busy: 1.6 },
+    diwali: { kinds: ['chrysanthemum', 'peony', 'palm', 'kamuro'], hues: [22, 42, 52, 330], busy: 1.3 },
+    winter: { kinds: ['ring', 'peony', 'kamuro'], hues: [205, 175, 350, 42], busy: 1 },
+    cosmic: { kinds: ['ring', 'chrysanthemum', 'willow'], hues: [285, 175, 205], busy: 1 },
+  };
+
   // ---------------------------------------------------------------------------------------------------- camera ---
   function camera(w, h, t, o) {
     const s = o.reduced ? 0 : t / 1000;
@@ -97,7 +151,8 @@
   const PATTERNS = ['wave', 'rings', 'chase', 'bars', 'sparkle'];
   function paintLeds(t, o, L, seed) {
     ensureTex();
-    const P = PATTERNS[(Math.floor(t / 9000) + seed) % PATTERNS.length], s = t / 1000;
+    const list = (STYLE[o.look] && STYLE[o.look].leds) || PATTERNS;
+    const P = list[(Math.floor(t / 9000) + seed) % list.length], s = t / 1000;
     const px = photoGrid(o.photo), mix = px ? clamp(+o.mix || 0, 0, 1) * 0.9 : 0;
     const lvl = (o.finale ? 1 : 0.62 + 0.38 * clamp(+o.boost || 0, 0, 1)) * (L.marquee ? 0.75 : 1);
     const td = texImg.data, gd = glowImg.data, TW = LC * CELL, pal = L.led, np = pal.length;
@@ -110,6 +165,8 @@
         if (P === 'wave') { b = 0.5 + 0.5 * Math.sin(u * 9 + s * 2.2) * Math.sin(v * 5 - s * 1.4); ci = (u + s * 0.05) * np; }
         else if (P === 'rings') { const d = Math.hypot((u - 0.5) * 2.1, v - 0.5); b = 0.5 + 0.5 * Math.sin(d * 22 - s * 3.2); ci = d * 3 + s * 0.2; }
         else if (P === 'chase') { b = ((u * 10 - s * 1.6) % 1 + 1) % 1 < 0.38 ? 1 : 0.06; ci = Math.floor(u * 10 - s * 1.6); }
+        else if (P === 'mandala') { const dx = (u - 0.5) * 2.1, dy = v - 0.5, d = Math.hypot(dx, dy), an = Math.atan2(dy, dx); b = 0.5 + 0.5 * Math.cos(an * 8 + s * 0.8) * Math.sin(d * 14 - s * 1.5); b = b > 0.55 ? b : 0.06; ci = d * 4; }
+        else if (P === 'snow') { const fall = (v + s * (0.12 + (i % 5) * 0.03)) % 1; b = h01(i, Math.floor(fall * LR), 11) > 0.9 ? 1 : 0.05; ci = i % np; }
         else if (P === 'bars') { const hgt = 0.25 + 0.7 * Math.abs(Math.sin(s * (1.3 + (i % 7) * 0.31) + i * 0.7)); b = 1 - v < hgt ? 0.9 : 0.05; ci = i / 8; }
         else { b = h01(i, j, Math.floor(s * 7)) > 0.82 ? 1 : 0.07; ci = h01(j, i, 3) * np; }
         const c0 = pal[((Math.floor(ci) % np) + np) % np];
@@ -166,6 +223,12 @@
     gold: [{ f: 'gold-a', scr: [0.31, 0.3, 0.69, 0.68], pod: [0.5, 0.84] }, { f: 'gold-b', scr: [0.28, 0.25, 0.72, 0.74], pod: [0.52, 0.8] }],
     laser: [{ f: 'laser-a', scr: [0.42, 0.44, 0.65, 0.73], pod: [0.5, 0.84] }, { f: 'laser-b', scr: [0.38, 0.46, 0.62, 0.73], pod: [0.55, 0.86] }],
     prism: [{ f: 'prism-a', scr: [0.36, 0.29, 0.64, 0.57], pod: [0.45, 0.86] }, { f: 'prism-b', scr: [0.35, 0.36, 0.65, 0.64], pod: [0.5, 0.83] }],
+    royal: [{ f: 'royal-a', scr: [0.359, 0.346, 0.644, 0.682], pod: [0.5, 0.822] }, { f: 'royal-b', scr: [0.37, 0.3, 0.63, 0.62], pod: [0.5, 0.76] }],
+    garden: [{ f: 'garden-a', scr: [0.36, 0.36, 0.64, 0.72], pod: [0.5, 0.86] }, { f: 'garden-b', scr: [0.35, 0.318, 0.653, 0.693], pod: [0.5, 0.833] }],
+    edm: [{ f: 'edm-a', scr: [0.37, 0.38, 0.63, 0.72], pod: [0.5, 0.86] }, { f: 'edm-b', scr: [0.38, 0.36, 0.62, 0.7], pod: [0.5, 0.84] }],
+    diwali: [{ f: 'diwali-a', scr: [0.341, 0.302, 0.659, 0.609], pod: [0.5, 0.749] }, { f: 'diwali-b', scr: [0.359, 0.318, 0.641, 0.615], pod: [0.5, 0.755] }],
+    winter: [{ f: 'winter-a', scr: [0.344, 0.335, 0.656, 0.665], pod: [0.5, 0.805] }, { f: 'winter-b', scr: [0.344, 0.358, 0.659, 0.698], pod: [0.5, 0.838] }],
+    cosmic: [{ f: 'cosmic-a', scr: [0.366, 0.363, 0.634, 0.637], pod: [0.5, 0.777] }, { f: 'cosmic-b', scr: [0.369, 0.324, 0.631, 0.709], pod: [0.5, 0.849] }],
   };
   const picCache = new Map();
   function pic(name) {
@@ -218,16 +281,10 @@
   }
   // Over the photos, on a painted set: beams from above, lasers and spark fountains from beside its podium.
   function overPic(g, w, h, t, o, L, set, lvl, boost) {
-    const q = place(w, h, t, o, set), s = t / 1000, [px, py] = q.pod;
+    const q = place(w, h, t, o, set), s = t / 1000, [px, py] = q.pod, st = STYLE[o.look] || STYLE.neon;
     g.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 6; i++) { // moving heads above the frame
-      const hx = w * (0.08 + 0.168 * i), hy = -h * 0.02, col = L.beam[i % L.beam.length];
-      const an = Math.PI / 2 + Math.sin(s * (0.35 + 0.06 * i) + i * 1.3) * 0.55, len = h * 1.05;
-      const tx = hx + Math.cos(an) * len, ty = hy + Math.sin(an) * len, we = h * 0.09, nx = -Math.sin(an), ny = Math.cos(an);
-      const bg = g.createLinearGradient(hx, hy, tx, ty);
-      bg.addColorStop(0, rgba(col, 0.32 * lvl)); bg.addColorStop(0.7, rgba(col, 0.07 * lvl)); bg.addColorStop(1, rgba(col, 0));
-      g.fillStyle = bg; g.beginPath(); g.moveTo(hx + nx * 3, hy + ny * 3); g.lineTo(tx + nx * we, ty + ny * we); g.lineTo(tx - nx * we, ty - ny * we); g.lineTo(hx - nx * 3, hy - ny * 3); g.closePath(); g.fill();
-    }
+    lightLayer(g, w, h, s, L, st.light, lvl, q);
+    if (st.lpat !== 'fan') { laserPattern(g, w, h, s, L, st.lpat, lvl, q, o); sparksAt(g, w, h, s, px, py, o.finale ? 1 : boost); g.globalCompositeOperation = 'source-over'; return; }
     const sets = (L.lasers || 1) * (o.finale ? 2 : 1), M = Math.min(w, h);
     for (let e = 0; e < 2 + sets; e++) { // lasers fanning up from beside the podium
       const side = e % 2 ? 1 : -1, ex = px + side * w * (0.16 + 0.06 * Math.floor(e / 2)), ey = py, col = L.laser[e % L.laser.length];
@@ -242,7 +299,12 @@
       eg.addColorStop(0, `rgba(255,255,255,${lvl})`); eg.addColorStop(0.4, rgba(col, 0.6 * lvl)); eg.addColorStop(1, rgba(col, 0));
       g.fillStyle = eg; g.fillRect(ex - r * 3, ey - r * 3, r * 6, r * 6);
     }
-    const k = o.finale ? 1 : boost; // cold sparks beside the podium on an entrance and in the finale
+    sparksAt(g, w, h, s, px, py, o.finale ? 1 : boost);
+    g.globalCompositeOperation = 'source-over';
+  }
+  // Cold sparks beside the podium on an entrance and in the finale (screen space).
+  function sparksAt(g, w, h, s, px, py, k) {
+    const M = Math.min(w, h);
     if (k > 0) {
       g.lineCap = 'round';
       for (const side of [-1, 1]) {
@@ -258,6 +320,112 @@
       }
     }
     g.globalCompositeOperation = 'source-over';
+  }
+
+  // The light layer over a painted set: moving heads, chandelier / fairy twinkle, a soft strobe chase, diya flicker,
+  // falling snow or aurora ribbons. Kept gentle: nothing flashes the whole screen (flash safety, §4.24).
+  function lightLayer(g, w, h, s, L, kind, lvl, q) {
+    if (kind === 'beams' || kind === 'strobe') {
+    for (let i = 0; i < 6; i++) { // moving heads above the frame
+        const hx = w * (0.08 + 0.168 * i), hy = -h * 0.02, col = L.beam[i % L.beam.length];
+        const an = Math.PI / 2 + Math.sin(s * (0.35 + 0.06 * i) + i * 1.3) * 0.55, len = h * 1.05;
+        const tx = hx + Math.cos(an) * len, ty = hy + Math.sin(an) * len, we = h * 0.09, nx = -Math.sin(an), ny = Math.cos(an);
+        const bg = g.createLinearGradient(hx, hy, tx, ty);
+        bg.addColorStop(0, rgba(col, 0.32 * lvl)); bg.addColorStop(0.7, rgba(col, 0.07 * lvl)); bg.addColorStop(1, rgba(col, 0));
+        g.fillStyle = bg; g.beginPath(); g.moveTo(hx + nx * 3, hy + ny * 3); g.lineTo(tx + nx * we, ty + ny * we); g.lineTo(tx - nx * we, ty - ny * we); g.lineTo(hx - nx * 3, hy - ny * 3); g.closePath(); g.fill();
+      }
+    }
+    if (kind === 'strobe') { // white bars chasing across, at most twice a second, never brighter than a quarter
+      const n = 8, ph = Math.floor(s * 2);
+      for (let i = 0; i < n; i++) {
+        if ((i + ph) % 4) continue;
+        const x = (w * (i + 0.5)) / n, bg = g.createLinearGradient(x, 0, x, h * 0.7);
+        bg.addColorStop(0, `rgba(255,255,255,${0.22 * lvl})`); bg.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = bg; g.fillRect(x - w * 0.012, 0, w * 0.024, h * 0.7);
+      }
+    } else if (kind === 'twinkle') { // chandeliers and fairy lights: points along the top and the frame
+      const n = 110, M = Math.min(w, h);
+      for (let i = 0; i < n; i++) {
+        const x = w * h01(i, 1, 5), y = i < 80 ? h * (0.04 + 0.38 * h01(i, 2, 5)) : q.scr[1] + (q.scr[3] - q.scr[1]) * h01(i, 3, 5);
+        const xx = i < 80 ? x : (h01(i, 4, 5) < 0.5 ? q.scr[0] - M * 0.02 : q.scr[2] + M * 0.02);
+        const a = Math.pow(Math.max(0, Math.sin(s * (1.2 + 2.2 * h01(i, 6, 5)) + i * 1.7)), 6) * lvl, r = M * (0.004 + 0.006 * h01(i, 7, 5));
+        if (a < 0.03) continue;
+        const col = L.led[i % L.led.length], gr = g.createRadialGradient(xx, y, 0, xx, y, r * 4);
+        gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(0.3, rgba(col, 0.6 * a)); gr.addColorStop(1, rgba(col, 0));
+        g.fillStyle = gr; g.fillRect(xx - r * 4, y - r * 4, r * 8, r * 8);
+        g.fillStyle = `rgba(255,255,255,${0.5 * a})`; g.fillRect(xx - r * 3, y - 0.5, r * 6, 1); g.fillRect(xx - 0.5, y - r * 3, 1, r * 6);
+      }
+    } else if (kind === 'flicker') { // diyas: warm flames along the steps that breathe and flicker
+      const n = 46, M = Math.min(w, h), y0 = Math.min(h * 0.96, q.pod[1] + M * 0.02);
+      for (let i = 0; i < n; i++) {
+        const x = w * (0.02 + 0.96 * (i + 0.5) / n), y = y0 + M * 0.05 * h01(i, 8, 2) - M * 0.03 * (Math.abs(i / n - 0.5) < 0.2 ? 1 : 0);
+        const f = 0.6 + 0.25 * Math.sin(s * (7 + 5 * h01(i, 9, 2)) + i) + 0.15 * Math.sin(s * 13.1 + i * 3), r = M * 0.018 * f;
+        const gr = g.createRadialGradient(x, y, 0, x, y, r * 3);
+        gr.addColorStop(0, `rgba(255,240,190,${0.9 * lvl * f})`); gr.addColorStop(0.3, `rgba(255,150,40,${0.5 * lvl * f})`); gr.addColorStop(1, 'rgba(255,90,20,0)');
+        g.fillStyle = gr; g.fillRect(x - r * 3, y - r * 3, r * 6, r * 6);
+      }
+    } else if (kind === 'snow') { // falling snow over the set
+      const n = 140, M = Math.min(w, h);
+      for (let i = 0; i < n; i++) {
+        const sp = 0.05 + 0.08 * h01(i, 10, 3), y = ((h01(i, 11, 3) + s * sp) % 1) * h, x = w * h01(i, 12, 3) + Math.sin(s * 0.8 + i) * M * 0.02, r = M * (0.002 + 0.004 * h01(i, 13, 3));
+        g.fillStyle = `rgba(235,245,255,${0.55 * lvl})`; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+      }
+    } else if (kind === 'aurora') { // ribbons of aurora across the dome
+      for (let b = 0; b < 3; b++) {
+        const col = L.led[b % L.led.length], base = h * (0.08 + 0.1 * b);
+        g.beginPath(); g.moveTo(0, base);
+        for (let x = 0; x <= w; x += w / 24) g.lineTo(x, base + Math.sin(x / w * 6 + s * (0.5 + 0.2 * b) + b) * h * 0.05);
+        g.lineTo(w, base + h * 0.16); g.lineTo(0, base + h * 0.16); g.closePath();
+        const ag = g.createLinearGradient(0, base - h * 0.05, 0, base + h * 0.16);
+        ag.addColorStop(0, rgba(col, 0)); ag.addColorStop(0.35, rgba(col, (0.16 + 0.06 * Math.sin(s * 0.7 + b)) * lvl)); ag.addColorStop(1, rgba(col, 0));
+        g.fillStyle = ag; g.fill();
+      }
+    }
+  }
+  // Laser patterns other than the podium fans: crossing from the top corners, a canopy from the sides, a low mist
+  // sheet, a rotating tunnel from the screen, scanning sheets, or a constellation web.
+  function laserPattern(g, w, h, s, L, kind, lvl, q, o) {
+    const M = Math.min(w, h), [px, py] = q.pod, cx = (q.scr[0] + q.scr[2]) / 2, cy = (q.scr[1] + q.scr[3]) / 2, fin = o.finale ? 1.4 : 1;
+    const line = (x0, y0, x1, y1, col, a) => {
+      g.strokeStyle = rgba(col, 0.1 * a); g.lineWidth = Math.max(3, M * 0.006); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+      g.strokeStyle = rgba(col, 0.7 * a); g.lineWidth = Math.max(1, M * 0.0016); g.stroke();
+    };
+    const dot = (x, y, col) => { const r = M * 0.012, eg = g.createRadialGradient(x, y, 0, x, y, r * 3); eg.addColorStop(0, `rgba(255,255,255,${lvl})`); eg.addColorStop(0.4, rgba(col, 0.6 * lvl)); eg.addColorStop(1, rgba(col, 0)); g.fillStyle = eg; g.fillRect(x - r * 3, y - r * 3, r * 6, r * 6); };
+    if (kind === 'cross') {
+      for (const [ex, side] of [[w * 0.04, 1], [w * 0.96, -1]]) {
+        const col = L.laser[side > 0 ? 0 : 1 % L.laser.length], ey = h * 0.04, n = 9;
+        for (let k = 0; k < n; k++) { const tx = px + side * (-w * 0.35 + (w * 0.7 * k) / (n - 1)) + Math.sin(s * 0.6 + k) * w * 0.05, ty = py + Math.sin(s * 0.9 + k * 0.7) * h * 0.08; line(ex, ey, tx, ty, col, (0.55 + 0.45 * Math.sin(s * 2.5 + k)) * lvl * fin); }
+        dot(ex, ey, col);
+      }
+    } else if (kind === 'canopy') {
+      for (const [ex, side] of [[0, 1], [w, -1]]) {
+        const col = L.laser[side > 0 ? 0 : 1 % L.laser.length], ey = h * 0.56, n = 10, sw = Math.sin(s * 0.35) * 0.12;
+        for (let k = 0; k < n; k++) { const f = (k + 0.5) / n + sw, tx = side > 0 ? w * (0.35 + 0.65 * f) : w * (0.65 - 0.65 * f), ty = h * (0.02 + 0.1 * Math.sin(f * Math.PI)); line(ex, ey, tx, ty, col, (0.5 + 0.5 * Math.sin(s * 1.6 + k)) * lvl * fin); }
+        dot(ex, ey, col);
+      }
+    } else if (kind === 'mist') {
+      for (const [ex, side] of [[0, 1], [w, -1]]) {
+        const col = L.laser[side > 0 ? 0 : 1 % L.laser.length], ey = py - h * 0.02, n = 12, tilt = Math.sin(s * 0.4 + side) * 0.04;
+        for (let k = 0; k < n; k++) { const tx = side > 0 ? w : 0, ty = ey + (k / (n - 1) - 0.5) * h * 0.16 + tilt * h; line(ex, ey, tx, ty, col, 0.45 * lvl * fin); }
+      }
+    } else if (kind === 'tunnel') {
+      const n = 18, rot = s * 0.9, R = Math.hypot(w, h);
+      for (let k = 0; k < n; k++) { const an = rot + (k / n) * TAU, col = L.laser[k % L.laser.length]; line(cx, cy, cx + Math.cos(an) * R, cy + Math.sin(an) * R, col, (k % 2 ? 0.5 : 0.85) * lvl * fin); }
+      dot(cx, q.scr[1], L.laser[0]);
+    } else if (kind === 'scan') {
+      for (let k = 0; k < 4; k++) { const y = ((s * 0.18 + k / 4) % 1) * h, col = L.laser[k % L.laser.length]; line(0, y, w, y + Math.sin(s + k) * h * 0.03, col, 0.6 * lvl * fin); }
+      const ex = w / 2, ey = h * 0.02;
+      for (let k = 0; k < 9; k++) { const an = (k / 8 - 0.5) * 1.6 + Math.sin(s * 0.5) * 0.3; line(ex, ey, ex + Math.sin(an) * h * 1.4, ey + Math.cos(an) * h * 1.4, L.laser[k % L.laser.length], 0.5 * lvl * fin); }
+      dot(ex, ey, L.laser[0]);
+    } else if (kind === 'web') {
+      const n = 14, pts = [];
+      for (let k = 0; k < n; k++) pts.push([w * (0.08 + 0.84 * h01(k, 20, 1)) + Math.sin(s * 0.3 + k) * w * 0.03, h * (0.05 + 0.4 * h01(k, 21, 1)) + Math.cos(s * 0.25 + k * 1.3) * h * 0.03]);
+      for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
+        const d = Math.hypot(pts[a][0] - pts[b][0], pts[a][1] - pts[b][1]);
+        if (d < Math.max(w, h) * 0.22) line(pts[a][0], pts[a][1], pts[b][0], pts[b][1], L.laser[(a + b) % L.laser.length], (1 - d / (Math.max(w, h) * 0.22)) * 0.8 * lvl * fin);
+      }
+      for (const [x, y] of pts) dot(x, y, L.laser[0]);
+    }
   }
 
   const WALL = { x0: -7.2, x1: 7.2, y0: 0.9, y1: 8.1, z: -8.5 };
@@ -507,10 +675,17 @@
       lasers(g, P, L, s, o, lvl * (L.lasers ? 1 : 0.8));
       sparks(g, P, s, o.finale ? 1 : boost);
     }
-    if (o.hole) g.restore();
+    if (o.hole) {
+      g.restore();
+      // the stage lights the photo: a soft glow of the look's colour round its frame, in front of the set
+      const hl = o.hole, col = L.led[Math.floor(s / 4) % L.led.length], r = Math.min(w, h) * 0.05, a = (0.32 + 0.12 * Math.sin(s * 1.3)) * lvl;
+      g.save(); g.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 3; i++) { g.strokeStyle = rgba(col, a / (i + 1.5)); g.lineWidth = r * (0.15 + 0.35 * i); g.strokeRect(hl.x - g.lineWidth / 2, hl.y - g.lineWidth / 2, hl.w + g.lineWidth, hl.h + g.lineWidth); }
+      g.restore();
+    }
   }
 
   // preload the pictures so the first look is ready
   for (const arr of Object.values(PICS)) for (const m of arr) pic(m.f);
-  window.EStage = Object.freeze({ LOOKS: Object.keys(LOOKS), back, over, camera, PICS });
+  window.EStage = Object.freeze({ LOOKS: Object.keys(LOOKS), back, over, camera, PICS, SHOWS });
 })();

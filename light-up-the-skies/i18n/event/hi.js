@@ -1,5 +1,10 @@
 // Hindi: the Event Sky pages' English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Royal wedding": "शाही शादी",
+  "Fairy-light garden": "परी-रोशनी वाला बाग़",
+  "Festival main stage": "फ़ेस्टिवल मुख्य मंच",
+  "Winter wonderland": "सर्दियों का जादुई संसार",
+  "Cosmic dome": "ब्रह्मांड गुंबद",
   "Auto (changes every 3 minutes)": "ऑटो (हर 3 मिनट में बदलता है)",
   "Night sky (no stage)": "रात का आसमान (बिना मंच)",
   "Stage: {0}": "मंच: {0}",

@@ -1,5 +1,10 @@
 // Bengali: Event Sky's English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Royal wedding": "রাজকীয় বিয়ে",
+  "Fairy-light garden": "পরী-আলোর বাগান",
+  "Festival main stage": "উৎসবের প্রধান মঞ্চ",
+  "Winter wonderland": "শীতের রূপকথা",
+  "Cosmic dome": "মহাজাগতিক গম্বুজ",
   "Auto (changes every 3 minutes)": "অটো (প্রতি ৩ মিনিটে বদলায়)",
   "Night sky (no stage)": "রাতের আকাশ (মঞ্চ ছাড়া)",
   "Stage: {0}": "মঞ্চ: {0}",

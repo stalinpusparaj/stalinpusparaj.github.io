@@ -1,5 +1,10 @@
 // Gujarati: the Event Sky pages' English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Royal wedding": "શાહી લગ્ન",
+  "Fairy-light garden": "પરી-રોશનીનો બાગ",
+  "Festival main stage": "ફેસ્ટિવલ મુખ્ય સ્ટેજ",
+  "Winter wonderland": "શિયાળાની જાદુઈ દુનિયા",
+  "Cosmic dome": "બ્રહ્માંડ ગુંબજ",
   "Auto (changes every 3 minutes)": "ઓટો (દર 3 મિનિટે બદલાય)",
   "Night sky (no stage)": "રાતનું આકાશ (સ્ટેજ વગર)",
   "Stage: {0}": "સ્ટેજ: {0}",

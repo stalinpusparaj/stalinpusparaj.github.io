@@ -1,5 +1,10 @@
 // Malayalam: Event Sky’s English UI text to its translation (see i18n.js; master list tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Royal wedding": "രാജകീയ വിവാഹം",
+  "Fairy-light garden": "ദീപങ്ങളുടെ പൂന്തോട്ടം",
+  "Festival main stage": "ഉത്സവ പ്രധാന വേദി",
+  "Winter wonderland": "ശൈത്യകാല വിസ്മയലോകം",
+  "Cosmic dome": "പ്രപഞ്ച താഴികക്കുടം",
   "Auto (changes every 3 minutes)": "ഓട്ടോ (ഓരോ 3 മിനിറ്റിലും മാറും)",
   "Night sky (no stage)": "രാത്രി ആകാശം (വേദിയില്ല)",
   "Stage: {0}": "വേദി: {0}",

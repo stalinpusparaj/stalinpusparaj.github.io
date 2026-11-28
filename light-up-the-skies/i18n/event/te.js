@@ -1,5 +1,10 @@
 // Telugu: Event Sky's English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Royal wedding": "రాజసమైన పెళ్లి",
+  "Fairy-light garden": "దీపాల తోట",
+  "Festival main stage": "ఉత్సవ ప్రధాన వేదిక",
+  "Winter wonderland": "శీతాకాల అద్భుత లోకం",
+  "Cosmic dome": "విశ్వ గోపురం",
   "Auto (changes every 3 minutes)": "ఆటో (ప్రతి 3 నిమిషాలకు మారుతుంది)",
   "Night sky (no stage)": "రాత్రి ఆకాశం (వేదిక లేదు)",
   "Stage: {0}": "వేదిక: {0}",

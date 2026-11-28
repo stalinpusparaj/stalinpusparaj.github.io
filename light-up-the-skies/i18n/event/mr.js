@@ -1,5 +1,10 @@
 // Marathi: the Event Sky pages' English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Royal wedding": "शाही लग्न",
+  "Fairy-light garden": "परी-दिव्यांची बाग",
+  "Festival main stage": "महोत्सवाचा मुख्य रंगमंच",
+  "Winter wonderland": "हिवाळी स्वप्ननगरी",
+  "Cosmic dome": "ब्रह्मांड घुमट",
   "Auto (changes every 3 minutes)": "ऑटो (दर 3 मिनिटांनी बदलतो)",
   "Night sky (no stage)": "रात्रीचं आकाश (रंगमंच नाही)",
   "Stage: {0}": "रंगमंच: {0}",
