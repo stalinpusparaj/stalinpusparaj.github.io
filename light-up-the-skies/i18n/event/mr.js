@@ -1,5 +1,8 @@
 // Marathi: the Event Sky pages' English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "More ideas": "आणखी कल्पना",
+  "{0} reasons we love you": "आम्ही तुझ्यावर प्रेम करतो याची {0} कारणं",
+  "Love Book": "लव्ह बुक",
   "Royal wedding": "शाही लग्न",
   "Fairy-light garden": "परी-दिव्यांची बाग",
   "Festival main stage": "महोत्सवाचा मुख्य रंगमंच",

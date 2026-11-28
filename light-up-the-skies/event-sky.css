@@ -310,3 +310,9 @@ html.esg { background: var(--navy); }
 @media (prefers-reduced-motion: reduce) {
   .es-guest .es-progress > span { transition: none; }
 }
+
+/* Love occasions: wish ideas under the wish box */
+.wish-ideas { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+.wish-ideas[hidden] { display: none; }
+.wish-ideas .idea { font: inherit; font-size: .85rem; text-align: left; padding: 8px 12px; min-height: 44px; border-radius: 16px; border: 1px solid rgba(255, 200, 210, .35); background: rgba(255, 120, 150, .12); color: #ffe3ea; cursor: pointer; }
+.wish-ideas .idea.more { background: transparent; color: #ffd27a; border-style: dashed; }

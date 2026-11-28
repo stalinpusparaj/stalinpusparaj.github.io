@@ -36,6 +36,9 @@ Photo book
 Seat
 Name
 Wish
+Reason #{0}
+{0} reasons we love you
+Love Book
 Function
 Language
 Checked in
@@ -88,6 +91,7 @@ Get it on Google Play
   if (window.ESExport) return;
   const DAY = 864e5, HOUR = 36e5;
   const T = (s) => { try { return (window.LUTSLang && LUTSLang.t && LUTSLang.t(s)) || s; } catch (e) { return s; } };
+  const fill = (tpl, ...v) => String(tpl).replace(/\{(\d)\}/g, (m, i) => (v[+i] != null ? String(v[+i]) : ''));
   const F = (s, ...a) => String(s).replace(/\{(\d)\}/g, (m, i) => (a[+i] == null ? '' : String(a[+i])));
   const TF = (s, ...a) => F(T(s), ...a);
   const err = (code, msg) => ES.err(code, 0, msg);
@@ -368,7 +372,9 @@ Get it on Google Play
     const W = Math.round((o.aspect === '16:9' ? 1280 : 720) * K), H = Math.round((o.aspect === '16:9' ? 720 : 1280) * K), FPS = 30;
     // o.style 'cinema': the trailer (event-cine.js): an opening line, lasers, LED lights, camera moves and sound effects
     const cine = o.style === 'cinema' && !!window.ESCine;
-    const TITLE = cine ? 4500 : 3000, PHOTO = cine ? 1800 : 2200, VIDEO = 4000, FINALE = 10000, END = free ? 3000 : 0, WISH = 3000, REVEAL = 4400;
+    // o.style 'lovebook': the wishes as the pages of a book that turns, "Reason #1 … #50", the guest's selfie on each page
+    const lb = o.style === 'lovebook';
+    const TITLE = cine ? 4500 : lb ? 5400 : 3000, PHOTO = cine ? 1800 : 2200, VIDEO = 4000, FINALE = 10000, END = free ? 3000 : 0, WISH = lb ? 3200 : 3000, REVEAL = lb ? 3400 : 4400;
     progress(o, 0.01);
     const pick = await select(code, { ev, n: 24 });
     let vids = ev.cap && ev.cap.mk ? [] : pick.videos;
@@ -378,6 +384,7 @@ Get it on Google Play
     let wishers = (await listAll('guests', code, [1], GUEST_SEL).catch(() => []))
       .sort((a, b) => (Number(!!b.wi) - Number(!!a.wi)) || (a.at - b.at));
     // o.pick: the wishes the host chose, in their order (seat numbers); the others stay out
+    if (lb) wishers = wishers.filter((g) => !!g.wi); // a page needs words
     if (Array.isArray(o.pick)) { const at = new Map(o.pick.map((n, i) => [String(n), i])); wishers = wishers.filter((g) => at.has(String(g._id))).sort((a, b) => at.get(String(a._id)) - at.get(String(b._id))); }
     // The Wish Reel is as long as it needs to be (30 s to 3 minutes); the others have their plan's length.
     const need = TITLE + wishMs(wishers.length) + Math.min(24, pick.photos.length) * PHOTO + vids.length * VIDEO + FINALE;
@@ -442,6 +449,7 @@ Get it on Google Play
     const mission = (id) => ((ev.ms || []).find((x) => x.id === id) || {}).t || '';
     const overlay = (g, w, h, t) => {
       if (cine && plan) ESCine.over(g, w, h, t, plan, words); // the trailer's opening line, tags, vignette and bars (still)
+      if (lb) loveBook(g, w, h, t, { pages: faces, from: TITLE, page: WISH, cover: [ev.names || ev.title, ev.title], coverAt: 3000 });
       if (current && t >= current.at && t < current.at + VIDEO) { // a guest video, muted, faded in and out
         const a = Math.min(1, (t - current.at) / 300, (current.at + VIDEO - t) / 300);
         g.save(); g.globalAlpha = Math.max(0, a);
@@ -486,7 +494,8 @@ Get it on Google Play
     add(EFX.burst({ t: T0 + 600, x: 0.28, y: 0.22, kind: 'peony', hue: 42, rocket: true, id: 'b0' }));
     add(EFX.burst({ t: T0 + 1500, x: 0.72, y: 0.2, kind: 'chrysanthemum', hue: 330, rocket: true, id: 'b1' }));
     // (high in the sky: the name and wish are written under the photo, and must stay above the landmark's lit roofline)
-    faces.forEach((x, i) => add(EFX.reveal({ t: TITLE + i * WISH, photo: x.bmp, name: x.g.nm || '', wish: x.g.wi || '', x: 0.5, y: H > W ? 0.24 : 0.34, salute: true, id: `w${i}` })));
+    if (!lb) faces.forEach((x, i) => add(EFX.reveal({ t: TITLE + i * WISH, photo: x.bmp, name: x.g.nm || '', wish: x.g.wi || '', x: 0.5, y: H > W ? 0.24 : 0.34, salute: true, id: `w${i}` })));
+    else faces.forEach((x, i) => { if (i % 2 === 0) add(EFX.burst({ t: TITLE + i * WISH + 600, x: i % 4 ? 0.82 : 0.18, y: H > W ? 0.2 : 0.12, kind: ['heart', 'peony', 'kamuro', 'heart'][(i / 2) % 4], hue: [350, 330, 42, 285][(i / 2) % 4], size: 0.75, rocket: true, id: `lb${i}` })); });
     bitmaps.forEach((x, i) => {
       const t = tPhotos + i * PHOTO;
       add(EFX.slide({ t, photo: x.bmp, ms: PHOTO, seed: `${code}-${i}`, caption: x.m.cp || '', name: x.m.s >= 0 ? guests.get(x.m.s) || '' : T('Photographer'), mission: mission(x.m.m), id: `s${i}` }));
@@ -536,6 +545,85 @@ Get it on Google Play
       canvas.width = canvas.height = 0;
     }
     return out.blob;
+  }
+
+  // ---------- the Love Book: a cover that opens, then one page per wish, turning ----------
+  function wrapLines(g, text, maxW) {
+    const words = String(text || '').split(/\s+/), lines = [];
+    let line = '';
+    for (const wd of words) { const t2 = line ? `${line} ${wd}` : wd; if (g.measureText(t2).width > maxW && line) { lines.push(line); line = wd; } else line = t2; }
+    if (line) lines.push(line);
+    return lines;
+  }
+  function paper(g, x, y, w, h, k) {
+    const pg = g.createLinearGradient(x, 0, x + w, 0);
+    pg.addColorStop(0, '#efe2c8'); pg.addColorStop(0.08, '#fbf3e2'); pg.addColorStop(0.92, '#fbf3e2'); pg.addColorStop(1, '#ecdcbf');
+    g.fillStyle = pg; g.fillRect(x, y, w, h);
+    g.strokeStyle = 'rgba(176,132,60,0.8)'; g.lineWidth = Math.max(1, k * 0.004); g.strokeRect(x + k * 0.025, y + k * 0.025, w - k * 0.05, h - k * 0.05);
+  }
+  function lbPage(g, x, y, w, h, n, item, k, land) {
+    paper(g, x, y, w, h, k);
+    const g2 = g; g2.save(); g2.textAlign = 'center'; g2.textBaseline = 'alphabetic';
+    const pad = k * 0.07, cx = x + w / 2, r = Math.min(w, h) * (land ? 0.22 : 0.24);
+    // measure the wish first, so the page's words and photo sit in its middle
+    g2.fillStyle = '#5a2330'; let fs = Math.round(k * 0.064);
+    let lines = [];
+    for (; fs > k * 0.03; fs -= 2) { g2.font = `italic 600 ${fs}px Georgia, "Times New Roman", serif`; lines = wrapLines(g2, `“${item.g.wi || ''}”`, w - pad * 2); if (lines.length <= 4) break; }
+    const block = k * 0.05 + r * 2 + k * 0.08 + lines.length * fs * 1.25 + k * 0.05, top = y + Math.max(pad, (h - block) / 2);
+    g2.fillStyle = '#a8742a'; g2.font = `700 ${Math.round(k * 0.04)}px "EM Cinzel", Cinzel, Georgia, serif`;
+    g2.fillText(fill(T('Reason #{0}'), n), cx, top + k * 0.03);
+    // the guest's selfie, in a round frame with a gold ring
+    const py = top + k * 0.07 + r;
+    if (item.bmp) {
+      g2.save(); g2.beginPath(); g2.arc(cx, py, r, 0, Math.PI * 2); g2.clip();
+      const bw = item.bmp.width, bh = item.bmp.height, s2 = Math.max((2 * r) / bw, (2 * r) / bh); g2.drawImage(item.bmp, cx - (bw * s2) / 2, py - (bh * s2) / 2, bw * s2, bh * s2); g2.restore();
+      g2.strokeStyle = '#c99a3c'; g2.lineWidth = k * 0.008; g2.beginPath(); g2.arc(cx, py, r, 0, Math.PI * 2); g2.stroke();
+    }
+    // the wish, large and warm
+    g2.fillStyle = '#5a2330'; g2.font = `italic 600 ${fs}px Georgia, "Times New Roman", serif`;
+    let ty = py + r + k * 0.09;
+    for (const l of lines.slice(0, 5)) { g2.fillText(l, cx, ty); ty += fs * 1.25; }
+    g2.fillStyle = '#8a5a2a'; g2.font = `600 ${Math.round(k * 0.036)}px Georgia, serif`;
+    g2.fillText(`— ${item.g.nm || ''}`, cx, ty + k * 0.02);
+    // a little heart at the foot of the page
+    g2.fillStyle = '#d4566e'; g2.font = `${Math.round(k * 0.035)}px serif`; g2.fillText('❤', cx, y + h - pad * 0.6);
+    g2.restore();
+  }
+  function loveBook(g, w, h, t, o) {
+    const land = w > h, k = Math.min(w, h), bw = land ? w * 0.42 : w * 0.82, bh = land ? h * 0.82 : h * 0.66;
+    const x = (w - bw) / 2, y = land ? (h - bh) / 2 : h * 0.2, n = o.pages.length, end = o.from + n * o.page;
+    if (t < o.coverAt || t > end + 900) return;
+    const fade = Math.min(1, (t - o.coverAt) / 500, (end + 900 - t) / 500);
+    g.save(); g.globalAlpha = Math.max(0, fade);
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x + k * 0.015, y + k * 0.02, bw, bh); // its shadow
+    const flip = (p, drawFront, drawBack) => { // a page turning over at its left edge (the spine)
+      const c = Math.cos(Math.PI * Math.min(1, Math.max(0, p)));
+      g.save(); g.translate(x, 0); g.scale(Math.abs(c) < 0.001 ? 0.001 : Math.abs(c), 1); g.translate(-x, 0);
+      (c >= 0 ? drawFront : drawBack)();
+      const sh = g.createLinearGradient(x, 0, x + bw, 0); sh.addColorStop(0, `rgba(0,0,0,${0.35 * (1 - Math.abs(c))})`); sh.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = sh; g.fillRect(x, y, bw, bh);
+      g.restore();
+    };
+    const cover = () => {
+      const cg = g.createLinearGradient(x, y, x + bw, y + bh); cg.addColorStop(0, '#7a0f22'); cg.addColorStop(1, '#3e0611');
+      g.fillStyle = cg; g.fillRect(x, y, bw, bh);
+      g.strokeStyle = '#d9b25b'; g.lineWidth = k * 0.006; g.strokeRect(x + k * 0.03, y + k * 0.03, bw - k * 0.06, bh - k * 0.06);
+      g.textAlign = 'center'; g.fillStyle = '#f5d78a';
+      g.font = `700 ${Math.round(k * 0.05)}px "EM Cinzel", Cinzel, Georgia, serif`;
+      wrapLines(g, fill(T('{0} reasons we love you'), n), bw * 0.8).forEach((l, i) => g.fillText(l, x + bw / 2, y + bh * 0.4 + i * k * 0.065));
+      g.font = `italic ${Math.round(k * 0.042)}px Georgia, serif`; g.fillText(o.cover[0] || '', x + bw / 2, y + bh * 0.62);
+      g.font = `${Math.round(k * 0.06)}px serif`; g.fillText('❤', x + bw / 2, y + bh * 0.78);
+    };
+    const page = (i) => () => lbPage(g, x, y, bw, bh, i + 1, o.pages[i], k, land);
+    const blank = () => paper(g, x, y, bw, bh, k);
+    if (t < o.from - 700) cover();
+    else if (t < o.from) { page(0)(); flip((t - (o.from - 700)) / 700, cover, blank); }
+    else {
+      const i = Math.min(n - 1, Math.floor((t - o.from) / o.page)), into = t - o.from - i * o.page, turn = 650;
+      if (i + 1 < n && into > o.page - turn) { page(i + 1)(); flip((into - (o.page - turn)) / turn, page(i), blank); }
+      else page(i)();
+    }
+    g.restore();
   }
 
   // A flashy clip is drawn grey and at half brightness. Safari 17 and older ignore ctx.filter, so the dimming is a 50 %

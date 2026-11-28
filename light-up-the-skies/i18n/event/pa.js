@@ -1,5 +1,8 @@
 // Punjabi: Event Sky's English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "More ideas": "ਹੋਰ ਸੁਝਾਅ",
+  "{0} reasons we love you": "ਤੈਨੂੰ ਪਿਆਰ ਕਰਨ ਦੇ {0} ਕਾਰਨ",
+  "Love Book": "ਲਵ ਬੁੱਕ",
   "Royal wedding": "ਸ਼ਾਹੀ ਵਿਆਹ",
   "Fairy-light garden": "ਪਰੀ-ਰੌਸ਼ਨੀਆਂ ਵਾਲਾ ਬਾਗ਼",
   "Festival main stage": "ਫ਼ੈਸਟੀਵਲ ਮੁੱਖ ਸਟੇਜ",

@@ -1743,6 +1743,8 @@ Done
     only.append(h('option', { value: 'all' }, 'All photos'), h('option', { value: 'highlights' }, 'Highlights'));
     (e.fns || []).forEach((f) => only.append(raw('option', f.n, { value: f.id })));
     $('dlVidFree').hidden = !cp.mk;
+    // love occasions open on the Love Book (once per event, until the host picks another style)
+    if (!$('dlStyle').dataset.set) { $('dlStyle').dataset.set = '1'; if (['proposal', 'anniversary', 'valentine'].includes(S.ev.tpl)) $('dlStyle').value = 'lovebook'; }
     $('dlBookBox').hidden = !!cp.mk;
     $('dlCsvRsvp').hidden = !cp.rs;
     $('dlCsvAn').hidden = !!cp.mk;

@@ -1,5 +1,8 @@
 // Bengali: Event Sky's English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "More ideas": "আরও ভাবনা",
+  "{0} reasons we love you": "{0}টি কারণ, কেন আমরা তোমায় ভালোবাসি",
+  "Love Book": "লাভ বুক",
   "Royal wedding": "রাজকীয় বিয়ে",
   "Fairy-light garden": "পরী-আলোর বাগান",
   "Festival main stage": "উৎসবের প্রধান মঞ্চ",
