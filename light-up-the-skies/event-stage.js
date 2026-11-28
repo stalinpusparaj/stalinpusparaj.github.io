@@ -667,7 +667,8 @@
   function over(g, w, h, t, o = {}) {
     const L = LOOKS[o.look] || LOOKS.neon, s = t / 1000, boost = clamp(+o.boost || 0, 0, 1);
     const { P } = camera(w, h, t, o);
-    if (o.hole) { g.save(); g.beginPath(); g.rect(0, 0, w, h); g.rect(o.hole.x, o.hole.y, o.hole.w, o.hole.h); g.clip('evenodd'); }
+    // o.behind: the beams, lasers and sparks cross the photo too (the photo sits behind the light show)
+    if (o.hole) { g.save(); if (!o.behind) { g.beginPath(); g.rect(0, 0, w, h); g.rect(o.hole.x, o.hole.y, o.hole.w, o.hole.h); g.clip('evenodd'); } }
     const lvl = o.finale ? 1 : 0.7 + 0.3 * boost, set = setFor(o, t);
     if (set) overPic(g, w, h, t, o, L, set, lvl, boost);
     else {
