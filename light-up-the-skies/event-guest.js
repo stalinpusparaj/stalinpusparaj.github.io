@@ -35,6 +35,7 @@
  *
  * STRINGS:
  * More ideas
+ * Ideas for
  * Language
  * Phone language
  * Loading…
@@ -451,26 +452,40 @@
       }
       hide($('fnRow'), fns.length < 2);
     }
-    // Love occasions: 50 wishes in a love-book voice to tap into the wish box (three at a time, "More ideas" for others)
-    const LOVE_WISHES = ["You are beautiful, inside and out.", "You were born to shine, and you make me shine too.", "You are the light I always find my way home to.", "My favourite place in the world is next to you.", "You make my heart feel brave.", "Every love song finally makes sense because of you.", "You are my today and all of my tomorrows.", "I fall for you a little more every single day.", "Your smile is my favourite sunrise.", "You turn ordinary moments into magic.", "With you, home is a person, not a place.", "You are the answer to every prayer I whispered.", "I love the way you believe in me.", "You make the world softer and brighter.", "You are my best friend and my greatest love.", "Your laugh is my favourite sound.", "I choose you, today and every day after.", "You were worth every mile and every wait.", "You are my calm in every storm.", "My heart knew you before I said a word.", "You make me want to be the best version of me.", "Every star in the sky is jealous of your sparkle.", "You hold my heart so gently.", "Life with you is my favourite adventure.", "You are the reason I believe in forever.", "You make my bad days good and my good days golden.", "I could look at you for a lifetime and still want more.", "You are kind in a way that changes everything.", "With you, I am never afraid of tomorrow.", "You light up every room, and my whole life.", "You are my favourite hello and my hardest goodbye.", "I love who I am when I am with you.", "You make love look easy and beautiful.", "You are strong, brave and born to win.", "You are my sunshine on the cloudiest days.", "Your hand fits in mine like it was made for it.", "You are my happily ever after, starting now.", "Thank you for loving me exactly as I am.", "With you, every day feels like a festival.", "You are the most beautiful chapter of my story.", "I still get butterflies when you walk in.", "You are my peace, my joy, my everything.", "Every dream I have has you in it.", "You are my forever kind of love.", "I want to grow old laughing with you.", "You are a gift I will treasure all my life.", "My heart says your name with every beat.", "You are my person, now and always.", "Together is my favourite place to be.", "Say yes, and let's light up the sky together."];
-    const LOVE_TPL = ['proposal', 'anniversary', 'valentine', 'wedding'];
-    let ideaAt = -1;
+    // Wish ideas (event-ideas.js): reasons for every occasion, opening on this event's own. A guest can look through
+    // the other categories too; tapping one puts it in the wish box. Five at a time, "More ideas" for the next five.
+    let ideaCat = '', ideaAt = -1;
     function renderWishIdeas(tp) {
-      const box = $('wishIdeas');
-      if (!box) return;
-      if (!LOVE_TPL.includes(tp)) { hide(box, true); return; }
-      if (ideaAt < 0) ideaAt = Math.floor(Math.random() * LOVE_WISHES.length);
+      const box = $('wishIdeas'), IDS = window.ES_IDEAS;
+      if (!box || !IDS) return;
+      if (!ideaCat) ideaCat = IDS.IDEAS[tp] ? tp : 'justbecause';
+      const list = IDS.IDEAS[ideaCat] || [];
+      if (ideaAt < 0) ideaAt = Math.floor(Math.random() * list.length);
       box.textContent = '';
-      for (let k = 0; k < 3; k++) {
-        const w = LOVE_WISHES[(ideaAt + k) % LOVE_WISHES.length], b = document.createElement('button');
+      const sel = document.createElement('select');
+      sel.className = 'idea-cat'; sel.setAttribute('aria-label', T('Ideas for'));
+      for (const k of IDS.ORDER) {
+        const t0 = ES.TEMPLATES[k], o = document.createElement('option');
+        o.value = k; o.textContent = `${t0 ? t0.ico + ' ' : ''}${T(t0 ? t0.label : k)}`; if (k === ideaCat) o.selected = true;
+        sel.append(o);
+      }
+      sel.addEventListener('change', () => { ideaCat = sel.value; ideaAt = 0; renderWishIdeas(tp); });
+      const head = document.createElement('div'); head.className = 'idea-head';
+      const lab = document.createElement('span'); lab.textContent = '💡 ' + T('Ideas for');
+      head.append(lab, sel); box.append(head);
+      for (let k = 0; k < Math.min(5, list.length); k++) {
+        const w = list[(ideaAt + k) % list.length], b = document.createElement('button');
         b.type = 'button'; b.className = 'chip idea'; b.textContent = w; b.dataset.noI18n = '';
         b.addEventListener('click', () => { const inp = $('wishIn'); inp.value = w.slice(0, 80); inp.dispatchEvent(new Event('input', { bubbles: true })); });
         box.append(b);
       }
-      const more = document.createElement('button');
-      more.type = 'button'; more.className = 'chip idea more'; more.textContent = '↻ ' + T('More ideas');
-      more.addEventListener('click', () => { ideaAt = (ideaAt + 3) % LOVE_WISHES.length; renderWishIdeas(tp); });
-      box.append(more); hide(box, false);
+      if (list.length > 5) {
+        const more = document.createElement('button');
+        more.type = 'button'; more.className = 'chip idea more'; more.textContent = '↻ ' + T('More ideas');
+        more.addEventListener('click', () => { ideaAt = (ideaAt + 5) % list.length; renderWishIdeas(tp); });
+        box.append(more);
+      }
+      hide(box, false);
     }
     function renderNotice() {
       if (session()) return;

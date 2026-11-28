@@ -1,5 +1,6 @@
 // Malayalam: Event Sky’s English UI text to its translation (see i18n.js; master list tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Ideas for": "ഇതിനുള്ള ആശയങ്ങൾ",
   "More ideas": "കൂടുതൽ ആശയങ്ങൾ",
   "{0} reasons we love you": "നിന്നെ സ്നേഹിക്കാൻ {0} കാരണങ്ങൾ",
   "Love Book": "ലവ് ബുക്ക്",

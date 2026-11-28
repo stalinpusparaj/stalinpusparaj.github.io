@@ -1,5 +1,6 @@
 // Telugu: Event Sky's English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Ideas for": "వీటి కోసం ఆలోచనలు",
   "More ideas": "మరిన్ని ఆలోచనలు",
   "{0} reasons we love you": "నిన్ను ప్రేమించడానికి {0} కారణాలు",
   "Love Book": "లవ్ బుక్",

@@ -1,5 +1,6 @@
 // Tamil: Event Sky’s English UI text to its translation (see i18n.js; master list tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Ideas for": "இதற்கான யோசனைகள்",
   "More ideas": "மேலும் யோசனைகள்",
   "{0} reasons we love you": "உன்னை நேசிக்க {0} காரணங்கள்",
   "Love Book": "லவ் புக்",

@@ -1,5 +1,6 @@
 // Gujarati: the Event Sky pages' English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Ideas for": "આ માટે વિચારો",
   "More ideas": "વધુ વિચારો",
   "{0} reasons we love you": "તને પ્રેમ કરવાનાં {0} કારણો",
   "Love Book": "લવ બુક",

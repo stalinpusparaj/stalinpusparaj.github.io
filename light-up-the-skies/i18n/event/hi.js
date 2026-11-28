@@ -1,5 +1,6 @@
 // Hindi: the Event Sky pages' English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Ideas for": "इसके लिए सुझाव",
   "More ideas": "और सुझाव",
   "{0} reasons we love you": "{0} वजहें, क्यों हम तुम्हें प्यार करते हैं",
   "Love Book": "लव बुक",

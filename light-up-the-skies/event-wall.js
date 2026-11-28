@@ -439,7 +439,7 @@ Something went wrong. Try again.
   function lightShow(ctx, w, h, t) {
     if (S.role === 'slides') return;
     const f = stageFrame(w, h, t);
-    if (f.look !== 'sky') { window.EStage.over(ctx, w, h, t, Object.assign({ behind: true }, f)); return; }
+    if (f.look !== 'sky') { window.EStage.over(ctx, w, h, t, f); return; } // the light show goes round the photo, never over it
     if (!window.ESCine) return;
     const tp = (S.pub && S.pub.tp) || 'party', key = `${tp}|${S.seed}|${w}x${h}`;
     if (key !== lightFor) {
