@@ -2704,6 +2704,7 @@ window.LUTS_I18N = {
   "Mela Night": "મેળા નાઇટ",
   "Up to 4 at a temple": "એક મંદિરમાં 4 સુધી",
   "LIVE": "લાઇવ",
+  "🟢 {0} events · {1} guests so far": "🟢 {0} ઇવેન્ટ · અત્યાર સુધી {1} મહેમાન",
   "🟢 {0} playing now": "🟢 હમણાં {0} રમી રહ્યા છે",
   "🟢 {0} here": "🟢 અહીં {0}",
   "Fireworks together, up to four at a temple. Most hearts wins.": "સાથે આતશબાજી, એક મંદિરમાં ચાર સુધી. સૌથી વધુ દિલ જીતે.",

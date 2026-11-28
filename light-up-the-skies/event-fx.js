@@ -25,6 +25,7 @@
                       width?, height? (CSS px; else the canvas's client size, else its width/height),
                       bg? (a colour, or an image drawn to cover; default transparent), overlay?(ctx, w, h, t),
                       underlay?(ctx, w, h, t) (over slides, mosaic and dimming; under bursts, reveals and words),
+                      backdrop?(ctx, w, h, t) (over the sky colour, under everything else),
                       camera?(t) → {z, dx, dy} (the sky zoomed and moved; the overlay stays still),
                       insetBottom? (CSS px, or a function returning them: the screen's own text at the bottom; slide
                       captions are written above it),
@@ -620,6 +621,11 @@ Mission: {0}
     // underlay(ctx, w, h, t): over the slides, the mosaic and the sky's dimming, under the bursts, reveals and words
     // (the live screen's light show)
     const underlay = typeof opts.underlay === 'function' ? opts.underlay : null;
+    // backdrop(ctx, w, h, t): a set drawn over the sky colour and under everything else (the live screen's 3D stage)
+    const backdrop = typeof opts.backdrop === 'function' ? opts.backdrop : null;
+    // slideStyle() → {bare, w, h, y} | null: slides without their blurred backing, fitted into w × h of the screen and
+    // centred at y (fractions), so a backdrop's set shows round them
+    const slideStyle = typeof opts.slideStyle === 'function' ? opts.slideStyle : null;
     // camera(t) → {z, dx, dy}: the whole sky drawn zoomed by z about its centre and moved by (dx, dy) CSS px (a trailer's
     // push-in and shake); the overlay is drawn after it, still
     const camera = typeof opts.camera === 'function' ? opts.camera : null;
@@ -816,7 +822,8 @@ Mission: {0}
       if (al <= 0.004) return;
       const d = A.photo && dims(A.photo);
       if (!d) { ctx.globalAlpha = al; placeholder(W / 2, H / 2, M * 0.25, true); return; }
-      const bl = photoCopy(A.photo, 'b', 0);
+      let st = null; try { st = slideStyle ? slideStyle() : null; } catch (e) { st = null; }
+      const bl = st && st.bare ? null : photoCopy(A.photo, 'b', 0);
       if (bl) { // the photo's own colours, blurred, behind it
         const k = Math.max(W / bl.width, H / bl.height);
         ctx.globalAlpha = al * 0.6; ctx.imageSmoothingEnabled = true; ctx.drawImage(bl, (W - bl.width * k) / 2, (H - bl.height * k) / 2, bl.width * k, bl.height * k);
@@ -824,8 +831,12 @@ Mission: {0}
       }
       const u = clamp(a / it.dur, 0, 1.15), z = reduced ? 1 : lerp(it.z0, it.z1, u);
       const px = reduced ? 0 : lerp(it.px0, it.px1, u) * M, py = reduced ? 0 : lerp(it.py0, it.py1, u) * M;
-      const k = Math.min((W * 0.94) / d[0], (H * 0.88) / d[1]) * z, w = d[0] * k, h = d[1] * k;
-      try { ctx.globalAlpha = al; ctx.drawImage(A.photo, (W - w) / 2 + px, (H - h) / 2 + py, w, h); } catch (e) { placeholder(W / 2, H / 2, Math.min(w, h) / 2, true); }
+      const k = Math.min((W * (st ? st.w : 0.94)) / d[0], (H * (st ? st.h : 0.88)) / d[1]) * z, w = d[0] * k, h = d[1] * k, cy = st ? H * st.y : H / 2;
+      if (st && st.bare) { // on a stage: a soft shadow and a thin light frame lift the photo off the set
+        ctx.globalAlpha = al * 0.55; ctx.fillStyle = '#000'; ctx.fillRect((W - w) / 2 + px - M * 0.012, cy - h / 2 + py + M * 0.01, w + M * 0.024, h + M * 0.016);
+      }
+      try { ctx.globalAlpha = al; ctx.drawImage(A.photo, (W - w) / 2 + px, cy - h / 2 + py, w, h); } catch (e) { placeholder(W / 2, cy, Math.min(w, h) / 2, true); }
+      if (st && st.bare) { ctx.globalAlpha = al * 0.9; ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = Math.max(1.5, M * 0.004); ctx.strokeRect((W - w) / 2 + px, cy - h / 2 + py, w, h); }
       const lines = [];
       if (A.caption) lines.push([A.caption, 0.042, '#ffffff']);
       if (A.name) lines.push([fill('Photo by {0}', A.name), 0.03, '#ffd88a']);
@@ -1143,6 +1154,7 @@ Mission: {0}
       }
       ctx.imageSmoothingEnabled = true;
       drawBg();
+      if (backdrop) { ctx.save(); try { backdrop(ctx, W, H, t); } catch (e) { /* the caller's: never stops a frame */ } ctx.restore(); }
       for (const k in L) L[k].length = 0;
       for (const e of order) {
         if (e.at > t || e.end <= t) continue;

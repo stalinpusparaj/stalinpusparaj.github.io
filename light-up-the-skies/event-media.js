@@ -21,7 +21,7 @@
  *  EM.image.thumb(bytes, px=180, q=0.6, {max?}) → Uint8Array      (gallery/face thumbnails, about 5 KB at 180 px)
  *  EM.image.decode(bytes) → ImageBitmap;  EM.image.info(bytes) (sync) → {type, w, h, orientation};  EM.image.strip(jpeg) (sync)
  *  EM.video.probe(file) → {duration (s), w, h}
- *  EM.video.prepare(file, {startMs=0, maxMs=15000, onProgress(0..100), signal}) → {bytes, mime, w, h, du, poster, flashy, maxFlipsPerSec, path}
+ *  EM.video.prepare(file, {startMs=0, maxMs=15000, mark?:{plan:'free'|'paid'}, onProgress(0..100), signal}) → {bytes, mime, w, h, du, poster, flashy, maxFlipsPerSec, path}
  *  EM.video.flashScore(videoElOrBlobOrBytes, {maxMs=60000}) → {maxFlipsPerSec, flashy}
  *  EM.voice.record({maxMs=60000, onLevel(0..1), stream?}) → {stop() → {bytes, mime, du}, cancel(), done, elapsed(), mime}
  *      (async: it resolves once the microphone is granted; done settles when recording ends for any reason, including
@@ -876,6 +876,9 @@ Photo: {0}
     const work = htmlCanvas(W, H), g = work.getContext('2d', { alpha: false });
     const vw = v.videoWidth, vh = v.videoHeight, s = Math.min(W / vw, H / vh), dw = vw * s, dh = vh * s, dx = (W - dw) / 2, dy = (H - dh) / 2;
     const meter = flashMeter(W >= H), posterAt = Math.min(1000, c.du / 2);
+    // A free plan's brand mark (§4.23) goes into every frame, drawn once on its own layer and pasted on each frame.
+    let mk = null;
+    if (needsMark(c.mark)) { mk = htmlCanvas(W, H); if (!drawMarks(mk.getContext('2d'), W, H, c.mark)) { mk.width = mk.height = 0; mk = null; } }
     let poster = null, nextFlash = 0, enc = null, rec = null;
     const total = Math.max(1, Math.round(c.du * fps / 1000));
     if (c.path === 'webcodecs') enc = await EM.mp4.encoder({ w: W, h: H, fps, bitrate: c.bitrate, keyEvery: fps * 2 });
@@ -884,7 +887,7 @@ Photo: {0}
       if (c.path !== 'webcodecs') rec = EM.mp4.recorder(work, { fps, bitrate: c.bitrate });
       await pump(v, {
         startMs: c.start, durMs: c.du, fps, rate: enc ? (vh > 1100 && vw > 1100 ? 1 : 2) : 1, signal: c.signal,
-        draw() { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.drawImage(v, dx, dy, dw, dh); },
+        draw() { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.drawImage(v, dx, dy, dw, dh); if (mk) g.drawImage(mk, 0, 0); },
         async frame(t, i) {
           if (!poster && t >= posterAt) { poster = htmlCanvas(W, H); poster.getContext('2d').drawImage(work, 0, 0); }
           if (t >= nextFlash) { meter.draw(work); meter.sample(t); nextFlash += 100; }
@@ -904,6 +907,7 @@ Photo: {0}
       if (enc) enc.close();
       if (rec) rec.cancel();
       meter.close();
+      if (mk) mk.width = mk.height = 0;
       if (poster) poster.width = poster.height = 0;
       work.width = work.height = 0;
     }
@@ -930,7 +934,8 @@ Photo: {0}
       if (path === 'recorder' && !EM.mp4.recorderMime()) {
         if (typeof MediaRecorder !== 'function') throw err('UNSUPPORTED', 'This browser cannot make videos.');
       }
-      const run = (bitrate, prog) => transcode(vid.v, { W, H, start, du, path, bitrate, onProgress: prog, signal: opts.signal });
+      if (needsMark(opts.mark)) { try { const a = await markAssets(); if (a.icon) iconCache = a.icon; } catch (e) { /* fallback fonts */ } }
+      const run = (bitrate, prog) => transcode(vid.v, { W, H, start, du, path, bitrate, mark: opts.mark, onProgress: prog, signal: opts.signal });
       let out;
       try { out = await run(400000, progress(0, 90)); } catch (e) {
         if (path !== 'webcodecs' || ['BAD_FILE', 'CANCELLED'].includes(e.code) || opts._path) throw e;

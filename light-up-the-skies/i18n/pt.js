@@ -2702,6 +2702,7 @@ window.LUTS_I18N = {
   "Mela Night": "Mela Night",
   "Up to 4 at a temple": "Até 4 num templo",
   "LIVE": "AO VIVO",
+  "🟢 {0} events · {1} guests so far": "🟢 {0} eventos · {1} convidados até agora",
   "🟢 {0} playing now": "🟢 {0} jogando agora",
   "🟢 {0} here": "🟢 {0} aqui",
   "Fireworks together, up to four at a temple. Most hearts wins.": "Fogos juntos, até quatro num templo. Quem tiver mais corações vence.",

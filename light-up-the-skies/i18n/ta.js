@@ -2712,6 +2712,7 @@ window.LUTS_I18N = {
   "Mela Night": "மேளா நைட்",
   "Up to 4 at a temple": "ஒரு கோவிலில் 4 பேர் வரை",
   "LIVE": "நேரலை",
+  "🟢 {0} events · {1} guests so far": "🟢 {0} நிகழ்வுகள் · இதுவரை {1} விருந்தினர்கள்",
   "🟢 {0} playing now": "🟢 இப்போது {0} பேர் விளையாடுகிறார்கள்",
   "🟢 {0} here": "🟢 இங்கே {0}",
   "Fireworks together, up to four at a temple. Most hearts wins.": "சேர்ந்து வாணவேடிக்கை, ஒரு கோவிலில் நான்கு பேர் வரை. அதிக இதயங்கள் வெல்லும்.",

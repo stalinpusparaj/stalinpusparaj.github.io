@@ -106,9 +106,9 @@ Fully booked for new free events today. Try again after 5:30 AM.
 Our free cloud is fully booked on {0}. Pick another date or a smaller plan.
 Event Sky is paused for a moment. Please try again later.
 Free
-Up to 30 guests · selfie + 2 photos each · 3-day gallery · photos carry the Light Up the Skies mark
+Up to 30 guests · selfie + 2 photos each · 10 short videos on the big screen · 3-day gallery · photos and videos carry the Light Up the Skies mark
 Event Pass
-Up to 300 guests · 4 photos each · photographer uploads · 30-day gallery · no mark · ZIP, photo book and best-of video
+Up to 300 guests · 4 photos each · 30 short videos · photographer uploads · 30-day gallery · no mark · ZIP, photo book and best-of video
 Shaadi Pass
 Up to 500 guests across up to 8 functions · RSVP with headcounts · 4 photos and a 15-second video each · voice guestbook · your logo · selfie search · 90-day gallery
 Planner 10-pack
@@ -717,8 +717,8 @@ Done
     } catch (e) { P.msg = 'Passes aren\'t available right now.'; }
   }
   const PLAN_COPY = {
-    free: ['Free', 'Up to 30 guests · selfie + 2 photos each · 3-day gallery · photos carry the Light Up the Skies mark'],
-    event: ['Event Pass', 'Up to 300 guests · 4 photos each · photographer uploads · 30-day gallery · no mark · ZIP, photo book and best-of video'],
+    free: ['Free', 'Up to 30 guests · selfie + 2 photos each · 10 short videos on the big screen · 3-day gallery · photos and videos carry the Light Up the Skies mark'],
+    event: ['Event Pass', 'Up to 300 guests · 4 photos each · 30 short videos · photographer uploads · 30-day gallery · no mark · ZIP, photo book and best-of video'],
     shaadi: ['Shaadi Pass', 'Up to 500 guests across up to 8 functions · RSVP with headcounts · 4 photos and a 15-second video each · voice guestbook · your logo · selfie search · 90-day gallery'],
     es_planner_10: ['Planner 10-pack', '10 Event Passes to use any time'],
   };

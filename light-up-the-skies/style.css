@@ -5661,3 +5661,15 @@ body.countdown-on #btnShareShow, body.countdown-on #btnRec { display: none; }
 /* At the bottom, above the brand mark: the top of the sky is where the finale writes the year and the greeting. */
 .wave-box { position: fixed; z-index: 40; bottom: calc(env(safe-area-inset-bottom, 0px) + 120px); left: 50%; transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; background: rgba(10, 12, 34, .72); border: 1px solid rgba(255, 211, 107, .45); color: #fff4e0; font: 600 .92rem/1.2 var(--ui, system-ui); letter-spacing: .01em; white-space: nowrap; pointer-events: none; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); font-variant-numeric: tabular-nums; }
 .wave-box[hidden] { display: none; }
+
+/* ---------- Event Sky tile: live like Mela Night (a red LIVE badge with a beating dot, a slow light sweep over the art) ---------- */
+#btnEventSky { position: relative; }
+#btnEventSky .es-live { display: inline-flex; align-items: center; gap: 5px; color: #fff; font-style: normal; background: #ff3d6e; box-shadow: 0 0 12px rgba(255, 61, 110, .6); }
+#btnEventSky .es-live i { width: 6px; height: 6px; border-radius: 50%; background: #fff; animation: esLiveDot 1.2s ease-in-out infinite; }
+#btnEventSky .tile-art { position: relative; overflow: hidden; }
+#btnEventSky .tile-art::after { content: ''; position: absolute; inset: -40%; background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, .55) 50%, transparent 60%); transform: translateX(-70%); animation: esSweep 3.6s ease-in-out infinite; pointer-events: none; }
+#btnEventSky .tile-art img { animation: esGlow 2.4s ease-in-out infinite alternate; }
+@keyframes esLiveDot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
+@keyframes esSweep { 0%, 55% { transform: translateX(-70%); } 100% { transform: translateX(70%); } }
+@keyframes esGlow { from { filter: brightness(1) saturate(1); } to { filter: brightness(1.18) saturate(1.25); } }
+@media (prefers-reduced-motion: reduce) { #btnEventSky .es-live i, #btnEventSky .tile-art::after, #btnEventSky .tile-art img { animation: none; } }

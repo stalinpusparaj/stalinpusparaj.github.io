@@ -311,8 +311,8 @@
   // The plan table: must equal caps() in firebase/firestore.rules (tests/es-rules-lint.test.cjs checks it).
   const C = (lim, pg, vg, vt, pc, gd, fd, wd, fm, mk, sx, vo, rs, lg) => Object.freeze({ lim, pg, vg, vt, pc, gd, fd, wd, fm, mk, sx, vo, rs, lg });
   const PLANS = Object.freeze({
-    free: Object.freeze({ true: C(30, 2, 0, 0, 20, 3, 3, 1, 1, true, false, false, false, false) }),
-    event: Object.freeze({ true: C(300, 4, 0, 0, 300, 30, 14, 2, 1, false, false, false, false, false),
+    free: Object.freeze({ true: C(30, 2, 1, 10, 20, 3, 3, 1, 1, true, false, false, false, false) }),
+    event: Object.freeze({ true: C(300, 4, 1, 30, 300, 30, 14, 2, 1, false, false, false, false, false),
       false: C(300, 1, 0, 0, 0, 30, 3, 2, 1, false, false, false, false, false) }),
     shaadi: Object.freeze({ true: C(500, 4, 1, 60, 600, 90, 14, 7, 8, false, true, true, true, true),
       false: C(500, 1, 0, 0, 0, 90, 3, 7, 8, false, false, false, true, true) }),
@@ -321,7 +321,8 @@
   const caps = (plan, vf) => (PLANS[plan] && PLANS[plan][!!vf]) || null;
   const rank = (p) => (p === 'free' ? 0 : p === 'event' ? 1 : 2);
   // Governor reservations per event (§1.4e): reads a day, egress MB, stored MB; scaled by max(0.3, guests / lim).
-  const EXPECT = Object.freeze({ free: { rd: 500, eg: 30, st: 8 }, event: { rd: 3500, eg: 350, st: 70 },
+  // (with guest videos: Free about +10 MB stored and +15 MB egress an event, the Event Pass +25 MB and +60 MB)
+  const EXPECT = Object.freeze({ free: { rd: 520, eg: 45, st: 18 }, event: { rd: 3600, eg: 410, st: 95 },
     shaadi: { rd: 12000, eg: 1200, st: 250 }, corp: { rd: 15000, eg: 900, st: 200 } });
   const WORLDS = Object.freeze(['golden-manor', 'mysore-palace', 'gateway-of-india', 'india-gate', 'taj-mahal', 'hawa-mahal',
     'charminar', 'konark-sun-temple', 'golden-temple', 'victoria-memorial', 'red-fort', 'meenakshi-amman-temple',
@@ -948,6 +949,26 @@
     guest: { busy: 5e3, normal: 20e3, idle: 30e3, pre: 60e3, hidden: 0 },
     gallery: { busy: 60e3, idle: 120e3, pre: 120e3, hidden: 0 },
   };
+  // Public totals for the game's home tile (es_tot/n = {e, g}): one step per new event (es/{code}/tc) and per guest
+  // check-in (es/{code}/tg, up to the plan's limit), each in one update with the total. A busy total is read again.
+  const tally = {
+    async step(code, k, auth) {
+      for (let i = 0; i < 3; i++) {
+        try {
+          const n = (await db.get('es_tot/n', { auth: false })) || {};
+          const upd = { 'es_tot/w': code, [`es_tot/n/${k}`]: (+n[k] || 0) + 1 };
+          if (k === 'e') upd[`es/${code}/tc`] = true;
+          else upd[`es/${code}/tg`] = (+(await db.get(`es/${code}/tg`, { auth: false })) || 0) + 1;
+          await db.patch('', upd, { auth });
+          return true;
+        } catch (e) { if (e.code !== 'DENIED' || i === 2) return false; await sleep(200 + Math.random() * 600); }
+      }
+      return false;
+    },
+    event: (code) => tally.step(code, 'e', true),
+    guest: (code) => tally.step(code, 'g', false),
+    async totals() { const n = (await db.get('es_tot/n', { auth: false })) || {}; return { e: +n.e || 0, g: +n.g || 0 }; },
+  };
   const bell = {
     CADENCE,
     ring(code, key) {
@@ -1170,6 +1191,7 @@
     const o = {};
     for (const k of ['sx', 'vo', 'rs', 'gb', 'dl', 'vp', 'rx']) o[k] = !!f[k];
     if (!cap.sx) o.sx = false; if (!cap.vo) o.vo = false; if (!cap.rs) o.rs = false;
+    if (cap.mk) o.vp = false; // free events: guests' videos play on the big screen; the gallery shows their first frame
     return o;
   }
   // The same checks as evShape() in the rules, so a mistake is reported here and not as a bare 403.
@@ -1423,6 +1445,7 @@
         [`es_slot/${sl}/x`]: expiresAt, [`es_gov/${sl}`]: govEntry(doc, check.need, code),
       }, { auth: true })).catch((e) => { remember({ code, title: doc.title, role: 'h', at: opensAt, fix: 1 }); throw e; });
       remember({ code, title: doc.title, role: 'h', at: opensAt });
+      tally.event(code).catch(() => {});
       return { code, recoveryKey: fmtKey(rk) };
     },
     get: (code) => getEvent(code),
@@ -2073,6 +2096,7 @@
           saveSession(code, { n, t, name, at: clock.now(), pg: cp.pg, vg: cp.vg, u: [], pv: { g: 0, b: 0, m: {} }, book: false });
           bell.ring(code, 'a').catch(() => {});
           bell.ring(code, fresh.ap ? 'q' : 'o').catch(() => {});
+          tally.guest(code).catch(() => {});
           stat(code, 'a');
           return { seat: n };
         } catch (e) {
@@ -2938,7 +2962,7 @@
     PLANS, EXPECT, TEMPLATES, TEMPLATE_GROUPS, WORLDS, LANGS, CODE_RE, CODE_CHARS, caps, rank,
     staff: { token: () => token(), uid: staffUid },
     fs, db, clock, bell, events, pub, live, roles, pair, passes,
-    guest, rsvp, report, media, guests: guestsApi, pro, gallery,
+    guest, rsvp, report, media, guests: guestsApi, pro, gallery, tally,
     react, reactions, stat, stats,
     notice, caption, urls, QR,
     gov: govApi, sweep, idb,

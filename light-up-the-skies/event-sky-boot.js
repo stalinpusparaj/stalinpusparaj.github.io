@@ -37,6 +37,10 @@ Pair it with a PIN from the host’s phone
   // An event page opens in well under a second from the app's own files; a Back press within this time after a tap
   // means "stay here", not "leave the app".
   const PENDING_MS = 6000;
+  // The public totals (es_tot/n = {e, g}, event-sky.js ES.tally): one read, kept for 10 minutes. Shown from 10 events.
+  const DB = window.LUTS_RTDB || 'https://light-up-the-skies-default-rtdb.asia-southeast1.firebasedatabase.app';
+  const TOT_KEY = 'luts:es-tot', TOT_MS = 10 * 60 * 1000, TOT_MIN = 10;
+  let totP = null;
   let pendingAt = 0, wired = null;
 
   // The website is a card viewer (game.js uses the same test): no tile there, even if a shell object is faked.
@@ -65,7 +69,30 @@ Pair it with a PIN from the host’s phone
     label(el, isTv() ? 'tv' : 'phone');
     if (wired !== el) { el.addEventListener('click', onTap); wired = el; }
     el.hidden = false;
+    totals(el);
     return true;
+  }
+
+  function showTotals(el, n) {
+    const line = el.querySelector('#esTotals');
+    if (!line) return;
+    const e = Math.max(0, Math.floor(+(n && n.e) || 0)), g = Math.max(0, Math.floor(+(n && n.g) || 0));
+    if (e < TOT_MIN) { line.hidden = true; return; }
+    // English here: i18n.js translates it as it appears ("🟢 {0} events · {1} guests so far" in i18n/<lang>.js)
+    line.textContent = `🟢 ${e.toLocaleString('en-IN')} events · ${g.toLocaleString('en-IN')} guests so far`;
+    line.hidden = false;
+  }
+  function totals(el) {
+    let c = null;
+    try { c = JSON.parse(localStorage.getItem(TOT_KEY) || 'null'); } catch (e) { /* none */ }
+    if (c && c.n) showTotals(el, c.n);
+    if ((c && Date.now() - c.at < TOT_MS) || totP || typeof fetch !== 'function') return;
+    totP = fetch(`${DB}/es_tot/n.json`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((n) => {
+      if (!n || typeof n !== 'object') return;
+      try { localStorage.setItem(TOT_KEY, JSON.stringify({ at: Date.now(), n: { e: +n.e || 0, g: +n.g || 0 } })); } catch (e) { /* private mode */ }
+      const t = tile();
+      if (t) showTotals(t, n);
+    }).catch(() => {}).finally(() => { totP = null; });
   }
 
   function onTap(e) {

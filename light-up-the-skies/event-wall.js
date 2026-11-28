@@ -28,6 +28,13 @@
 
 STRINGS:
 Event Sky – big screen
+Stage: {0}
+Neon
+Gold curtain
+Laser
+Prism
+Night sky
+Auto
 Music on
 Music off
 Now playing
@@ -356,25 +363,79 @@ Something went wrong. Try again.
   // The light show under the sky (event-cine.js ESCine.live): lasers, LED lights, light leaks and glitter in the
   // occasion's colours, brighter while a guest's wish is on screen and in the finale. Still with reduced motion.
   let light = null, lightFor = '';
+  // ---------- the 3D stage (event-stage.js): its look and what its LED wall shows ----------
+  const STAGE_LOOKS = ['neon', 'gold', 'laser', 'prism'];
+  const LOOK_CYCLE = ['auto', 'neon', 'gold', 'laser', 'prism', 'sky'];
+  const LOOK_NAME = { auto: 'Auto', neon: 'Neon', gold: 'Gold curtain', laser: 'Laser', prism: 'Prism', sky: 'Night sky' };
+  // Auto starts from the occasion's look and moves to the next every 3 minutes (server time: every screen agrees).
+  const TPL_LOOK = { wedding: 'gold', anniversary: 'gold', proposal: 'gold', birthday: 'neon', party: 'neon', graduation: 'prism', corporate: 'laser' };
+  let lookPref = 'auto';
+  const lookKey = () => `luts:es-wall-look:${S.code || ''}`;
+  function lookLoad() { try { const v = localStorage.getItem(lookKey()); lookPref = LOOK_CYCLE.includes(v) ? v : 'auto'; } catch (e) { lookPref = 'auto'; } }
+  function lookAt(T) {
+    if (!window.EStage || S.role === 'slides') return 'sky';
+    if (lookPref !== 'auto') return lookPref;
+    const first = Math.max(0, STAGE_LOOKS.indexOf(TPL_LOOK[(S.pub && S.pub.tp) || ''] || 'neon'));
+    return STAGE_LOOKS[(first + Math.floor(Math.max(0, T) / 180000)) % STAGE_LOOKS.length];
+  }
+  function cycleLook() {
+    lookPref = LOOK_CYCLE[(LOOK_CYCLE.indexOf(lookPref) + 1) % LOOK_CYCLE.length];
+    try { localStorage.setItem(lookKey(), lookPref); } catch (e) { /* this screen only */ }
+    const b = $('wBtnStage'); if (b) b.setAttribute('aria-pressed', String(lookPref !== 'sky'));
+    toast(tr('Stage: {0}').replace('{0}', tr(LOOK_NAME[lookPref])));
+    if (VID.key) { const it = S.items.get(VID.key); if (it) placeVideo($('wVid'), it); }
+  }
+  // Where a slide's photo sits: smaller and a little high on a stage, so the set shows round it (EFX slideStyle).
+  // The box starts under the header (title and the faces strip) and ends above the floor of the set.
+  let boxAt = 0, boxMemo = null;
+  function slideBox() {
+    if (lookAt(now()) === 'sky') return { bare: false, w: 0.94, h: 0.88, y: 0.5 };
+    if (boxMemo && Date.now() - boxAt < 1000) return boxMemo;
+    let top = 0.1;
+    try { const hd = $('wHead'), H = window.innerHeight || 1; if (hd && !hd.hidden) top = clamp(hd.getBoundingClientRect().bottom / H + 0.02, 0.06, 0.42); } catch (e) { top = 0.1; }
+    const bottom = 0.86, hh = clamp(bottom - top, 0.3, 0.62);
+    boxMemo = { bare: true, w: 0.52, h: hh, y: top + hh / 2 }; boxAt = Date.now();
+    return boxMemo;
+  }
+  let stF = { t: NaN };
+  function stageFrame(w, h, t) {
+    if (stF.t === t && stF.w === w && stF.h === h) return stF;
+    let reduced = false; try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { reduced = false; }
+    const box = slideBox();
+    let boost = 0, finale = false, hole = null, photo = null, mix = 0;
+    for (const a of ACTS.values()) {
+      // a slide's photo (fitted into the slide box, Ken Burns up to ~8%): the light show goes round it, the LED wall shows it
+      if (a.type === 'slide' && t >= a.t && t < a.end && a.item) {
+        const iw = +a.item.w || 4, ih = +a.item.h || 3, k = Math.min((w * box.w) / iw, (h * box.h) / ih) * 1.08, pw = iw * k, ph = ih * k;
+        hole = { x: (w - pw) / 2, y: h * box.y - ph / 2, w: pw, h: ph };
+        const pic = photoOf(a.item);
+        if (pic) { photo = pic; mix = clamp(Math.min((t - a.t) / 700, (a.end - t) / 700), 0, 1); }
+      }
+      if (a.type === 'rv' && a.item && t >= a.t && t < a.end) {
+        if (a.item.kind === 'g') { const x = t - a.t - 1000, d = (a.end || a.t + REV_DONE) - a.t - 1000; if (x > 0 && x < d) boost = Math.max(boost, Math.min(1, x / 400, (d - x) / 400)); }
+        const pic = photoOf(a.item);
+        if (pic) { const m = clamp(Math.min((t - a.t) / 600, (a.end - t) / 600), 0, 1); if (m >= mix) { photo = pic; mix = m; } }
+      } else if (a.type === 'finale' && t >= a.t && t < a.t + 20000) finale = true;
+    }
+    stF = { t, w, h, look: lookAt(t), seed: S.seed, boost, finale, hole, photo, mix, reduced, cy: box.y };
+    return stF;
+  }
+  function stageBack(ctx, w, h, t) {
+    const f = stageFrame(w, h, t);
+    if (f.look !== 'sky') window.EStage.back(ctx, w, h, t, f);
+  }
   function lightShow(ctx, w, h, t) {
-    if (!window.ESCine || S.role === 'slides') return;
+    if (S.role === 'slides') return;
+    const f = stageFrame(w, h, t);
+    if (f.look !== 'sky') { window.EStage.over(ctx, w, h, t, f); return; }
+    if (!window.ESCine) return;
     const tp = (S.pub && S.pub.tp) || 'party', key = `${tp}|${S.seed}|${w}x${h}`;
     if (key !== lightFor) {
       lightFor = key;
       let reduced = false; try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { reduced = false; }
       light = window.ESCine.plan({ theme: window.ESCine.theme(tp), seed: `live:${S.seed}`, w, h, reduced });
     }
-    let boost = 0, finale = false, hole = null;
-    for (const a of ACTS.values()) {
-      // a slide's photo (EFX: fitted into 94% x 88% of the screen, centred): the light show goes round it
-      if (a.type === 'slide' && t >= a.t && t < a.end && a.item) {
-        const iw = +a.item.w || 4, ih = +a.item.h || 3, k = Math.min((w * 0.94) / iw, (h * 0.88) / ih) * 1.08, pw = iw * k, ph = ih * k;
-        hole = { x: (w - pw) / 2, y: (h - ph) / 2, w: pw, h: ph };
-      }
-      if (a.type === 'rv' && a.item && a.item.kind === 'g') { const x = t - a.t - 1000, d = (a.end || a.t + REV_DONE) - a.t - 1000; if (x > 0 && x < d) boost = Math.max(boost, Math.min(1, x / 400, (d - x) / 400)); }
-      else if (a.type === 'finale' && t >= a.t && t < a.t + 20000) finale = true;
-    }
-    window.ESCine.live(ctx, w, h, t, light, { boost, finale, hole });
+    window.ESCine.live(ctx, w, h, t, light, { boost: f.boost, finale: f.finale, hole: f.hole });
   }
   function makeStage() {
     const canvas = $('wSky');
@@ -382,6 +443,8 @@ Something went wrong. Try again.
       seed: S.seed + (S.role === 'slides' ? ':slides' : ''), tier: tier(), role: S.role, dpr: S.tv ? 1 : Math.min(2, window.devicePixelRatio || 1),
       overlay: (ctx, w, h) => drawMark(ctx, w, h), insetBottom: footInset,
       underlay: (ctx, w, h, t) => lightShow(ctx, w, h, t),
+      backdrop: (ctx, w, h, t) => stageBack(ctx, w, h, t),
+      slideStyle: () => slideBox(),
     });
     ACTS.clear(); LANES.slot.clear(); LANES.ss.clear();
     S.planV = -1;
@@ -558,6 +621,38 @@ Something went wrong. Try again.
     const i = (a.i === b.i && a.n > 1) ? (a.i + 1) % a.n : a.i;
     return p.pool[i];
   }
+  // A guest's video keeps its slide for its whole clip: it may start at every 4th slot and hold the screen for up to 4
+  // slots (18 s), until an entrance or a special needs it. Every screen works this out the same way from the plan.
+  const VS = 4;
+  const vmod = (s) => ((s % VS) + VS) % VS;
+  function vidSpan(p, s, it) {
+    if (!it || it.kind !== 'v' || vmod(s)) return 1;
+    const want = clamp(Math.ceil(((+it.du || 15000) + 700) / L), 1, VS);
+    let n = 1;
+    while (n < want && !p.blocked(s + n) && !p.bySlot.has(s + n)) n++;
+    return n;
+  }
+  function anchorPick(p, j) {
+    const a = p.t0 + j * L, it = pick(p, 'sl', j, a, a - L);
+    const b = p.t0 + (j - VS) * L, before = pick(p, 'sl', j - VS, b, b - L); // the video that may have had the screen until now
+    if (!it || it !== before || vidSpan(p, j - VS, before) < VS) return it;
+    const r = pickRaw(p, 'sl', j, a);
+    return r.n > 1 ? p.pool[(r.i + 1) % r.n] : it;
+  }
+  // The video slide that started at an earlier slot and still has the screen at slot s: {it, j, n}, or null.
+  function vidHold(p, s) {
+    const j = s - vmod(s);
+    if (j === s || p.blocked(j) || p.bySlot.has(j)) return null;
+    const it = anchorPick(p, j), n = vidSpan(p, j, it);
+    return n > s - j ? { it, j, n } : null;
+  }
+  function mixPick(p, s) {
+    if (!vmod(s)) return anchorPick(p, s);
+    const a = p.t0 + s * L, it = pick(p, 'sl', s, a, a - L), prev = vidHold(p, s - 1);
+    if (!it || !prev || it !== prev.it) return it;
+    const r = pickRaw(p, 'sl', s, a);
+    return r.n > 1 ? p.pool[(r.i + 1) % r.n] : it;
+  }
   // What a screen shows at server time T: {slot, kind, current, item, special}.
   function at(T) {
     const p = plan(), mode = effMode(), slot = Math.floor((T - p.t0) / L);
@@ -578,7 +673,7 @@ Something went wrong. Try again.
     if (e && T < p.t0 + slot * L + REV_DONE) return { slot, kind: 'entrance', current: e.key, item: e, special: null };
     if (e) return { slot, kind: mode === 'reveal' ? 'mosaic' : 'idle', current: mode === 'reveal' ? 'mosaic' : null, item: null, special: null };
     if (mode === 'mix') {
-      const it = pick(p, 'sl', slot, p.t0 + slot * L, p.t0 + (slot - 1) * L);
+      const h = vidHold(p, slot), it = h ? h.it : mixPick(p, slot);
       return { slot, kind: it ? 'slide' : 'idle', current: it ? `slide:${it.key}` : null, item: it, special: null };
     }
     return { slot, kind: 'mosaic', current: 'mosaic', item: null, special: null };
@@ -664,8 +759,10 @@ Something went wrong. Try again.
     // ---------- one act per slot: entrance, slide or an ambient burst ----------
     if (mode === 'mix' || mode === 'reveal') {
       laneClear('ss', T);
-      for (let s = cur - 1; s <= cur + 3; s++) {
+      for (let s = cur - VS; s <= cur + 3; s++) {
         const a = p.t0 + s * L;
+        // an earlier slot matters only while a video that started there may still be playing
+        if (s < cur - 1 && (mode !== 'mix' || pre || vmod(s) || p.blocked(s) || p.bySlot.has(s) || (anchorPick(p, s) || {}).kind !== 'v')) continue;
         if (p.blocked(s)) { lane('slot', s, null); continue; }
         const e = p.bySlot.get(s);
         if (e) {
@@ -681,13 +778,14 @@ Something went wrong. Try again.
           lane('slot', s, window.EFX.reveal({ id: `rv:${e.key}:${s}`, t: a, photo: ph, name: up ? nameOf(e.s) : e.nm, wish: up ? '' : e.wi, caption: up ? e.cp : '', mission: up ? missionOf(e.m) : '', upload: up, slot: slotPos, salute: !up }),
             { sig: `${!!ph}|${slotPos ? `${slotPos.x.toFixed(4)},${slotPos.y.toFixed(4)}` : '-'}|${nameOf(e.s)}|${lang()}`, keys: [e.key], t: a, end: a + REV_DONE, type: 'rv', item: e });
         } else if (mode === 'mix' && !pre) {
-          const it = pick(p, 'sl', s, a, a - L);
-          if (!it) { lane('slot', s, null); continue; }
-          const ph = photoOf(it, need);
-          lane('slot', s, window.EFX.slide({ id: `sl:${s}:${it.key}`, t: a, photo: ph, ms: L, seed: `sl:${s}`, caption: it.cp, name: nameOf(it.s), mission: missionOf(it.m) }),
-            { sig: `${!!ph}|${lang()}`, keys: [it.key], t: a, end: a + L, type: 'slide', item: it });
           // fireworks keep going over the slideshow: a burst high in the sky, above the photo, most slides
-          for (const side of [0, 1]) { const sky = slideSkyAct(p, s, a, side); lane('amb', `${s}:${side}`, sky, sky ? { sig: 'a', keys: [], t: a, end: a + 6000, type: 'burst' } : undefined); }
+          if (s >= cur - 1) for (const side of [0, 1]) { const sky = slideSkyAct(p, s, a, side); lane('amb', `${s}:${side}`, sky, sky ? { sig: 'a', keys: [], t: a, end: a + 6000, type: 'burst' } : undefined); }
+          if (vidHold(p, s)) { lane('slot', s, null); continue; } // a guest's video from an earlier slot still has the screen
+          const it = mixPick(p, s);
+          if (!it) { lane('slot', s, null); continue; }
+          const ph = photoOf(it, need), n = vidSpan(p, s, it), ms = n * L;
+          lane('slot', s, window.EFX.slide({ id: `sl:${s}:${it.key}${n > 1 ? `:${n}` : ''}`, t: a, photo: ph, ms, seed: `sl:${s}`, caption: it.cp, name: nameOf(it.s), mission: missionOf(it.m) }),
+            { sig: `${!!ph}|${lang()}`, keys: [it.key], t: a, end: a + ms, type: 'slide', item: it });
         } else if (mode === 'reveal' || pre) {
           const amb = ambientAct(p, s, a);
           if (amb) lane('slot', s, amb, { sig: 'a', keys: [], t: a, end: a + 6000, type: 'burst' }); else lane('slot', s, null);
@@ -838,9 +936,9 @@ Something went wrong. Try again.
   }
   function placeVideo(v, it) {
     if (!stage) return;
-    const W = stage.width, H = stage.height, w = it.w || 640, h = it.h || 360, k = Math.min((W * 0.94) / w, (H * 0.88) / h);
+    const box = slideBox(), W = stage.width, H = stage.height, w = it.w || 640, h = it.h || 360, k = Math.min((W * box.w) / w, (H * box.h) / h);
     const vw = Math.round(w * k), vh = Math.round(h * k);
-    v.style.width = `${vw}px`; v.style.height = `${vh}px`; v.style.left = `${Math.round((W - vw) / 2)}px`; v.style.top = `${Math.round((H - vh) / 2)}px`;
+    v.style.width = `${vw}px`; v.style.height = `${vh}px`; v.style.left = `${Math.round((W - vw) / 2)}px`; v.style.top = `${Math.round(H * box.y - vh / 2)}px`;
   }
   function stopVideo() {
     const v = $('wVid');
@@ -1406,7 +1504,7 @@ Something went wrong. Try again.
     if (P.get('pair') === '1') { pairing(); return; }
     const code = ES.events.normCode(P.get('e') || '');
     if (!ES.CODE_RE.test(code)) { codeEntry(''); return; }
-    S.code = code; S.seed = code; musicPref(); musicButtons();
+    S.code = code; S.seed = code; musicPref(); musicButtons(); lookLoad();
     const j = P.get('j');
     if (j) {
       stripParam('j');
@@ -1679,6 +1777,7 @@ Something went wrong. Try again.
       case 'f': case 'F': finale(true).catch((x) => warn('finale', x)); break;
       case 's': case 'S': toggleSound(); break;
       case 'u': case 'U': toggleMusic(); break;
+      case 'v': case 'V': cycleLook(); break;
       case 'ArrowLeft': if (onButton) return; dpad('left'); break;
       case 'ArrowRight': if (onButton) return; dpad('right'); break;
       case 'ArrowUp': if (onButton) return; dpad('up'); break;
@@ -1705,6 +1804,7 @@ Something went wrong. Try again.
     $('wBtnSize').addEventListener('click', () => { cycleSize(0); showBar(); });
     $('wBtnSound').addEventListener('click', () => { toggleSound(); showBar(); });
     $('wBtnMusic').addEventListener('click', () => { toggleMusic(); showBar(); });
+    $('wBtnStage').addEventListener('click', () => { cycleLook(); showBar(); });
     $('wBtnSong').addEventListener('click', () => { $('wSongIn').click(); showBar(); });
     $('wSongIn').addEventListener('change', () => { const f = $('wSongIn').files && $('wSongIn').files[0]; pickSong(f); $('wSongIn').value = ''; });
     $('wMusicHint').addEventListener('click', () => { audioCtx(); setTimeout(() => { musicStart(); }, 50); });

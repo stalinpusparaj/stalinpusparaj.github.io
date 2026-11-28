@@ -1088,7 +1088,8 @@
       c.prepStart = startMs; c.prep = null;
       progress(0);
       text($('composeMsg'), '');
-      c.prepP = EM.video.prepare(c.file, { startMs, maxMs: 15000, signal: ac.signal, onProgress: (pc) => { if (S.compose === c && c.ac === ac) progress(pc); } })
+      const mark = S.pub && (S.pub.mk || (S.pub.cap || {}).mk) ? { plan: 'free' } : null; // the brand mark in free events' videos
+      c.prepP = EM.video.prepare(c.file, { startMs, maxMs: 15000, mark, signal: ac.signal, onProgress: (pc) => { if (S.compose === c && c.ac === ac) progress(pc); } })
         .then((r) => {
           if (S.compose !== c || c.ac !== ac) return null;
           c.prep = r; progress(100);
