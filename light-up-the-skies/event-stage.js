@@ -156,10 +156,116 @@
   }
 
   // ------------------------------------------------------------------------------------------------------ set ---
+  // ------------------------------------------------------------------------------------ painted sets (Flow) ---
+  // Two Google Flow paintings per look (assets/stages, 1280 × 714): the set is drawn from the picture, its dark LED
+  // screen (scr: x0, y0, x1, y1 as fractions) comes alive with the LED patterns or the guest's photo, and the beams,
+  // lasers and sparks are drawn round its podium (pod). Until a picture has loaded the 3D set below is drawn instead.
+  const BASE = (() => { try { const s = document.currentScript && document.currentScript.src; return s ? s.replace(/[^/]*$/, '') : ''; } catch (e) { return ''; } })();
+  const PICS = {
+    neon: [{ f: 'neon-a', scr: [0.305, 0.33, 0.696, 0.67], pod: [0.5, 0.73] }, { f: 'neon-b', scr: [0.27, 0.36, 0.73, 0.7], pod: [0.53, 0.76] }],
+    gold: [{ f: 'gold-a', scr: [0.31, 0.3, 0.69, 0.68], pod: [0.5, 0.84] }, { f: 'gold-b', scr: [0.28, 0.25, 0.72, 0.74], pod: [0.52, 0.8] }],
+    laser: [{ f: 'laser-a', scr: [0.42, 0.44, 0.65, 0.73], pod: [0.5, 0.84] }, { f: 'laser-b', scr: [0.38, 0.46, 0.62, 0.73], pod: [0.55, 0.86] }],
+    prism: [{ f: 'prism-a', scr: [0.36, 0.29, 0.64, 0.57], pod: [0.45, 0.86] }, { f: 'prism-b', scr: [0.35, 0.36, 0.65, 0.64], pod: [0.5, 0.83] }],
+  };
+  const picCache = new Map();
+  function pic(name) {
+    let p = picCache.get(name);
+    if (!p && typeof Image === 'function') {
+      p = { img: new Image(), ok: false };
+      p.img.decoding = 'async';
+      p.img.onload = () => { p.ok = p.img.naturalWidth > 0; };
+      p.img.src = `${BASE}assets/stages/${name}.webp`;
+      picCache.set(name, p);
+    }
+    return p || { ok: false };
+  }
+  // The look's picture for this moment: a variant per event, swapped every 6 minutes; null while none has loaded.
+  function setFor(o, t) {
+    if (o.pics === false) return null;
+    const arr = PICS[o.look];
+    if (!arr) return null;
+    const i0 = (hash(`${o.seed || ''}:${o.look}`) + Math.floor(Math.max(0, t) / 360000)) % arr.length;
+    for (let j = 0; j < arr.length; j++) { const m = arr[(i0 + j) % arr.length], p = pic(m.f); if (p.ok) return { m, img: p.img }; }
+    return null;
+  }
+  // Where the picture lands: covering the screen, its LED screen centred behind the photo (o.cy), drifting slowly.
+  function place(w, h, t, o, set) {
+    const im = set.img, iw = im.naturalWidth, ih = im.naturalHeight, m = set.m, s = o.reduced ? 0 : t / 1000;
+    const k = Math.max(w / iw, h / ih) * (1.07 + 0.025 * Math.sin((s * TAU) / 41));
+    const scx = ((m.scr[0] + m.scr[2]) / 2) * iw, scy = ((m.scr[1] + m.scr[3]) / 2) * ih, cy = h * clamp(+o.cy || 0.47, 0.3, 0.7);
+    const ox = clamp(w / 2 - scx * k + w * 0.012 * Math.sin((s * TAU) / 47), w - iw * k, 0), oy = clamp(cy - scy * k, h - ih * k, 0);
+    const X = (fx) => ox + fx * iw * k, Y = (fy) => oy + fy * ih * k;
+    return { ox, oy, k, iw, ih, X, Y, scr: [X(m.scr[0]), Y(m.scr[1]), X(m.scr[2]), Y(m.scr[3])], pod: [X(m.pod[0]), Y(m.pod[1])] };
+  }
+  function backPic(g, w, h, t, o, L, set, seed) {
+    const q = place(w, h, t, o, set), s = t / 1000;
+    g.fillStyle = L.sky[0]; g.fillRect(0, 0, w, h);
+    g.drawImage(set.img, q.ox, q.oy, q.iw * q.k, q.ih * q.k);
+    // the LED screen comes alive: patterns, or the guest's photo in LED pixels
+    paintLeds(t, o, L, seed);
+    const [x0, y0, x1, y1] = q.scr, a = { x: x0, y: y0 }, b = { x: x1, y: y0 }, c = { x: x0, y: y1 };
+    quadImage(g, tex, LC * CELL, LR * CELL, a, b, c, 0.85, 'lighter');
+    quadImage(g, glow, LC, LR, a, b, c, 0.2, 'lighter');
+    // haze breathing in the look's colours
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 3; i++) {
+      const x = w * (0.2 + 0.3 * i + 0.08 * Math.sin(s * 0.11 + i * 2)), y = h * (0.45 + 0.08 * Math.sin(s * 0.07 + i)), r = Math.max(w, h) * 0.3;
+      const hg = g.createRadialGradient(x, y, 0, x, y, r), col = L.led[i % L.led.length];
+      hg.addColorStop(0, rgba(col, 0.06 + 0.03 * Math.sin(s * 0.9 + i))); hg.addColorStop(1, rgba(col, 0));
+      g.fillStyle = hg; g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    g.globalCompositeOperation = 'source-over';
+  }
+  // Over the photos, on a painted set: beams from above, lasers and spark fountains from beside its podium.
+  function overPic(g, w, h, t, o, L, set, lvl, boost) {
+    const q = place(w, h, t, o, set), s = t / 1000, [px, py] = q.pod;
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 6; i++) { // moving heads above the frame
+      const hx = w * (0.08 + 0.168 * i), hy = -h * 0.02, col = L.beam[i % L.beam.length];
+      const an = Math.PI / 2 + Math.sin(s * (0.35 + 0.06 * i) + i * 1.3) * 0.55, len = h * 1.05;
+      const tx = hx + Math.cos(an) * len, ty = hy + Math.sin(an) * len, we = h * 0.09, nx = -Math.sin(an), ny = Math.cos(an);
+      const bg = g.createLinearGradient(hx, hy, tx, ty);
+      bg.addColorStop(0, rgba(col, 0.32 * lvl)); bg.addColorStop(0.7, rgba(col, 0.07 * lvl)); bg.addColorStop(1, rgba(col, 0));
+      g.fillStyle = bg; g.beginPath(); g.moveTo(hx + nx * 3, hy + ny * 3); g.lineTo(tx + nx * we, ty + ny * we); g.lineTo(tx - nx * we, ty - ny * we); g.lineTo(hx - nx * 3, hy - ny * 3); g.closePath(); g.fill();
+    }
+    const sets = (L.lasers || 1) * (o.finale ? 2 : 1), M = Math.min(w, h);
+    for (let e = 0; e < 2 + sets; e++) { // lasers fanning up from beside the podium
+      const side = e % 2 ? 1 : -1, ex = px + side * w * (0.16 + 0.06 * Math.floor(e / 2)), ey = py, col = L.laser[e % L.laser.length];
+      const n = 5 + 2 * (L.lasers || 1), spread = 0.8 + 0.4 * Math.sin(s * 0.5 + e), base = -side * 0.25 + Math.sin(s * (0.4 + 0.07 * e) + e * 1.7) * 0.45;
+      for (let k2 = 0; k2 < n; k2++) {
+        const an = base + (k2 / (n - 1) - 0.5) * spread, fx = ex + Math.sin(an) * h * 1.6, fy = ey - Math.cos(an) * h * 1.6;
+        const a = (0.5 + 0.5 * Math.sin(s * 3 + k2 + e)) * lvl;
+        g.strokeStyle = rgba(col, 0.1 * a); g.lineWidth = Math.max(3, M * 0.006); g.beginPath(); g.moveTo(ex, ey); g.lineTo(fx, fy); g.stroke();
+        g.strokeStyle = rgba(col, 0.7 * a); g.lineWidth = Math.max(1, M * 0.0016); g.stroke();
+      }
+      const r = M * 0.012, eg = g.createRadialGradient(ex, ey, 0, ex, ey, r * 3);
+      eg.addColorStop(0, `rgba(255,255,255,${lvl})`); eg.addColorStop(0.4, rgba(col, 0.6 * lvl)); eg.addColorStop(1, rgba(col, 0));
+      g.fillStyle = eg; g.fillRect(ex - r * 3, ey - r * 3, r * 6, r * 6);
+    }
+    const k = o.finale ? 1 : boost; // cold sparks beside the podium on an entrance and in the finale
+    if (k > 0) {
+      g.lineCap = 'round';
+      for (const side of [-1, 1]) {
+        const bx = px + side * w * 0.12;
+        for (let i = 0; i < 60; i++) {
+          const life = 1.3, cyc = Math.floor(s / life + i / 60), ph = ((s / life + i / 60) % 1 + 1) % 1, tt = ph * life, t0 = Math.max(0, tt - 0.05);
+          const vx = (h01(i, side, cyc) - 0.5) * h * 0.25, vy = h * (0.8 + 0.3 * h01(i, 7, cyc)), G = h * 1.3;
+          const x = bx + vx * tt, y = py - (vy * tt - G * tt * tt), x0 = bx + vx * t0, y0 = py - (vy * t0 - G * t0 * t0);
+          if (y > py) continue;
+          g.strokeStyle = `rgba(255,${(225 - 90 * ph) | 0},${(170 - 140 * ph) | 0},${((1 - ph) * k).toFixed(3)})`; g.lineWidth = Math.max(1, M * 0.003);
+          g.beginPath(); g.moveTo(x0, y0); g.lineTo(x, y); g.stroke();
+        }
+      }
+    }
+    g.globalCompositeOperation = 'source-over';
+  }
+
   const WALL = { x0: -7.2, x1: 7.2, y0: 0.9, y1: 8.1, z: -8.5 };
   const POD = { x: 0, z: -3.2, tiers: [[3.2, 0.22], [2.4, 0.44], [1.6, 0.66]] };
   function back(g, w, h, t, o = {}) {
     const L = LOOKS[o.look] || LOOKS.neon, seed = hash(String(o.seed || '')) % 997, s = t / 1000;
+    const set = setFor(o, t);
+    if (set) { backPic(g, w, h, t, o, L, set, seed); return; }
     const { P } = camera(w, h, t, o);
     // night behind the set
     const sky = g.createLinearGradient(0, 0, 0, h);
@@ -394,12 +500,17 @@
     const L = LOOKS[o.look] || LOOKS.neon, s = t / 1000, boost = clamp(+o.boost || 0, 0, 1);
     const { P } = camera(w, h, t, o);
     if (o.hole) { g.save(); g.beginPath(); g.rect(0, 0, w, h); g.rect(o.hole.x, o.hole.y, o.hole.w, o.hole.h); g.clip('evenodd'); }
-    const lvl = o.finale ? 1 : 0.7 + 0.3 * boost;
-    beams(g, P, L, s, o, lvl);
-    lasers(g, P, L, s, o, lvl * (L.lasers ? 1 : 0.8));
-    sparks(g, P, s, o.finale ? 1 : boost);
+    const lvl = o.finale ? 1 : 0.7 + 0.3 * boost, set = setFor(o, t);
+    if (set) overPic(g, w, h, t, o, L, set, lvl, boost);
+    else {
+      beams(g, P, L, s, o, lvl);
+      lasers(g, P, L, s, o, lvl * (L.lasers ? 1 : 0.8));
+      sparks(g, P, s, o.finale ? 1 : boost);
+    }
     if (o.hole) g.restore();
   }
 
-  window.EStage = Object.freeze({ LOOKS: Object.keys(LOOKS), back, over, camera });
+  // preload the pictures so the first look is ready
+  for (const arr of Object.values(PICS)) for (const m of arr) pic(m.f);
+  window.EStage = Object.freeze({ LOOKS: Object.keys(LOOKS), back, over, camera, PICS });
 })();
