@@ -10257,6 +10257,13 @@
     // Giants of Light: India's great animals as a thousand lights each, walking and flying across the sky over the sea,
     // their lights shining back in the water (drone-show.js: a rig walks them, walk carries them across).
     { id: 'giants', name: 'Giants of Light', line: 'A tiger, an elephant and a peacock of lights cross the sky', mins: 2, world: 'gateway-of-india', drones: true, reflect: true, program: ['tiger', 'elephant', 'peacock', 'tiger', 'elephant', 'peacock'] },
+    // Prince of Peace: for Christmas and the holidays, after the pattern shells of the great Christmas and Palm Sunday
+    // fireworks nights. A comet climbs over the cross by the sea and breaks into Jesus riding a donkey in the lights' own
+    // colours (the red mantle, the gold halo, the donkey in warm gold, a green palm), traced from a picture made in Google
+    // Flow that glows in over them as Unseen Angles' do; the tail swishes, the palm sways, then the lights fall away as
+    // gold glitter (tools/drone-holy; drone-show.js colored and fall). 2400 lights where the phone has room.
+    { id: 'peace', name: 'Prince of Peace', line: 'Jesus rides in on a donkey, drawn in coloured lights', mins: 2, world: 'cross-by-the-sea', drones: true, clear: true, big: true, reflect: true, pictures: true, dense: true, bells: true, greet: 'Merry Christmas',
+      acts: [['#ffcf6b', '#fff1c9'], ['#ff3355', '#ffcf6b'], ['#33ff88', '#ffcf6b']], only: ['comets', 'crowns', 'kamuro', 'glitter', 'palms', 'fan', 'domes'], program: ['palmride', 'palmride', 'palmride'], data: 'drone-holy-data.js' },
     // Laser Light Gala: after the great harbour LED, laser and fireworks festivals. The landmark's LEDs wash and chase in
     // colour, fans of laser beams cut the haze from the ground, LED pictures draw themselves in the sky and fall as
     // glitter, and the fireworks land on the same half-second beat (laser-show.js). A different LED-lit landmark each time.
@@ -12714,7 +12721,7 @@
       after(tt, () => { if (!live.on || !drones) return; const b = droneBox(id); launchShell({ tap: true, exact: true, straight: true, type: 'drawing', drone: id, x: b.x || W / 2, y: b.y, size: 1, c1: '#ffcf6b', lift: 'comet', fast: o.flagshow ? 1.7 : 1.15 }); }, 'director');
       if (line) after(tt + (o.flagshow ? 0.15 : 1.1), () => { if (live.on) liveCaption(inLang(line), o.flagshow ? 12000 : 5000, 'place'); }, 'director');
       // The temple bell belongs to the gods. Flags and the closing greeting stay quiet.
-      if (o.drones && !o.program && id !== 'greet') { after(tt + 1.6, droneBell, 'director'); after(tt + 4.2, droneBell, 'director'); }
+      if (o.drones && (!o.program || o.bells) && id !== 'greet') { after(tt + 1.6, droneBell, 'director'); after(tt + 4.2, droneBell, 'director'); }
       return 1.3 + LUTSDroneShow.LIFE;
     };
     if (o.hook && swarmList.length) { // the hook: one line in the dark before the story's first light, a tricolour fan under it
@@ -17075,7 +17082,7 @@
   }
   // The Drone Show: its figures are unpacked when it starts, under the veil, a lighter swarm where the game runs lighter.
   // One figure flies at a time, on its own clock from the cracker's break, centred in the sky over the landmark.
-  const DRONE_LINES = { tiger: 'Tiger: India’s national animal', elephant: 'Elephant: India’s heritage animal', peacock: 'Peacock: India’s national bird', diya: 'Diwali: The festival of lights', ganesha: 'Ganesha: Remover of obstacles', lakshmi: 'Lakshmi: Goddess of wealth', shiva: 'Shiva: The great lord', krishna: 'Krishna: The flute player', hanuman: 'Hanuman: Strength and devotion', durga: 'Durga: The mother who protects', saraswati: 'Saraswati: Goddess of learning', balaji: 'Balaji: Lord of the seven hills', nataraja: 'Nataraja: Lord of the dance', rama: 'Rama: The ideal king', murugan: 'Murugan: Lord of the spear', vishnu: 'Vishnu: Preserver of the world', ayyappa: 'Ayyappa: Lord of Sabarimala', buddha: 'Buddha: The awakened one' };
+  const DRONE_LINES = { palmride: 'Prince of Peace: Jesus rides in on a donkey', tiger: 'Tiger: India’s national animal', elephant: 'Elephant: India’s heritage animal', peacock: 'Peacock: India’s national bird', diya: 'Diwali: The festival of lights', ganesha: 'Ganesha: Remover of obstacles', lakshmi: 'Lakshmi: Goddess of wealth', shiva: 'Shiva: The great lord', krishna: 'Krishna: The flute player', hanuman: 'Hanuman: Strength and devotion', durga: 'Durga: The mother who protects', saraswati: 'Saraswati: Goddess of learning', balaji: 'Balaji: Lord of the seven hills', nataraja: 'Nataraja: Lord of the dance', rama: 'Rama: The ideal king', murugan: 'Murugan: Lord of the spear', vishnu: 'Vishnu: Preserver of the world', ayyappa: 'Ayyappa: Lord of Sabarimala', buddha: 'Buddha: The awakened one' };
   // The Sky Story: one figure a chapter, its chapter's line under it (tools/drone-story).
   const STORY_LINES = { jelly: 'The magic of flight: jellyfish drift into the night', puppy: 'Small moments of joy: a puppy and its ball', pianist: 'Technology meets art: music in a thousand lights', honeybear: 'Imagination and dreams: a bear and its honey', family: 'Love as a legacy: hand in hand, always', drummer: 'History and rhythm: the first drumbeat', warrior: 'Forging an empire: courage and a shield', airliner: 'Reaching for the sky: we learned to fly', worldhand: 'Global connection: the whole world in our hands', tajlight: 'A monument of love: the Taj Mahal', skydragon: 'Legends in the sky: a dragon takes wing', galloper: 'Power and grace: a horse at full gallop', parachute: 'Endless imagination: floating down on a dream', roadster: 'Style and strength: the open road', elephants: 'Future built with care: every future begins with care' };
   Object.assign(STORY_LINES, { // India: Gift to the World
@@ -17089,7 +17096,11 @@
   const DRONE_BREATH = 3.5; // seconds from a gap's last shell to the next god's launch: a willow's gold is gone by its break
   const droneBox = (id) => { // (id: the figure about to fly, before it is the swarm's)
     const top = safeTop() + 12, roof = world.rect ? world.rect.roof : H * 0.62;
-    if (live.show && live.show.story) { // the Sky Story and Unseen Angles: the figure in the clear sky above the roofline, never over the landmark
+    if (live.show && live.show.big && W <= H * 1.15) { // Prince of Peace, upright: one picture as big as the phone allows, down to the sea line
+      const bottom = Math.min(H * 0.6, roof + H * 0.14), unit = Math.min(W * 0.52, (bottom - top) / 2.06);
+      return { x: W / 2, y: top + 1.0 * unit, unit };
+    }
+    if (live.show && (live.show.story || live.show.clear)) { // the Sky Story, Unseen Angles and Prince of Peace on its side: the figure in the clear sky above the roofline, never over the landmark
       if (W > H * 1.15) { // a phone on its side: the clear sky is beside the landmark, so the figure stands to one side of it, the side changing each chapter (under the Home button's row)
         const prog = live.show.program || [], k = Math.max(0, prog.indexOf(id || (drones && drones.id))), t2 = Math.max(top, 64), unit = Math.min(W * 0.13, (H * 0.72 - t2) / 2.2);
         return { x: W * (k % 2 ? 0.84 : 0.16), y: t2 + 1.1 * unit, unit };

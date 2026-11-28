@@ -1,5 +1,7 @@
 // Marathi: the Event Sky pages' English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Auto (changes every 3 minutes)": "ऑटो (दर 3 मिनिटांनी बदलतो)",
+  "Night sky (no stage)": "रात्रीचं आकाश (रंगमंच नाही)",
   "Stage: {0}": "रंगमंच: {0}",
   "Neon": "निऑन",
   "Gold curtain": "सोनेरी पडदा",

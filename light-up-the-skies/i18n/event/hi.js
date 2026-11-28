@@ -1,5 +1,7 @@
 // Hindi: the Event Sky pages' English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Auto (changes every 3 minutes)": "ऑटो (हर 3 मिनट में बदलता है)",
+  "Night sky (no stage)": "रात का आसमान (बिना मंच)",
   "Stage: {0}": "मंच: {0}",
   "Neon": "नियॉन",
   "Gold curtain": "सुनहरा पर्दा",

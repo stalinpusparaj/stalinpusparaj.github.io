@@ -1564,6 +1564,7 @@ Done
     $('wQs').value = w.qs || 'm';
     $('wQp').value = w.qp || 'br';
     $('wFl').value = w.fl || 'dim';
+    $('wSg').value = w.sg || 'auto';
     $('wSnd').checked = !!w.snd;
     $('wQh').textContent = w.qh ? 'Show QR' : 'Hide QR';
   }
@@ -2349,7 +2350,7 @@ Done
       try { await ES.pair.claim(S.code, $('pairPin').value); $('pairMsg').textContent = 'Paired ✓ The TV opens the wall in a few seconds.'; $('pairPin').value = ''; S.pairCode = ''; } catch (e) { $('pairMsg').textContent = errText(e); }
     }));
     $('wSave').addEventListener('click', () => act($('wSave'), async () => {
-      await ES.live.set(S.code, { wall: { md: $('wMode').value, sl: clamp(Math.round(+$('wSl').value || 6), 3, 15) * 1000, qs: $('wQs').value, qp: $('wQp').value, fl: $('wFl').value, snd: $('wSnd').checked } });
+      await ES.live.set(S.code, { wall: { md: $('wMode').value, sl: clamp(Math.round(+$('wSl').value || 6), 3, 15) * 1000, qs: $('wQs').value, qp: $('wQp').value, fl: $('wFl').value, sg: $('wSg').value, snd: $('wSnd').checked } });
       S.live = await ES.live.get(S.code).catch(() => S.live); toast('Saved ✓');
     }));
     $('wQh').addEventListener('click', () => act($('wQh'), async () => {

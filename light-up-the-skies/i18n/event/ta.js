@@ -1,5 +1,7 @@
 // Tamil: Event Sky’s English UI text to its translation (see i18n.js; master list tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Auto (changes every 3 minutes)": "தானியங்கி (3 நிமிடத்துக்கு ஒருமுறை மாறும்)",
+  "Night sky (no stage)": "இரவு வானம் (மேடை இல்லை)",
   "Stage: {0}": "மேடை: {0}",
   "Neon": "நியான்",
   "Gold curtain": "தங்கத் திரை",

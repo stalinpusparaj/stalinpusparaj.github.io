@@ -1,5 +1,7 @@
 // Bengali: Event Sky's English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Auto (changes every 3 minutes)": "অটো (প্রতি ৩ মিনিটে বদলায়)",
+  "Night sky (no stage)": "রাতের আকাশ (মঞ্চ ছাড়া)",
   "Stage: {0}": "মঞ্চ: {0}",
   "Neon": "নিয়ন",
   "Gold curtain": "সোনালি পর্দা",

@@ -1,5 +1,7 @@
 // Malayalam: Event Sky’s English UI text to its translation (see i18n.js; master list tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Auto (changes every 3 minutes)": "ഓട്ടോ (ഓരോ 3 മിനിറ്റിലും മാറും)",
+  "Night sky (no stage)": "രാത്രി ആകാശം (വേദിയില്ല)",
   "Stage: {0}": "വേദി: {0}",
   "Neon": "നിയോൺ",
   "Gold curtain": "സ്വർണ്ണ തിരശ്ശീല",

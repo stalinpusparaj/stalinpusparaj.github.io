@@ -1,5 +1,7 @@
 // Telugu: Event Sky's English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Auto (changes every 3 minutes)": "ఆటో (ప్రతి 3 నిమిషాలకు మారుతుంది)",
+  "Night sky (no stage)": "రాత్రి ఆకాశం (వేదిక లేదు)",
   "Stage: {0}": "వేదిక: {0}",
   "Neon": "నియాన్",
   "Gold curtain": "బంగారు తెర",

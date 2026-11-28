@@ -118,7 +118,7 @@
   }
   // Paints a figure, finds the spacing that takes about `count` drones, and returns its points in units:
   // x, y, e (how deep from the edge, 0..1), s (the shade, 0..1), o (1 on the contour rows: lit in the outline shot).
-  function figure(doc, paint, count, ring, crease) {
+  function figure(doc, paint, count, ring, crease, colored) { // colored: the drawing's own colours are the lights' (a coloured figure)
     const mkC = () => { const c = doc.createElement('canvas'); c.width = c.height = MASK; return c; };
     const mc = mkC(), sc = mkC(), m = mc.getContext('2d', { willReadFrequently: true }), s = sc.getContext('2d', { willReadFrequently: true });
     s.fillStyle = '#808080'; s.fillRect(0, 0, MASK, MASK);
@@ -141,14 +141,19 @@
     for (let k = 0; k < 7; k++) { const mid = (lo + hi) / 2, r = sampleAt(d, mid); if (r.pts.length / 2 > want) lo = mid; else { hi = mid; got = r; } }
     if (!got) got = sampleAt(d, hi);
     const out = { x: [], y: [], e: [], s: [], o: [], r: [], spacing: hi / UNIT };
+    if (colored) { out.cr = []; out.cg = []; out.cb = []; }
     for (let i = 0; i < got.pts.length; i += 2) {
       const px = got.pts[i], py = got.pts[i + 1], j = ((py | 0) * MASK + (px | 0));
       out.x.push((px - MASK / 2) / UNIT); out.y.push((py - MASK / 2) / UNIT);
       out.e.push(clamp(d[j] / dMax, 0, 1));
       if (lit) { const rim = sm(dc[j] / (hi * 1.9)); out.s.push(clamp(((lit[j] - 0.4) * 1.18 + (sh[j * 4] / 255 - 0.5) * 0.8) * (0.3 + 0.7 * rim), 0, 1)); } else out.s.push(sh[j * 4] / 255);
        out.o.push(i / 2 < got.edge ? 1 : d[j] < hi * 2 ? 0.45 : 0); out.r.push(0);
+      if (colored) { const k = 0.45 + 0.75 * out.s[out.s.length - 1]; out.cr.push(clamp(a[j * 4] * k, 0, 255)); out.cg.push(clamp(a[j * 4 + 1] * k, 0, 255)); out.cb.push(clamp(a[j * 4 + 2] * k, 0, 255)); } // its colour, modelled by the light
     }
-    for (const [x, y, t] of ringPts) { out.x.push(x); out.y.push(y); out.e.push(0); out.s.push(0.5); out.o.push(1); out.r.push((t - ring.from) / (ring.to - ring.from) + 0.001); }
+    for (const [x, y, t] of ringPts) {
+      out.x.push(x); out.y.push(y); out.e.push(0); out.s.push(0.5); out.o.push(1); out.r.push((t - ring.from) / (ring.to - ring.from) + 0.001);
+      if (colored) { const c = ring.colour || [255, 214, 90]; out.cr.push(c[0]); out.cg.push(c[1]); out.cb.push(c[2]); } // (a halo: gold)
+    }
     return out;
   }
 
@@ -177,7 +182,9 @@
       x.push(((u(0) | (u(1) << 8)) - 32768) / 16384); y.push(((u(2) | (u(3) << 8)) - 32768) / 16384);
       e.push(u(4) / 255); s.push(u(5) / 255); o.push(u(6) / 255); r.push(u(7) / 255);
     }
-    return (CACHE[key] = { x, y, e, s, o, r, spacing: baked.spacing, rig: row.rig, walk: row.walk });
+    const out = { x, y, e, s, o, r, spacing: baked.spacing, rig: row.rig, walk: row.walk, fall: row.fall };
+    if (baked.c) { const c = atob(baked.c); out.cr = []; out.cg = []; out.cb = []; for (let i = 0; i < n; i++) { out.cr.push(c.charCodeAt(i * 3)); out.cg.push(c.charCodeAt(i * 3 + 1)); out.cb.push(c.charCodeAt(i * 3 + 2)); } } // a coloured figure's own colours
+    return (CACHE[key] = out);
   }
   // Ready to play: typed arrays, each light's own burst direction and timing.
   const inside = (poly, x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
@@ -206,7 +213,7 @@
       const a = rnd() * TAU, c = rnd() * 2 - 1, k = Math.sqrt(1 - c * c); F.dx[i] = Math.cos(a) * k; F.dy[i] = Math.sin(a) * k; F.dz[i] = c;
       F.p[i] = rnd(); F.q[i] = rnd(); const u = rnd(); F.hue[i] = u < 0.018 ? 1 : u < 0.034 ? 2 : u < 0.044 ? 3 : 0; // green-yellow, blue-white, pink: a phone's sensor on a tiny LED
     }
-    F.walk = raw.walk || 0; F.bones = bones(raw.rig, F); F.bx = new Float32Array(n); F.by = new Float32Array(n);
+    F.walk = raw.walk || 0; F.fall = !!raw.fall; F.bones = bones(raw.rig, F); F.bx = new Float32Array(n); F.by = new Float32Array(n);
     return F;
   }
   // The dance at u seconds: F.bx, F.by, or the still figure outside it. It starts and ends at rest.
@@ -265,8 +272,10 @@
       let x = bx[i] * v + F.dx[i] * arc, y = by[i] * v + F.dy[i] * arc, z = F.z[i] * v + F.dz[i] * arc;
       x += 0.0045 * Math.sin(u * (0.5 + p) + q * 40); y += 0.0045 * Math.sin(u * (0.6 + q) + p * 40); // a light holds its place against a little wind
       if (F.colored && !rise && u > 1.2) x += Math.sin(by[i] * 4 + u * 2.1) * 0.028 * sm((u - 1.2) / 0.5); // a flag ripples; it starts and ends still
-      if (rise) { const k = rise * rise; y -= k * (0.45 + p * 0.55); x += k * 0.18 * Math.sin(p * 30 + rise * 3); z += k * 0.25 * (q - 0.5); }
+      if (rise && F.fall) { const k = rise * rise; y += k * (0.3 + p * 0.8); x += k * 0.05 * Math.sin(p * 30 + rise * 2); } // a pattern shell's end: its lights fall away as gold glitter
+      else if (rise) { const k = rise * rise; y -= k * (0.45 + p * 0.55); x += k * 0.18 * Math.sin(p * 30 + rise * 3); z += k * 0.25 * (q - 0.5); }
       look(F, i, u);
+      if (rise && F.fall) { const k = sm(rise * 2.2); colR += (255 - colR) * k; colG += (196 - colG) * k; colB += (86 - colB) * k; colA *= 1 - k + k * ((q * 13 + u * 9) % 1 > 0.45 ? 1.1 : 0.35); } // gold, and twinkling as it falls
       if (u < 1.05) { const k = sm((u - 0.55) / 0.5), r0 = colR, g0 = colG, b0 = colB, a0 = colA; heat(0.45 + q * 0.5); colR += (r0 - colR) * k; colG += (g0 - colG) * k; colB += (b0 - colB) * k; colA = (u < 0.06 ? u / 0.06 : 1) * 0.7 * (1 - k) + a0 * k; }
       F.px[i] = x; F.py[i] = y; F.pz[i] = z;
       let r = colR, g = colG, b = colB; const h = F.hue[i];
@@ -434,7 +443,7 @@
   // The figure from its drawing, sampled now: tools only.
   function sampled(doc, id, count) {
     const sp = FIG[id]; if (!sp) return null;
-    const f = figure(doc, sp.paint, count, sp.ring, sp.crease); f.rig = sp.rig; f.walk = sp.walk; return f;
+    const f = figure(doc, sp.paint, count, sp.ring, sp.crease, sp.colored); f.rig = sp.rig; f.walk = sp.walk; f.fall = sp.fall; return f;
   }
   const pen = { blob, poly, fillBlob, fillPoly, cut, shadeSpot, shadeLine, toM, UNIT, TAU };
 
@@ -457,9 +466,12 @@
     }
     return raw;
   }
-  window.LUTSDroneShow = { player, bell, hall, fromPoints, rig: (id) => (FIG[id] || {}).rig, walk: (id) => (FIG[id] || {}).walk, ids: () => Object.keys(FIG), figure: (doc, id, n) => sampled(doc, id, n), define: (id, sp) => { FIG[id] = sp; }, pen, LIFE, SPREAD, PROGRAM: ['diya', 'ganesha', 'lakshmi', 'balaji', 'shiva', 'nataraja', 'krishna', 'rama', 'hanuman', 'durga', 'saraswati', 'murugan', 'vishnu', 'ayyappa', 'buddha'], pack: (f) => {
+  window.LUTSDroneShow = { player, bell, hall, fromPoints, rig: (id) => (FIG[id] || {}).rig, walk: (id) => (FIG[id] || {}).walk, fall: (id) => !!(FIG[id] || {}).fall, ids: () => Object.keys(FIG), figure: (doc, id, n) => sampled(doc, id, n), define: (id, sp) => { FIG[id] = sp; }, pen, LIFE, SPREAD, PROGRAM: ['diya', 'ganesha', 'lakshmi', 'balaji', 'shiva', 'nataraja', 'krishna', 'rama', 'hanuman', 'durga', 'saraswati', 'murugan', 'vishnu', 'ayyappa', 'buddha'], pack: (f) => {
     const n = f.x.length, b = new Uint8Array(n * 8), pu = (v) => clamp(Math.round(v * 16384 + 32768), 0, 65535);
     for (let i = 0; i < n; i++) { const q = i * 8, x = pu(f.x[i]), y = pu(f.y[i]); b[q] = x & 255; b[q + 1] = x >> 8; b[q + 2] = y & 255; b[q + 3] = y >> 8; b[q + 4] = clamp(f.e[i], 0, 1) * 255; b[q + 5] = clamp(f.s[i], 0, 1) * 255; b[q + 6] = clamp(f.o[i], 0, 1) * 255; b[q + 7] = f.r[i] ? Math.max(1, f.r[i] * 255) : 0; }
-    let s = ''; for (const v of b) s += String.fromCharCode(v); return { p: btoa(s), spacing: +f.spacing.toFixed(5) };
+    let s = ''; for (const v of b) s += String.fromCharCode(v);
+    const out = { p: btoa(s), spacing: +f.spacing.toFixed(5) };
+    if (f.cr) { let c = ''; for (let i = 0; i < n; i++) c += String.fromCharCode(Math.round(f.cr[i]), Math.round(f.cg[i]), Math.round(f.cb[i])); out.c = btoa(c); } // a coloured figure's own colours, 3 bytes a light
+    return out;
   } };
 })();

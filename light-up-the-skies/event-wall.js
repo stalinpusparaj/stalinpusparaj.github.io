@@ -188,7 +188,7 @@ Something went wrong. Try again.
   const S = {
     code: '', role: ROLES.includes(P.get('screen')) ? P.get('screen') : 'main', tv: P.get('tv') === '1',
     seed: '', staffRole: null, uid: null,
-    pub: null, live: {}, bell: {}, wall: { md: 'mix', qs: 'm', qp: 'br', qh: false, snd: false, t0: 0, sl: 6000, fl: 'dim' },
+    pub: null, live: {}, bell: {}, wall: { md: 'mix', qs: 'm', qp: 'br', qh: false, snd: false, t0: 0, sl: 6000, fl: 'dim', sg: 'auto' },
     items: new Map(),        // key ('g:<seat>' | 'm:<media id>') -> item metadata
     gone: new Map(),         // key -> {mt, st} of the removal (an older copy never brings it back)
     names: new Map(),        // seat -> guest name (approved selfies only)
@@ -369,20 +369,17 @@ Something went wrong. Try again.
   const LOOK_NAME = { auto: 'Auto', neon: 'Neon', gold: 'Gold curtain', laser: 'Laser', prism: 'Prism', sky: 'Night sky' };
   // Auto starts from the occasion's look and moves to the next every 3 minutes (server time: every screen agrees).
   const TPL_LOOK = { wedding: 'gold', anniversary: 'gold', proposal: 'gold', birthday: 'neon', party: 'neon', graduation: 'prism', corporate: 'laser' };
-  let lookPref = 'auto';
-  const lookKey = () => `luts:es-wall-look:${S.code || ''}`;
-  function lookLoad() { try { const v = localStorage.getItem(lookKey()); lookPref = LOOK_CYCLE.includes(v) ? v : 'auto'; } catch (e) { lookPref = 'auto'; } }
+  // The host's choice (live.wall.sg, set in the console's Screens or with V / Stage on any screen), shared by every screen.
+  const lookPref = () => (LOOK_CYCLE.includes(S.wall.sg) ? S.wall.sg : 'auto');
   function lookAt(T) {
     if (!window.EStage || S.role === 'slides') return 'sky';
-    if (lookPref !== 'auto') return lookPref;
+    if (lookPref() !== 'auto') return lookPref();
     const first = Math.max(0, STAGE_LOOKS.indexOf(TPL_LOOK[(S.pub && S.pub.tp) || ''] || 'neon'));
     return STAGE_LOOKS[(first + Math.floor(Math.max(0, T) / 180000)) % STAGE_LOOKS.length];
   }
   function cycleLook() {
-    lookPref = LOOK_CYCLE[(LOOK_CYCLE.indexOf(lookPref) + 1) % LOOK_CYCLE.length];
-    try { localStorage.setItem(lookKey(), lookPref); } catch (e) { /* this screen only */ }
-    const b = $('wBtnStage'); if (b) b.setAttribute('aria-pressed', String(lookPref !== 'sky'));
-    toast(tr('Stage: {0}').replace('{0}', tr(LOOK_NAME[lookPref])));
+    const sg = LOOK_CYCLE[(LOOK_CYCLE.indexOf(lookPref()) + 1) % LOOK_CYCLE.length];
+    setWall({ sg }, tr('Stage: {0}').replace('{0}', tr(LOOK_NAME[sg])));
     if (VID.key) { const it = S.items.get(VID.key); if (it) placeVideo($('wVid'), it); }
   }
   // Where a slide's photo sits: smaller and a little high on a stage, so the set shows round it (EFX slideStyle).
@@ -1063,7 +1060,10 @@ Something went wrong. Try again.
     if (Number.isFinite(+w.t0) && +w.t0 > 0) n.t0 = +w.t0;
     if (Number.isFinite(+w.sl) && +w.sl >= 3000 && +w.sl <= 15000) n.sl = +w.sl;
     if (w.fl === 'dim' || w.fl === 'skip') n.fl = w.fl;
+    if (LOOK_CYCLE.includes(w.sg)) n.sg = w.sg;
     S.wall = n;
+    { const b = $('wBtnStage'); if (b) b.setAttribute('aria-pressed', String(n.sg !== 'sky')); }
+    if (prev !== JSON.stringify(n)) { boxMemo = null; if (VID.key) { const it = S.items.get(VID.key); if (it) placeVideo($('wVid'), it); } }
     if (JSON.stringify(n) === prev) return;
     S.sound = !!n.snd;
     if (S.sound) audioCtx();
@@ -1504,7 +1504,7 @@ Something went wrong. Try again.
     if (P.get('pair') === '1') { pairing(); return; }
     const code = ES.events.normCode(P.get('e') || '');
     if (!ES.CODE_RE.test(code)) { codeEntry(''); return; }
-    S.code = code; S.seed = code; musicPref(); musicButtons(); lookLoad();
+    S.code = code; S.seed = code; musicPref(); musicButtons();
     const j = P.get('j');
     if (j) {
       stripParam('j');
@@ -1839,7 +1839,7 @@ Something went wrong. Try again.
       let queue = 0;
       if (p) for (const [s] of p.bySlot) if (p.t0 + s * L > T) queue++;
       return {
-        mode: effMode(), md: S.wall.md, role: S.role, slot: a.slot, current: a.current, kind: a.kind, special: a.special, count: p ? p.items.length : 0, queue,
+        mode: effMode(), md: S.wall.md, look: lookAt(now()), sg: lookPref(), role: S.role, slot: a.slot, current: a.current, kind: a.kind, special: a.special, count: p ? p.items.length : 0, queue,
         qr: { s: S.wall.qs, p: S.wall.qp, h: !!S.wall.qh }, level: S.level, offset: S.leader ? ES.clock.offset() : S.offset, now: T,
         phase: p ? (T - p.t0) - a.slot * L : 0, t0: p ? p.t0 : 0, leader: S.leader, linked: S.linked, running: S.running, staffRole: S.staffRole,
         cached: S.paused || Date.now() < S.quotaUntil, offline: S.offline, paused: S.paused, quotaUntil: S.quotaUntil, sound: S.sound, chimes: S.chimes.slice(),

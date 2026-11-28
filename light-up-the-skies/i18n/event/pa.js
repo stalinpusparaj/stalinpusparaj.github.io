@@ -1,5 +1,7 @@
 // Punjabi: Event Sky's English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Auto (changes every 3 minutes)": "ਆਟੋ (ਹਰ 3 ਮਿੰਟ ਬਾਅਦ ਬਦਲਦਾ ਹੈ)",
+  "Night sky (no stage)": "ਰਾਤ ਦਾ ਅਸਮਾਨ (ਸਟੇਜ ਤੋਂ ਬਿਨਾਂ)",
   "Stage: {0}": "ਸਟੇਜ: {0}",
   "Neon": "ਨੀਓਨ",
   "Gold curtain": "ਸੁਨਹਿਰੀ ਪਰਦਾ",

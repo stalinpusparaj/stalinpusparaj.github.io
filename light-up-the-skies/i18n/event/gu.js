@@ -1,5 +1,7 @@
 // Gujarati: the Event Sky pages' English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Auto (changes every 3 minutes)": "ઓટો (દર 3 મિનિટે બદલાય)",
+  "Night sky (no stage)": "રાતનું આકાશ (સ્ટેજ વગર)",
   "Stage: {0}": "સ્ટેજ: {0}",
   "Neon": "નિયોન",
   "Gold curtain": "સોનેરી પડદો",
