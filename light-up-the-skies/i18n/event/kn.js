@@ -1,5 +1,7 @@
 // Kannada: Event Sky’s English UI text to its translation (see i18n.js; master list tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "+{0} more reasons waiting": "ಇನ್ನೂ {0} ಕಾರಣಗಳು ಕಾಯುತ್ತಿವೆ",
+  "Unlock the full Love Book": "ಪೂರ್ಣ ಲವ್ ಬುಕ್ ತೆರೆಯಿರಿ",
   "Ideas for": "ಇದಕ್ಕಾಗಿ ಆಲೋಚನೆಗಳು",
   "More ideas": "ಇನ್ನಷ್ಟು ಆಲೋಚನೆಗಳು",
   "{0} reasons we love you": "ನಿನ್ನನ್ನು ಪ್ರೀತಿಸಲು {0} ಕಾರಣಗಳು",

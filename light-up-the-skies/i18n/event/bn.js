@@ -1,5 +1,7 @@
 // Bengali: Event Sky's English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "+{0} more reasons waiting": "আরও {0}টি কারণ অপেক্ষায়",
+  "Unlock the full Love Book": "পুরো লাভ বুক খুলুন",
   "Ideas for": "যার জন্য ভাবনা",
   "More ideas": "আরও ভাবনা",
   "{0} reasons we love you": "{0}টি কারণ, কেন আমরা তোমায় ভালোবাসি",

@@ -1,5 +1,7 @@
 // Hindi: the Event Sky pages' English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "+{0} more reasons waiting": "+{0} और वजहें इंतज़ार में हैं",
+  "Unlock the full Love Book": "पूरी लव बुक खोलें",
   "Ideas for": "इसके लिए सुझाव",
   "More ideas": "और सुझाव",
   "{0} reasons we love you": "{0} वजहें, क्यों हम तुम्हें प्यार करते हैं",

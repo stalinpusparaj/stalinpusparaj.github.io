@@ -1,5 +1,7 @@
 // Marathi: the Event Sky pages' English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "+{0} more reasons waiting": "आणखी {0} कारणं वाट पाहत आहेत",
+  "Unlock the full Love Book": "संपूर्ण लव्ह बुक उघडा",
   "Ideas for": "यासाठी कल्पना",
   "More ideas": "आणखी कल्पना",
   "{0} reasons we love you": "आम्ही तुझ्यावर प्रेम करतो याची {0} कारणं",

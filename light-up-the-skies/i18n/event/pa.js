@@ -1,5 +1,7 @@
 // Punjabi: Event Sky's English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "+{0} more reasons waiting": "{0} ਹੋਰ ਕਾਰਨ ਉਡੀਕ ਰਹੇ ਹਨ",
+  "Unlock the full Love Book": "ਪੂਰੀ ਲਵ ਬੁੱਕ ਖੋਲ੍ਹੋ",
   "Ideas for": "ਇਸ ਲਈ ਸੁਝਾਅ",
   "More ideas": "ਹੋਰ ਸੁਝਾਅ",
   "{0} reasons we love you": "ਤੈਨੂੰ ਪਿਆਰ ਕਰਨ ਦੇ {0} ਕਾਰਨ",

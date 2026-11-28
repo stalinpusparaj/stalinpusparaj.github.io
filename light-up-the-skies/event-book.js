@@ -23,7 +23,24 @@
     g.fillStyle = pg; g.fillRect(x, y, w, h);
     g.strokeStyle = 'rgba(176,132,60,0.8)'; g.lineWidth = Math.max(1, k * 0.004); g.strokeRect(x + k * 0.025, y + k * 0.025, w - k * 0.05, h - k * 0.05);
   }
+  // The free book's last page: how many more reasons are waiting, their writers' names veiled, and how to see them.
+  function lockedPage(g, x, y, w, h, item, k) {
+    paper(g, x, y, w, h, k);
+    g.save(); g.textAlign = 'center'; const cx = x + w / 2;
+    g.fillStyle = '#a8742a'; g.font = `700 ${Math.round(Math.min(k * 0.12, w * 0.2))}px "EM Cinzel", Cinzel, Georgia, serif`;
+    g.fillText(`+${item.left}`, cx, y + h * 0.3);
+    g.fillStyle = '#5a2330'; g.font = `italic 600 ${Math.round(Math.min(k * 0.05, w * 0.07))}px Georgia, serif`;
+    wrapLines(g, fill(tr('+{0} more reasons waiting'), item.left).replace(/^\+\d+\s*/, ''), w * 0.8).forEach((l, i) => g.fillText(l, cx, y + h * 0.4 + i * k * 0.06));
+    g.save(); try { g.filter = 'blur(6px)'; } catch (e) { /* no blur */ } g.globalAlpha = 0.6; g.fillStyle = '#8a5a2a';
+    g.font = `600 ${Math.round(Math.min(k * 0.045, w * 0.06))}px Georgia, serif`;
+    (item.names || []).forEach((nm, i) => g.fillText(`— ${nm}`, cx, y + h * 0.56 + i * k * 0.055));
+    g.restore();
+    g.fillStyle = '#7a0f22'; g.font = `700 ${Math.round(Math.min(k * 0.04, w * 0.055))}px Georgia, serif`;
+    wrapLines(g, `🔒 ${tr('Unlock the full Love Book')}`, w * 0.8).forEach((l, i) => g.fillText(l, cx, y + h * 0.86 + i * k * 0.05));
+    g.restore();
+  }
   function page(g, x, y, w, h, n, item, k) {
+    if (item && item.locked) return lockedPage(g, x, y, w, h, item, k);
     paper(g, x, y, w, h, k);
     g.save(); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     const pad = k * 0.07, cx = x + w / 2, r = Math.min(w * 0.3, h * 0.17);
@@ -138,7 +155,7 @@
     const n = o.pages.length, end = o.from + n * o.page;
     if (!n || t < o.coverAt || t > end + 900) return;
     const alpha = Math.min(1, (t - o.coverAt) / 500, (end + 900 - t) / 500), at = (i) => ({ n: i + 1, item: o.pages[i] });
-    const base = { who: o.who, count: n, alpha };
+    const base = { who: o.who, count: o.count || n, alpha };
     if (t < o.from - 700) return frame(g, w, h, Object.assign(base, { cur: 'cover' }));
     if (t < o.from) return frame(g, w, h, Object.assign(base, { cur: 'cover', next: at(0), turn: (t - (o.from - 700)) / 700 }));
     const i = Math.min(n - 1, Math.floor((t - o.from) / o.page)), into = t - o.from - i * o.page, TURN = 650;

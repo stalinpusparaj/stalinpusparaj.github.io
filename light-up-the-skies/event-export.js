@@ -37,6 +37,8 @@ Seat
 Name
 Wish
 Reason #{0}
++{0} more reasons waiting
+Unlock the full Love Book
 {0} reasons we love you
 Love Book
 Function
@@ -399,6 +401,9 @@ Get it on Google Play
         : !['wedding', 'party', 'corporate'].includes(ev.tpl) ? avail : Math.max(avail / 2, avail - media);
     let nW = wishers.length;
     while (nW && wishMs(nW) > wishRoom) nW--;
+    // a free Love Book that cannot hold every wish ends on a locked page ("+2 more reasons waiting"): keep room for it
+    const lockPage = lb && !full && nW < wishers.length;
+    if (lockPage) while (nW > 1 && wishMs(nW + 1) > wishRoom) nW--;
     const room = (ms) => Math.floor((avail - wishMs(nW) - ms) / PHOTO);
     while (vids.length && room(vids.length * VIDEO) < Math.min(6, pick.photos.length)) vids = vids.slice(0, -1);
     const nP = Math.max(0, Math.min(24, pick.photos.length, room(vids.length * VIDEO)));
@@ -442,14 +447,14 @@ Get it on Google Play
     await EFX.ready().catch(() => {});
     if (free && EM.mark.ready) await Promise.race([EM.mark.ready(), new Promise((r) => setTimeout(r, 4000))]).catch(() => {});
     // the timeline
-    const tPhotos = TITLE + wishMs(faces.length), tVideos = tPhotos + bitmaps.length * PHOTO, tFinale = tVideos + clips.length * VIDEO, tEnd = tFinale + FINALE;
+    const tPhotos = TITLE + wishMs(faces.length + (lockPage && faces.length < wishers.length ? 1 : 0)), tVideos = tPhotos + bitmaps.length * PHOTO, tFinale = tVideos + clips.length * VIDEO, tEnd = tFinale + FINALE;
     const total = tEnd + END, frames = Math.round(total * FPS / 1000);
     const canvas = document.createElement('canvas');
     let markBox = null, current = null;
     const mission = (id) => ((ev.ms || []).find((x) => x.id === id) || {}).t || '';
     const overlay = (g, w, h, t) => {
       if (cine && plan) ESCine.over(g, w, h, t, plan, words); // the trailer's opening line, tags, vignette and bars (still)
-      if (lb && window.EBook) EBook.timeline(g, w, h, t, { pages: faces.map((x) => ({ bmp: x.bmp, nm: x.g.nm || '', wi: x.g.wi || '' })), from: TITLE, page: WISH, who: ev.names || ev.title, coverAt: 3000 });
+      if (lb && window.EBook) EBook.timeline(g, w, h, t, { pages: lbPages, from: TITLE, page: WISH, who: ev.names || ev.title, coverAt: 3000, count: wishers.length });
       if (current && t >= current.at && t < current.at + VIDEO) { // a guest video, muted, faded in and out
         const a = Math.min(1, (t - current.at) / 300, (current.at + VIDEO - t) / 300);
         g.save(); g.globalAlpha = Math.max(0, a);
@@ -482,6 +487,9 @@ Get it on Google Play
       g.fillStyle = band; g.fillRect(0, 0, W, H);
       sky = c;
     }
+    // the Love Book's pages: one per wish that fits, and on a free book a locked page for the rest (their names, veiled)
+    const lbPages = faces.map((x) => ({ bmp: x.bmp, nm: x.g.nm || '', wi: x.g.wi || '' }));
+    if (lockPage && faces.length < wishers.length) lbPages.push({ locked: true, left: wishers.length - faces.length, names: wishers.slice(faces.length, faces.length + 4).map((g) => g.nm || '') });
     let plan = null; // (the trailer's plan, made once the acts are on the stage: its bursts shake the camera)
     // The trailer is drawn in this one canvas: its lights in the underlay, its camera as the stage's (event-cine.js)
     const stage = EFX.stage(canvas, { seed: `best-of-${code}`, dpr: 1, tier: 'laptop', reduced: !!o.reduced, role: 'main', width: W, height: H, readback: true, bg: sky || '#070b24', overlay,
