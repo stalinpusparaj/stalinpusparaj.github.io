@@ -139,8 +139,9 @@ Something went wrong. Try again.
   const DEV_MS = 9000, DEV_SLIDE = 2500, DEV_MAX = 20;    // disposable camera: developing mosaic, then a slideshow burst
   const CH_MOSAIC = 20000, WIN_MS = 5000;                 // challenge: 20 s mosaic of the tagged photos, then the winner
   const BANNER_MS = 20000;
-  const MODES = ['mix', 'reveal', 'slide', 'mosaic'];
-  const MODE_NAMES = { mix: 'Mix', reveal: 'Fireworks', slide: 'Slideshow', mosaic: 'Mosaic' };
+  const MODES = ['mix', 'reveal', 'slide', 'mosaic', 'book'];
+  const MODE_NAMES = { mix: 'Mix', reveal: 'Fireworks', slide: 'Slideshow', mosaic: 'Mosaic', book: 'Love Book' };
+  const LOVE_TPL = ['proposal', 'anniversary', 'valentine'];
   const QS = ['s', 'm', 'l'], QP = ['br', 'bl', 'tl', 'tr'];
   const ROLES = ['main', 'slides', 'mirror'];
   const SEL = {
@@ -452,7 +453,7 @@ Something went wrong. Try again.
     const canvas = $('wSky');
     stage = window.EFX.stage(canvas, {
       seed: S.seed + (S.role === 'slides' ? ':slides' : ''), tier: tier(), role: S.role, dpr: S.tv ? 1 : Math.min(2, window.devicePixelRatio || 1),
-      overlay: (ctx, w, h) => drawMark(ctx, w, h), insetBottom: footInset,
+      overlay: (ctx, w, h, t) => { bookOverlay(ctx, w, h, t); drawMark(ctx, w, h); }, insetBottom: footInset,
       underlay: (ctx, w, h, t) => lightShow(ctx, w, h, t),
       backdrop: (ctx, w, h, t) => stageBack(ctx, w, h, t),
       slideStyle: () => slideBox(),
@@ -538,7 +539,29 @@ Something went wrong. Try again.
   function effMode() {
     if (S.role === 'slides') return 'slide';
     if (S.paused || Date.now() < S.quotaUntil) return 'slide'; // the cached slideshow (quotaUntil is device time)
+    // a love occasion opens in the Love Book until the hosts choose a mode
+    if (!(S.live && S.live.wall && S.live.wall.md) && S.pub && LOVE_TPL.includes(S.pub.tp) && S.wall.md === 'mix') return 'book';
     return MODES.includes(S.wall.md) ? S.wall.md : 'mix';
+  }
+  // ---------- the Love Book mode: the guests' wishes as the pages of a book (event-book.js) ----------
+  const BOOK_PAGE = 7000, BOOK_TURN = 650;
+  function bookOverlay(ctx, w, h, t) {
+    if (!window.EBook || effMode() !== 'book') return;
+    const p = plan(), list = p.items.filter((it) => it.kind === 'g' && it.wi && it._join <= t).sort((a, b) => a._join - b._join || cmpStr(a.key, b.key));
+    const box = slideBox(), bw = w > h ? box.w : 0.88, r = { x: w * (1 - bw) / 2, y: h * box.y - (h * box.h) / 2, w: w * bw, h: h * box.h };
+    const who = (S.pub && (S.pub.n || S.pub.t)) || '', base = { box: r, who, count: list.length };
+    const at = (i) => { const it = list[i]; return { n: i + 1, item: { bmp: photoOf(it), nm: it.nm || '', wi: it.wi || '' } }; };
+    if (!list.length) { EBook.frame(ctx, w, h, Object.assign(base, { cur: 'cover', count: 0 })); return; }
+    const newest = list.length - 1, since = t - list[newest]._join;
+    if (since < BOOK_PAGE) { // a new wish: the book turns to it
+      const prev = newest ? at(newest - 1) : 'cover';
+      EBook.frame(ctx, w, h, Object.assign(base, since < BOOK_TURN ? { cur: prev, next: at(newest), turn: since / BOOK_TURN } : { cur: at(newest) }));
+      return;
+    }
+    const k = Math.floor((t - p.t0) / BOOK_PAGE), i = ((k % list.length) + list.length) % list.length, into = t - p.t0 - k * BOOK_PAGE;
+    const j = (i + 1) % list.length;
+    if (list.length > 1 && into > BOOK_PAGE - BOOK_TURN) EBook.frame(ctx, w, h, Object.assign(base, { cur: at(i), next: j ? at(j) : 'cover', turn: (into - (BOOK_PAGE - BOOK_TURN)) / BOOK_TURN }));
+    else EBook.frame(ctx, w, h, Object.assign(base, { cur: at(i) }));
   }
   // The finale starts 5 s after the host's tap; a quiet screen polls every 20 s or so and may hear of it late. Heard
   // while it should already be playing (but within its length), it starts 1.2 s after this screen heard, from the top.
@@ -815,6 +838,7 @@ Something went wrong. Try again.
             { sig: `${!!ph}|${lang()}`, keys: [it.key], t: a, end: a + sl, type: 'slide', item: it });
         }
       } else laneClear('ss', T);
+      if (mode === 'book') for (let s = cur - 1; s <= cur + 3; s++) { const amb = ambientAct(p, s, p.t0 + s * L); lane('amb', `b${s}`, amb, amb ? { sig: 'a', keys: [], t: p.t0 + s * L, end: p.t0 + s * L + 6000, type: 'burst' } : undefined); }
     }
     // ---------- the mosaic (reveal and mosaic modes): everyone who has arrived, newest last ----------
     if (mode === 'reveal' || mode === 'mosaic') {

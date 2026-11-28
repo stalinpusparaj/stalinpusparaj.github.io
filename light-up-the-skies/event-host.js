@@ -1559,7 +1559,7 @@ Done
     if (S.pairCode && !$('pairPin').value) $('pairPin').value = ES.pair.format ? ES.pair.format(S.pairCode) : S.pairCode;
     $('scrHere').href = `event-wall.html?e=${S.code}${S.tv ? '&tv=1' : ''}`;
     const w = (S.live && S.live.wall) || {};
-    $('wMode').value = w.md || 'mix';
+    $('wMode').value = w.md || (['proposal', 'anniversary', 'valentine'].includes(S.ev.tpl) ? 'book' : 'mix');
     $('wSl').value = String(Math.round((w.sl || 6000) / 1000));
     $('wQs').value = w.qs || 'm';
     $('wQp').value = w.qp || 'br';
