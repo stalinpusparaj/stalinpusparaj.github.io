@@ -7840,8 +7840,8 @@
   const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 
   // ----- Sheets (the two screens) -----
-  const sheets = [$('#loadModal'), $('#bdayModal'), $('#joyModal'), $('#feedbackModal'), $('#welcomeModal'), $('#achModal'), $('#gemModal'), $('#giftModal'), $('#boardModal'), $('#cardsModal'), $('#festModal'), $('#tryModal'), $('#wallModal'), $('#liveModal'), $('#timeModal'), $('#wishModal')].filter(Boolean);
-  const SHEET_SCREENS = { loadModal: 'cracker_loader', bdayModal: 'birthdays', joyModal: 'light_someone_up', feedbackModal: 'feedback', welcomeModal: 'welcome', achModal: 'achievements', gemModal: 'gems', giftModal: 'gift', boardModal: 'leaderboard', cardsModal: 'my_cards', festModal: 'festival', tryModal: 'free_try', wallModal: 'wallpapers', liveModal: 'live_sky_shows', timeModal: 'my_sky', wishModal: 'public_wishes' };
+  const sheets = [$('#loadModal'), $('#bdayModal'), $('#joyModal'), $('#feedbackModal'), $('#welcomeModal'), $('#achModal'), $('#gemModal'), $('#giftModal'), $('#boardModal'), $('#cardsModal'), $('#festModal'), $('#tryModal'), $('#wallModal'), $('#liveModal'), $('#timeModal'), $('#wishModal'), $('#bizModal')].filter(Boolean);
+  const SHEET_SCREENS = { loadModal: 'cracker_loader', bdayModal: 'birthdays', joyModal: 'light_someone_up', feedbackModal: 'feedback', welcomeModal: 'welcome', achModal: 'achievements', gemModal: 'gems', giftModal: 'gift', boardModal: 'leaderboard', cardsModal: 'my_cards', festModal: 'festival', tryModal: 'free_try', wallModal: 'wallpapers', liveModal: 'live_sky_shows', timeModal: 'my_sky', wishModal: 'public_wishes', bizModal: 'for_business' };
   // My sky (timeline.js): a moment of the player's day, kept where it happens; nothing breaks without the timeline.
   function moment(o) { if (window.LUTSTimeline) window.LUTSTimeline.add(o); } // (hoisted: achieve() can run before this line)
   function openSheet(el) {
@@ -10939,6 +10939,143 @@
     startLive(sh);
   }
   $('#btnWishes').addEventListener('click', openWishes);
+
+  // ----- For business: brand games, add-on services and a written concept in one day (₹999, biz_concept) -----
+  // Android app only (the website stays a card viewer). Each example game asks once per device for the business's name
+  // and email (biz_leads/{id}). The ₹999 concept is a Play one-time product bought through the Event Sky passes' bridge
+  // channel (premium('es-buy'), answered on luts:eventsky); once it comes through, the order (business, email, the
+  // purchase's ledger id) is written to biz_orders/{id}, create-only. A payment still processing (UPI) waits in
+  // luts:biz-want and is written when it arrives; written purchases are kept in luts:biz-done.
+  const BIZ_ID = 'biz_concept', BIZ_LEAD = 'luts:biz-lead', BIZ_WANT = 'luts:biz-want', BIZ_DONE = 'luts:biz-done';
+  const BIZ_GAMES = [
+    { id: 'chor', btn: '#btnChor', name: 'Fireworks Street', idea: 'Sneak your product past the shopkeeper: every level ends at your shop, and the best run wins a discount.' },
+    { id: 'rush', btn: '#btnRush', name: 'Lantern Rush', idea: 'Your café’s logo is the golden lantern: the top scorer of the week wins a free coffee.' },
+    { id: 'duel', btn: '#btnDuel', name: 'Sky Duel', idea: 'Customers duel with fireworks in your colours; the winner’s screenshot is their coupon.' },
+    { id: 'daily', btn: '#btnDailySky', name: 'Daily Sky', idea: 'One sky a day over your store: players come back daily, and a streak unlocks an in-store gift.' },
+    { id: 'spark', btn: '#btnSparkName', name: 'Sparkler Name', idea: 'Customers write their name next to your brand in sparkler light and share the video.' },
+  ];
+  const bizStore = () => !!(nativeAppNow() && nativeAppNow().platform !== 'ios' && typeof nativeAppNow().premium === 'function');
+  function nativeAppNow() { return window.LUTSNative || null; }
+  const bizInApp = () => bizStore() && !/(^|\.)github\.io$/i.test(location.hostname);
+  const bizJson = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
+  const bizPut = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } };
+  const bizEmailOk = (v) => /^[^\s@]{1,64}@[^\s@]{1,80}\.[a-z]{2,24}$/i.test(String(v || '').trim()) && String(v).trim().length <= 120;
+  const bizNameOk = (v) => { const t = String(v || '').trim(); return t.length >= 2 && t.length <= 80; };
+  const BIZ = { products: [], credits: [], buying: false, game: null, asked: false };
+  // One Firestore document, created with the server's time (REST commit: create only, so it can never overwrite).
+  async function bizWrite(coll, fields) {
+    const cfg = (window.LUTS_EVENT && window.LUTS_EVENT.firebase) || { apiKey: 'AIzaSyAOkWLftdOi4qAxm-gmbTkdyctewSaMiIs', projectId: 'light-up-the-skies' };
+    const db = `projects/${cfg.projectId}/databases/(default)/documents`;
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(15)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+    const f = {}; for (const [k, v] of Object.entries(fields)) f[k] = { stringValue: String(v) };
+    const body = { writes: [{ update: { name: `${db}/${coll}/${id}`, fields: f }, currentDocument: { exists: false },
+      updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }] };
+    const r = await fetch(`https://firestore.googleapis.com/v1/${db}:commit?key=${encodeURIComponent(cfg.apiKey)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error('write ' + r.status);
+    return id;
+  }
+  const bizLang = () => String((window.LUTSLang && window.LUTSLang.lang) || 'en').slice(0, 5);
+  function bizMsg(id, t) { const el = $(id); if (el) el.textContent = t ? inLang(t) : ''; }
+  function renderBizGames() {
+    const box = $('#bizGames');
+    if (!box || box.children.length) return;
+    for (const g of BIZ_GAMES) {
+      const card = document.createElement('div'); card.className = 'biz-game';
+      const b = document.createElement('b'); b.textContent = inLang(g.name);
+      const p = document.createElement('small'); p.textContent = inLang(g.idea);
+      const go = document.createElement('button'); go.type = 'button'; go.className = 'btn ghost small'; go.textContent = inLang('Try it');
+      go.addEventListener('click', () => bizTry(g));
+      card.append(b, p, go); box.append(card);
+    }
+  }
+  function bizPlay(g) {
+    track('biz_try', { game: g.id });
+    closeSheet($('#bizModal'));
+    const b = $(g.btn); if (b) b.click();
+  }
+  function bizTry(g) {
+    if (bizJson(BIZ_LEAD, null)) { bizPlay(g); return; }
+    BIZ.game = g;
+    const gate = $('#bizGate'); gate.hidden = false;
+    bizMsg('#bizGateMsg', '');
+    gate.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    $('#bizGateName').focus({ preventScroll: true });
+  }
+  async function bizGateGo() {
+    const bn = $('#bizGateName').value.trim(), em = $('#bizGateEmail').value.trim();
+    if (!bizNameOk(bn)) { bizMsg('#bizGateMsg', 'Enter your business name.'); return; }
+    if (!bizEmailOk(em)) { bizMsg('#bizGateMsg', 'Enter a valid email address.'); return; }
+    bizPut(BIZ_LEAD, { bn, em });
+    if (!$('#bizName').value) $('#bizName').value = bn;
+    if (!$('#bizEmail').value) $('#bizEmail').value = em;
+    const g = BIZ.game || BIZ_GAMES[0];
+    bizWrite('biz_leads', { bn, em, g: g.id, lg: bizLang() }).catch(() => { /* offline: the game still opens */ });
+    $('#bizGate').hidden = true;
+    bizPlay(g);
+  }
+  const bizTxs = (credits) => (Array.isArray(credits) ? credits : []).filter((c) => c && c.tx && String(c.product || '').split(':')[0] === BIZ_ID);
+  // Purchases of the concept not yet written as an order go to the waiting order (oldest first).
+  async function bizSettle() {
+    const want = bizJson(BIZ_WANT, null);
+    if (!want) return;
+    const done = bizJson(BIZ_DONE, []), fresh = bizTxs(BIZ.credits).filter((c) => !done.includes(c.tx) && !(want.old || []).includes(c.tx));
+    if (!fresh.length) return;
+    const c = fresh.sort((a, b) => a.at - b.at)[0];
+    try {
+      await bizWrite('biz_orders', { bn: want.bn, em: want.em, sku: BIZ_ID, tok: c.tx, lg: bizLang() });
+      bizPut(BIZ_DONE, done.concat(c.tx).slice(-20)); bizPut(BIZ_WANT, null);
+      BIZ.buying = false;
+      bizMsg('#bizMsg', '');
+      const el = $('#bizMsg'); if (el) el.textContent = inLang('We’ll email your concept to {0} within one day.').replace('{0}', want.em);
+      track('biz_order', { result: 'ok' });
+    } catch (e) { bizMsg('#bizMsg', 'Paid. We could not send your order yet: it goes through when you are online.'); }
+  }
+  function bizState(d) {
+    if (!d || typeof d !== 'object') return;
+    if (Array.isArray(d.products)) BIZ.products = d.products;
+    if (Array.isArray(d.credits)) BIZ.credits = d.credits;
+    const p = BIZ.products.find((x) => String(x.id).split(':')[0] === BIZ_ID);
+    if (p && p.price) $('#bizPrice').textContent = '· ' + p.price;
+    if (d.event === 'cancelled' && BIZ.buying) { BIZ.buying = false; bizPut(BIZ_WANT, null); bizMsg('#bizMsg', 'Purchase cancelled'); }
+    else if (d.event === 'pending') { BIZ.buying = false; bizMsg('#bizMsg', 'Payment processing: we get your order as soon as it comes through.'); }
+    else if ((d.status === 'error' || d.status === 'unavailable') && BIZ.buying) { BIZ.buying = false; bizPut(BIZ_WANT, null); bizMsg('#bizMsg', 'The concept isn’t available right now. Try again later.'); }
+    bizSettle();
+  }
+  window.addEventListener('luts:eventsky', (e) => bizState(e.detail));
+  function bizBuy() {
+    const bn = $('#bizName').value.trim(), em = $('#bizEmail').value.trim();
+    if (!bizNameOk(bn)) { bizMsg('#bizMsg', 'Enter your business name.'); return; }
+    if (!bizEmailOk(em)) { bizMsg('#bizMsg', 'Enter a valid email address.'); return; }
+    if (!bizStore()) { bizMsg('#bizMsg', 'Buy in the Android app'); return; }
+    bizPut(BIZ_WANT, { bn, em, old: bizTxs(BIZ.credits).map((c) => c.tx) });
+    BIZ.buying = true; bizMsg('#bizMsg', '');
+    track('biz_buy', { step: 'start' });
+    try { nativeAppNow().premium('es-buy', BIZ_ID); } catch (e) { bizState({ status: 'error' }); }
+  }
+  function openBiz() {
+    renderBizGames();
+    const lead = bizJson(BIZ_LEAD, null);
+    if (lead) { if (!$('#bizName').value) $('#bizName').value = lead.bn || ''; if (!$('#bizEmail').value) $('#bizEmail').value = lead.em || ''; }
+    $('#bizGate').hidden = true;
+    if (!bizStore()) bizMsg('#bizMsg', 'Buy in the Android app');
+    else if (!BIZ.asked) {
+      BIZ.asked = true;
+      try { if (nativeAppNow().lastEventSky) bizState(nativeAppNow().lastEventSky); nativeAppNow().premium('es-products'); } catch (e) { /* no store */ }
+    }
+    openSheet($('#bizModal'));
+  }
+  if ($('#btnBiz')) {
+    $('#btnBiz').hidden = !bizInApp();
+    $('#btnBiz').addEventListener('click', openBiz);
+    $('#bizGateGo').addEventListener('click', bizGateGo);
+    $('#bizBuy').addEventListener('click', bizBuy);
+    $('#bizGoals').addEventListener('click', (e) => {
+      const c = e.target.closest('.chip'); if (!c) return;
+      c.classList.toggle('on'); c.setAttribute('aria-pressed', c.classList.contains('on') ? 'true' : 'false');
+      track('biz_goal', { goal: c.dataset.goal });
+    });
+    if (bizJson(BIZ_WANT, null) && bizStore()) { try { nativeAppNow().premium('es-state'); } catch (e) { /* later */ } } // a payment that came through while away
+  }
   $('#btnWishNew').addEventListener('click', () => selectWish(null));
   $('#wFrom').addEventListener('input', paintWishSky);
   $('#wTo').addEventListener('input', paintWishSky);

@@ -739,7 +739,7 @@ Done
     if (!P.credits.length) return;
     await ES.staff.token();
     for (const c of P.credits) {
-      if (isReel(c.product)) continue; // a Wish Reel is no pass: it never goes in the passes ledger (see the Wish Reel below)
+      if (notPass(c.product)) continue; // a Wish Reel (or For business concept) is no pass: it never goes in the passes ledger (see the Wish Reel below)
       if (!fresh && P.info.has(c.tx) && P.info.get(c.tx).left <= 0) continue;
       let d = null;
       try { d = await ES.passes.get(c.tx); if (!d) d = await ES.passes.record(c.tx, c.product); } catch (e) { d = null; }
@@ -791,9 +791,9 @@ Done
       }
       if (plannerLeft) list.prepend(h('p', { class: 'eh-muted' }, F('Planner credits: {0} left', plannerLeft)));
       // Play products (in the app, when switched on)
-      if (playOn() && P.products.some((p) => !isReel(p.id))) {
+      if (playOn() && P.products.some((p) => !notPass(p.id))) {
         for (const p of P.products) {
-          if (isReel(p.id)) continue;
+          if (notPass(p.id)) continue;
           const plan = p.plan || ({ es_shaadi_pass: 'shaadi', es_guests_30: 'small', es_guests_50: 'party', es_guests_100: 'big' }[p.id.split(':')[0]] || 'event');
           if (!eligible(plan)) continue;
           const copyKey = p.id.startsWith('es_planner_10') ? 'es_planner_10' : plan;
@@ -823,7 +823,7 @@ Done
         h('b', null, 'Have an activation code?'), h('div', { class: 'eh-row' }, inp, use), msg));
       box.append(list);
       if (P.msg) box.append(h('p', { class: 'eh-live', role: 'status' }, P.msg));
-      if (!playOn() || !P.products.some((p) => !isReel(p.id))) box.append(h('p', { class: 'eh-muted' }, 'For companies and planners: ask us for a code.'));
+      if (!playOn() || !P.products.some((p) => !notPass(p.id))) box.append(h('p', { class: 'eh-muted' }, 'For companies and planners: ask us for a code.'));
       else box.append(h('p', { class: 'eh-muted' }, 'For companies: ask us for a code'));
       if (playOn()) box.append(h('p', { class: 'eh-muted eh-small' }, 'Bought a pass on an earlier install? Write to us with the order number and we\'ll move it.'));
       // Only plans whose full-size period is shorter than the gallery (the passes); on Free both are 3 days.
@@ -1870,6 +1870,8 @@ Done
   // festival pass, as game.js reads them) and a paid plan include it. RTDB es_cfg.reel === false hides the offer.
   const REEL_ID = 'es_wish_reel';
   const isReel = (id) => String(id || '') === REEL_ID || String(id || '').startsWith(REEL_ID + ':');
+  // Bought on the same channel but no pass: the Wish Reel and the game's For business concept (biz_concept).
+  function notPass(id) { return isReel(id) || /^biz_concept(:|$)/.test(String(id || '')); }
   const R = { buying: '', added: false, msg: '', left: 0, song: null, musicFor: '', asked: false };
   const lsJson = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
   const lsPut = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } };

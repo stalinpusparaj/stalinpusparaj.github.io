@@ -382,6 +382,12 @@
           <span class="tile-text"><b>Event Sky</b><small>Guest check-in and a live photo wall for your event</small><small class="tile-live" id="esTotals" hidden></small></span>
           <em class="tile-badge es-live" aria-hidden="true"><i></i>LIVE</em>
         </button>
+        <!-- For business (game.js biz): brand games, add-on services and a ₹999 concept in one day; Android app only -->
+        <button class="home-tile wide biz-tile" id="btnBiz" type="button" hidden>
+          <span class="tile-ico tile-art biz-ico" aria-hidden="true">💼</span>
+          <span class="tile-text"><b>For business</b><small>Grow your brand with a game people play and share</small></span>
+          <em class="tile-badge" aria-hidden="true">NEW</em>
+        </button>
         <!-- Diwali week (Dhanteras to Bhai Dooj) or Holiday Nights (18 Dec to 6 Jan): a challenge each day (game.js renderFest) -->
         <button class="home-tile wide fest-tile" id="btnFest" type="button" hidden>
           <span class="tile-ico tile-art" aria-hidden="true"><img src="assets/menu/glyphs/diwali.webp" alt="" width="40" height="40" decoding="async"></span>
@@ -1265,6 +1271,57 @@
           <div class="pub-btns"><button type="button" class="btn primary" id="btnWPublish"><span aria-hidden="true">🎆</span> Publish wish</button><button type="button" class="pub-back" id="btnWTakeBack" hidden>Take it back</button></div>
           <button type="button" class="btn primary small pub-premium" id="btnWPremium" hidden><i class="crown-ico" aria-hidden="true"></i> Premium · 10 wishes a day</button>
           <small class="pub-status" id="wStatus" role="status"></small>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- For business (game.js biz): goals, example brand games (details first), add-on services, the ₹999 concept -->
+  <div class="modal sheet-modal" id="bizModal" hidden>
+    <div class="modal-box card-sheet" role="dialog" aria-modal="true" aria-labelledby="bizTitle">
+      <header class="modal-head card-head">
+        <button type="button" class="nav-back" data-close="bizModal" aria-label="Back to home">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Home
+        </button>
+        <div>
+          <h2 id="bizTitle">For business</h2>
+          <p>Make your business the one everyone talks about: a game your customers play, share and remember.</p>
+        </div>
+      </header>
+      <div class="modal-body sheet-body biz-body">
+        <span class="label">What do you want?</span>
+        <div class="chips biz-goals" id="bizGoals">
+          <button type="button" class="chip" data-goal="awareness">Brand awareness</button>
+          <button type="button" class="chip" data-goal="visibility">Brand visibility</button>
+          <button type="button" class="chip" data-goal="personal">Personal branding</button>
+          <button type="button" class="chip" data-goal="viral">Go viral with games</button>
+        </div>
+        <span class="label">Games we made, with an idea for your brand</span>
+        <div class="biz-games" id="bizGames"></div>
+        <a class="btn ghost biz-more" id="bizMore" href="https://play2leads.169.58.3.64.sslip.io/#games" target="_blank" rel="noopener">More games for your business</a>
+        <div class="biz-gate" id="bizGate" hidden>
+          <b>Before you play</b>
+          <small>Tell us who you are, so we can shape the game for your business.</small>
+          <label class="wish-field"><span>Business name</span><input id="bizGateName" maxlength="80" autocomplete="organization" placeholder="Your business"></label>
+          <label class="wish-field"><span>Email</span><input id="bizGateEmail" type="email" maxlength="120" autocomplete="email" placeholder="you@business.com"></label>
+          <small class="pub-status" id="bizGateMsg" role="status"></small>
+          <button type="button" class="btn primary" id="bizGateGo">Play the game</button>
+        </div>
+        <span class="label">Add-on services</span>
+        <ul class="biz-services">
+          <li><b>Customisation</b><small>Your own levels, rewards and words</small></li>
+          <li><b>Connect your CRM</b><small>Every player's details go straight to your CRM</small></li>
+          <li><b>Reskin with your brand</b><small>Your logo, colours and products in the game</small></li>
+          <li><b>Campaign creation</b><small>Posts, reels and a launch plan around your game</small></li>
+          <li><b>Campaign optimisation</b><small>We watch the numbers and tune it every week</small></li>
+        </ul>
+        <small class="help">Ask for a quote: write to us with your concept order.</small>
+        <div class="biz-offer" id="bizOffer">
+          <b>A concept for your business in one day · ₹999</b>
+          <small>We write a game idea for your business, how it spreads and what it costs, and email it to you within one day.</small>
+          <label class="wish-field"><span>Business name</span><input id="bizName" maxlength="80" autocomplete="organization" placeholder="Your business"></label>
+          <label class="wish-field"><span>Email</span><input id="bizEmail" type="email" maxlength="120" autocomplete="email" placeholder="you@business.com"></label>
+          <small class="pub-status" id="bizMsg" role="status"></small>
+          <button type="button" class="btn primary" id="bizBuy"><span>Get my concept</span> <span id="bizPrice" data-no-i18n>· ₹999</span></button>
         </div>
       </div>
     </div>

@@ -5673,3 +5673,17 @@ body.countdown-on #btnShareShow, body.countdown-on #btnRec { display: none; }
 @keyframes esSweep { 0%, 55% { transform: translateX(-70%); } 100% { transform: translateX(70%); } }
 @keyframes esGlow { from { filter: brightness(1) saturate(1); } to { filter: brightness(1.18) saturate(1.25); } }
 @media (prefers-reduced-motion: reduce) { #btnEventSky .es-live i, #btnEventSky .tile-art::after, #btnEventSky .tile-art img { animation: none; } }
+
+/* For business (game.js biz): goals, example games, the details form, services and the ₹999 concept */
+.biz-body { display: grid; gap: 12px; align-content: start; }
+.biz-ico { display: grid; place-items: center; font-size: 1.7rem; }
+.biz-games { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.biz-game, .biz-gate, .biz-offer { display: grid; gap: 8px; padding: 14px; border-radius: 16px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line); min-width: 0; }
+.biz-game b, .biz-gate b, .biz-offer b { font-size: 1rem; color: var(--ink); }
+.biz-game small, .biz-gate small, .biz-offer small, .biz-services small { color: var(--ink-2); line-height: 1.4; }
+.biz-game .btn { justify-self: start; }
+.biz-gate { border-color: var(--jn-rim-2); }
+.biz-offer { border-color: var(--jn-rim-2); background: linear-gradient(160deg, rgba(255, 200, 110, .12), rgba(255, 255, 255, .03)); }
+.biz-services { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.biz-services li { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .03); border: 1px solid var(--line); }
+.biz-more { justify-self: start; text-decoration: none; }
