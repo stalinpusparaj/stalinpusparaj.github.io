@@ -128,7 +128,7 @@ Fully booked for new free events today. Try again after 5:30 AM.
 Our free cloud is fully booked on {0}. Pick another date or a smaller plan.
 Event Sky is paused for a moment. Please try again later.
 Free
-Up to 10 guests · 3 wishes and a short video each · selfie + 2 photos each · 3-day gallery · photos and videos carry the Light Up the Skies mark
+Up to 5 guests · 3 wishes and a short video each · selfie + 2 photos each · 3-day gallery · photos and videos carry the Light Up the Skies mark
 Small party · 30 guests
 Party · 50 guests
 Big party · 100 guests
@@ -755,7 +755,7 @@ Done
     } catch (e) { P.msg = 'Passes aren\'t available right now.'; }
   }
   const PLAN_COPY = {
-    free: ['Free', 'Up to 10 guests · 3 wishes and a short video each · selfie + 2 photos each · 3-day gallery · photos and videos carry the Light Up the Skies mark'],
+    free: ['Free', 'Up to 5 guests · 3 wishes and a short video each · selfie + 2 photos each · 3-day gallery · photos and videos carry the Light Up the Skies mark'],
     small: ['Small party · 30 guests', 'Up to 30 guests · 10 wishes and a short video each · 3 photos each · 14-day gallery · no mark'],
     party: ['Party · 50 guests', 'Up to 50 guests · 10 wishes and a short video each · 3 photos each · 14-day gallery · no mark'],
     big: ['Big party · 100 guests', 'Up to 100 guests · 10 wishes and a short video each · 4 photos each · photographer uploads · 30-day gallery · no mark'],

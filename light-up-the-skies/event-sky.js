@@ -313,7 +313,7 @@
   // The plan table: must equal caps() in firebase/firestore.rules (tests/es-rules-lint.test.cjs checks it).
   const C = (lim, pg, vg, vt, pc, gd, fd, wd, fm, mk, sx, vo, rs, lg) => Object.freeze({ lim, pg, vg, vt, pc, gd, fd, wd, fm, mk, sx, vo, rs, lg });
   const PLANS = Object.freeze({
-    free: Object.freeze({ true: C(10, 2, 1, 10, 20, 3, 3, 1, 1, true, false, false, false, false) }),
+    free: Object.freeze({ true: C(5, 2, 1, 5, 10, 3, 3, 1, 1, true, false, false, false, false) }),
     // Guest packs (2026-11-29): Small 30, Party 50 and Big 100 guests, between Free and the Event Pass.
     small: Object.freeze({ true: C(30, 3, 1, 30, 60, 14, 7, 1, 1, false, false, false, false, false),
       false: C(30, 1, 0, 0, 0, 14, 3, 1, 1, false, false, false, false, false) }),
@@ -330,7 +330,7 @@
   const caps = (plan, vf) => (PLANS[plan] && PLANS[plan][!!vf]) || null;
   const RANK = Object.freeze({ free: 0, small: 1, party: 2, big: 3, event: 4, shaadi: 5, corp: 5 });
   const rank = (p) => (RANK[p] != null ? RANK[p] : 5);
-  // Wishes a guest may write (the check-in's own plus wx): 3 on Free (10 guests or fewer), 10 on every pack and pass.
+  // Wishes a guest may write (the check-in's own plus wx): 3 on Free (10 guests or fewer, today 5), 10 on every pack and pass.
   const wishMax = (cap) => ((cap && cap.lim) <= 10 ? 3 : 10);
   // What this event allows each guest, from an event or its pub mirror: the host's ft limits within the plan's caps.
   function limitsOf(x) {

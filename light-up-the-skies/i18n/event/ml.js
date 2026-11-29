@@ -949,7 +949,7 @@ window.LUTS_I18N = {
   "Get the free app to check in, send your wishes and see yourself on the big screen. It opens this event as soon as it installs.": "ചെക്ക്-ഇൻ ചെയ്യാനും ആശംസകൾ അയയ്ക്കാനും വലിയ സ്ക്രീനിൽ നിങ്ങളെ കാണാനും സൗജന്യ ആപ്പ് നേടൂ. ഇൻസ്റ്റാൾ ആയാലുടൻ ഇത് ഈ ഇവന്റ് തുറക്കും.",
   "Open the app": "ആപ്പ് തുറക്കൂ",
   "Continue in the browser": "ബ്രൗസറിൽ തുടരൂ",
-  "Up to 10 guests · 3 wishes and a short video each · selfie + 2 photos each · 3-day gallery · photos and videos carry the Light Up the Skies mark": "10 അതിഥികൾ വരെ · ഓരോരുത്തർക്കും 3 ആശംസകളും ഒരു ചെറിയ വീഡിയോയും · സെൽഫി + ഓരോരുത്തർക്കും 2 ഫോട്ടോ · 3 ദിവസത്തെ ഗാലറി · ഫോട്ടോകളിലും വീഡിയോകളിലും Light Up the Skies മുദ്ര",
+  "Up to 5 guests · 3 wishes and a short video each · selfie + 2 photos each · 3-day gallery · photos and videos carry the Light Up the Skies mark": "5 അതിഥികൾ വരെ · ഓരോരുത്തർക്കും 3 ആശംസകളും ഒരു ചെറിയ വീഡിയോയും · സെൽഫി + ഓരോരുത്തർക്കും 2 ഫോട്ടോ · 3 ദിവസത്തെ ഗാലറി · ഫോട്ടോകളിലും വീഡിയോകളിലും Light Up the Skies മുദ്ര",
   "Small party · 30 guests": "ചെറിയ പാർട്ടി · 30 അതിഥികൾ",
   "Party · 50 guests": "പാർട്ടി · 50 അതിഥികൾ",
   "Big party · 100 guests": "വലിയ പാർട്ടി · 100 അതിഥികൾ",
