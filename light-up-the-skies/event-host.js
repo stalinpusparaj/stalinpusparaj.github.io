@@ -2013,7 +2013,11 @@ Done
     if (kind === 'file' && !R.song) { $('dlSong').click(); return; }
     await runExport('video', async ({ signal, onProgress }) => {
       const full = reelOn();
-      const blob = await ESExport.bestOf(S.code, { aspect, seconds: S.ev.cap.mk ? 30 : 60, reduced: $('dlCalm').checked, onProgress, signal, full,
+      // the background: the landmark, or a stage (the big screen's own, or one picked here)
+      let stage = $('dlBg').value;
+      if (stage === 'wall') { const sg = ((S.live && S.live.wall) || {}).sg; stage = sg && sg !== 'auto' ? sg : (window.EStage ? EStage.autoFor(S.ev.tpl) : 'landmark'); }
+      if (stage === 'sky') stage = 'landmark';
+      const blob = await ESExport.bestOf(S.code, { aspect, seconds: S.ev.cap.mk ? 30 : 60, reduced: $('dlCalm').checked, onProgress, signal, full, stage: stage === 'landmark' ? '' : stage,
         music: { kind, file: kind === 'file' ? R.song : null }, style: $('dlStyle').value, pick: R.pick });
       const last = ESExport.last || {};
       if (kind === 'file' && !last.music) toast('That song did not open. Try another one.', { ms: 5000 });

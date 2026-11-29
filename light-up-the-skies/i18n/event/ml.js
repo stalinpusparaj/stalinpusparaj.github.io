@@ -1,5 +1,8 @@
 // Malayalam: Event Sky’s English UI text to its translation (see i18n.js; master list tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Background": "പശ്ചാത്തലം",
+  "Landmark": "സ്മാരകം",
+  "Stage, as on the big screen": "വേദി, വലിയ സ്ക്രീനിലേതുപോലെ",
   "1 video": "1 വീഡിയോ",
   "Best-of video": "മികച്ച നിമിഷങ്ങളുടെ വീഡിയോ",
   "Code": "കോഡ്",

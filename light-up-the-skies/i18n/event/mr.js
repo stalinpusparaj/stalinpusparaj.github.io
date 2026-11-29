@@ -1,5 +1,8 @@
 // Marathi: the Event Sky pages' English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Background": "पार्श्वभूमी",
+  "Landmark": "स्मारक",
+  "Stage, as on the big screen": "रंगमंच, मोठ्या स्क्रीनसारखा",
   "1 video": "1 व्हिडिओ",
   "Best-of video": "बेस्ट-ऑफ व्हिडिओ",
   "Code": "कोड",

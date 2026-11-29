@@ -1,5 +1,8 @@
 // Telugu: Event Sky's English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Background": "నేపథ్యం",
+  "Landmark": "స్మారకం",
+  "Stage, as on the big screen": "వేదిక, పెద్ద స్క్రీన్‌లో ఉన్నట్లు",
   "1 video": "1 వీడియో",
   "Best-of video": "ఉత్తమ క్షణాల వీడియో",
   "Code": "కోడ్",

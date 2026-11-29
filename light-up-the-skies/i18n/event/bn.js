@@ -1,5 +1,8 @@
 // Bengali: Event Sky's English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Background": "পটভূমি",
+  "Landmark": "স্মারক",
+  "Stage, as on the big screen": "মঞ্চ, বড় পর্দার মতো",
   "1 video": "১টি ভিডিও",
   "Best-of video": "সেরা মুহূর্তের ভিডিও",
   "Code": "কোড",

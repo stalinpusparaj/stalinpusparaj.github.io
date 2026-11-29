@@ -688,5 +688,22 @@
 
   // preload the pictures so the first look is ready
   for (const arr of Object.values(PICS)) for (const m of arr) pic(m.f);
-  window.EStage = Object.freeze({ LOOKS: Object.keys(LOOKS), back, over, camera, PICS, SHOWS });
+  // The occasion's stages, in the order Auto plays them (the big screen's list, event-wall.js AUTO)
+  const AUTO = {
+    wedding: ['royal', 'gold', 'garden', 'prism'], anniversary: ['royal', 'garden', 'gold', 'prism'], proposal: ['garden', 'royal', 'prism'],
+    valentine: ['garden', 'prism', 'royal'], birthday: ['neon', 'edm', 'prism', 'cosmic', 'laser'], party: ['edm', 'neon', 'laser', 'cosmic', 'prism'],
+    graduation: ['prism', 'cosmic', 'neon', 'laser'], corporate: ['laser', 'neon', 'cosmic', 'prism'], diwali: ['diwali', 'royal', 'gold'],
+    christmas: ['winter', 'cosmic', 'gold'], newyear: ['winter', 'edm', 'cosmic', 'neon'], mothersday: ['garden', 'royal', 'prism'], fathersday: ['garden', 'laser', 'prism'],
+  };
+  const autoFor = (tpl) => (AUTO[tpl] || ['neon', 'prism', 'gold', 'garden', 'cosmic'])[0];
+  // Resolves once one of the look's pictures has loaded (at most `ms`): a video waits for its set before the first frame.
+  function ready(look, ms = 5000) {
+    const arr = PICS[look] || [];
+    arr.forEach((m) => pic(m.f));
+    return new Promise((res) => {
+      const t0 = Date.now(), tick = () => { if (arr.some((m) => pic(m.f).ok) || Date.now() - t0 > ms) res(); else setTimeout(tick, 100); };
+      tick();
+    });
+  }
+  window.EStage = Object.freeze({ LOOKS: Object.keys(LOOKS), back, over, camera, PICS, SHOWS, AUTO, autoFor, ready });
 })();

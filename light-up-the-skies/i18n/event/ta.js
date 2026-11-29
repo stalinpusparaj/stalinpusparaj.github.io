@@ -1,5 +1,8 @@
 // Tamil: Event Sky’s English UI text to its translation (see i18n.js; master list tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Background": "பின்னணி",
+  "Landmark": "அடையாளச் சின்னம்",
+  "Stage, as on the big screen": "மேடை, பெரிய திரையில் உள்ளது போல்",
   "1 video": "1 வீடியோ",
   "Best-of video": "சிறந்த தருணங்கள் வீடியோ",
   "Code": "குறியீடு",

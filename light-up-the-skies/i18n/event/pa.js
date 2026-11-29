@@ -1,5 +1,8 @@
 // Punjabi: Event Sky's English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Background": "ਪਿਛੋਕੜ",
+  "Landmark": "ਯਾਦਗਾਰ",
+  "Stage, as on the big screen": "ਸਟੇਜ, ਵੱਡੀ ਸਕ੍ਰੀਨ ਵਾਂਗ",
   "1 video": "1 ਵੀਡੀਓ",
   "Best-of video": "ਖ਼ਾਸ ਪਲਾਂ ਦੀ ਵੀਡੀਓ",
   "Code": "ਕੋਡ",

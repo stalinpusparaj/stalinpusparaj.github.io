@@ -444,7 +444,10 @@ Get it on Google Play
       clips.push(Object.assign(lv, { m, flashy }));
     }
     progress(o, 0.12);
-    const art = await loadImage(`assets/worlds/scenes/${/^[a-z-]{2,40}$/.test(ev.world || '') ? ev.world : 'golden-manor'}.jpg`);
+    // o.stage: one of the big screen's stages (event-stage.js) behind everything instead of the landmark
+    const look = o.stage && window.EStage && EStage.LOOKS.includes(o.stage) ? o.stage : '';
+    if (look) await EStage.ready(look);
+    const art = look ? null : await loadImage(`assets/worlds/scenes/${/^[a-z-]{2,40}$/.test(ev.world || '') ? ev.world : 'golden-manor'}.jpg`);
     await EFX.ready().catch(() => {});
     if (free && EM.mark.ready) await Promise.race([EM.mark.ready(), new Promise((r) => setTimeout(r, 4000))]).catch(() => {});
     // the timeline
@@ -494,7 +497,8 @@ Get it on Google Play
     let plan = null; // (the trailer's plan, made once the acts are on the stage: its bursts shake the camera)
     // The trailer is drawn in this one canvas: its lights in the underlay, its camera as the stage's (event-cine.js)
     const stage = EFX.stage(canvas, { seed: `best-of-${code}`, dpr: 1, tier: 'laptop', reduced: !!o.reduced, role: 'main', width: W, height: H, readback: true, bg: sky || '#070b24', overlay,
-      underlay: cine ? (g, w, h, t) => { if (plan) ESCine.under(g, w, h, t, plan); } : undefined,
+      backdrop: look ? (g, w, h, t) => EStage.back(g, w, h, t, { look, seed: code, cy: 0.45, finale: t >= tFinale && t < tFinale + FINALE }) : undefined,
+      underlay: (cine || look) ? (g, w, h, t) => { if (cine && plan) ESCine.under(g, w, h, t, plan); if (look) EStage.over(g, w, h, t, { look, seed: code, cy: 0.45, finale: t >= tFinale && t < tFinale + FINALE, boost: 0.4 }); } : undefined,
       camera: cine ? (t) => (plan ? ESCine.cameraAt(t, plan, W, H) : null) : undefined });
     const add = (a) => stage.add(a);
     const titleText = [ev.title, ev.names].filter(Boolean).join('\n');
@@ -547,7 +551,7 @@ Get it on Google Play
       const st = stage.stats();
       ESExport.last = { du: Math.round(total), frames, w: W, h: H, photos: bitmaps.length, videos: clips.length, wishes: faces.length, wishesLeft: wishers.length - faces.length, bright: st.bright.slice(), denied: st.denied, markBox, free,
         mime: out && out.mime, path: out && out.path, finaleAt: tFinale, endAt: tEnd, full, audio: !!(out && out.audio), music: !!sound && kind !== 'none' && !mo.failed,
-        cine, sections: plan ? plan.sections.map((x) => ({ kind: x.kind, at: x.at, ms: x.ms, laser: x.laser, led: x.led })) : null, cues: plan ? ESCine.cues(plan).length : 0 };
+        stage: look || '', cine, sections: plan ? plan.sections.map((x) => ({ kind: x.kind, at: x.at, ms: x.ms, laser: x.laser, led: x.led })) : null, cues: plan ? ESCine.cues(plan).length : 0 };
       stage.dispose();
       faces.concat(bitmaps).forEach((x) => { try { x.bmp.close(); } catch (e) { /* closed */ } });
       clips.forEach((c) => { URL.revokeObjectURL(c.url); c.v.removeAttribute('src'); try { c.v.load(); } catch (e) { /* gone */ } });

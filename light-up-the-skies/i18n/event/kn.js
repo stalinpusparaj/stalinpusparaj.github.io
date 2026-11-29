@@ -1,5 +1,8 @@
 // Kannada: Event Sky’s English UI text to its translation (see i18n.js; master list tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Background": "ಹಿನ್ನೆಲೆ",
+  "Landmark": "ಸ್ಮಾರಕ",
+  "Stage, as on the big screen": "ವೇದಿಕೆ, ದೊಡ್ಡ ಪರದೆಯಲ್ಲಿರುವಂತೆ",
   "1 video": "1 ವೀಡಿಯೊ",
   "Best-of video": "ಅತ್ಯುತ್ತಮ ಕ್ಷಣಗಳ ವೀಡಿಯೊ",
   "Code": "ಕೋಡ್",

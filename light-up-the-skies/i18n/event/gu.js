@@ -1,5 +1,8 @@
 // Gujarati: the Event Sky pages' English text to its translation (see i18n.js; keys from tests/es-i18n-strings.json).
 window.LUTS_I18N = {
+  "Background": "પૃષ્ઠભૂમિ",
+  "Landmark": "સ્મારક",
+  "Stage, as on the big screen": "સ્ટેજ, મોટી સ્ક્રીન જેવું",
   "1 video": "1 વીડિયો",
   "Best-of video": "બેસ્ટ-ઓફ વીડિયો",
   "Code": "કોડ",
