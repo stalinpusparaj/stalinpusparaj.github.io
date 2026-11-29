@@ -320,3 +320,9 @@ html.esg { background: var(--navy); }
 .wish-ideas .idea-head { display: flex; align-items: center; gap: 8px; width: 100%; color: #ffd27a; font-size: .85rem; }
 .wish-ideas .idea-cat { flex: 1; min-height: 44px; border-radius: 12px; padding: 6px 10px; background: rgba(255, 255, 255, .08); color: #fff; border: 1px solid rgba(255, 210, 122, .4); font: inherit; }
 .wish-ideas .idea-cat option { color: #111; }
+
+/* up to 10 wishes a guest */
+.more-wishes { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.more-wishes input { min-height: 44px; }
+.es-first-wish { font-style: italic; opacity: .9; }
+.wishes-row { display: flex; gap: 8px; flex-wrap: wrap; }

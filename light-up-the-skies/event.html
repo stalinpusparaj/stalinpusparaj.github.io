@@ -82,6 +82,8 @@
       </div>
       <label for="wishIn" id="wishLabel">Say something nice (optional)</label>
       <input id="wishIn" type="text" maxlength="80" enterkeyhint="done">
+      <div class="more-wishes" id="moreWishes"></div>
+      <button class="es-btn ghost small" id="addWishBtn" type="button">+ Add another wish</button>
       <div class="wish-ideas" id="wishIdeas" hidden></div>
       <div class="es-notice" id="notice">
         <h3 id="noticeHead">Before you share a photo</h3>
@@ -101,6 +103,15 @@
         <p class="sr" id="srLive" aria-live="polite"></p>
         <p class="es-offline" id="offlineLine" hidden>Saved on this phone. It sends as soon as you're back online — keep this page open.</p>
         <p class="small" id="keepLine"></p>
+      </section>
+
+      <section class="card" id="wishesBox" hidden>
+        <h3>My wishes</h3>
+        <p class="small">Up to 10 wishes. Each one becomes its own page in the book.</p>
+        <p class="es-first-wish" id="wishFirst" data-no-i18n></p>
+        <div class="more-wishes" id="wishesEdit"></div>
+        <div class="w-row wishes-row"><button class="es-btn ghost small" id="wishesAdd" type="button">+ Add a wish</button><button class="es-btn small" id="wishesSave" type="button">Save wishes</button></div>
+        <p class="msg" id="wishesMsg" role="status" aria-live="polite"></p>
       </section>
 
       <section class="es-sec" id="mineBox" hidden>

@@ -98,7 +98,7 @@ Get it on Google Play
   const TF = (s, ...a) => F(T(s), ...a);
   const err = (code, msg) => ES.err(code, 0, msg);
   const MEDIA_SEL = ['s', 'k', 'kd', 'w', 'h', 'fn', 'm', 'cp', 'st', 'mt', 'at', 'du', 'hl', 'rv', 'by', 'wm'];
-  const GUEST_SEL = ['nm', 'wi', 'fn', 'lg', 'cv', 'fo', 'ad', 'st', 'mt', 'at'];
+  const GUEST_SEL = ['nm', 'wi', 'wx', 'fn', 'lg', 'cv', 'fo', 'ad', 'st', 'mt', 'at'];
   const cancelled = (signal) => { if (signal && signal.aborted) throw err('CANCELLED', 'Cancelled'); };
   const progress = (o, f) => { if (o && typeof o.onProgress === 'function') { try { o.onProgress(Math.max(0, Math.min(1, f))); } catch (e) { /* the caller's */ } } };
   const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -386,7 +386,8 @@ Get it on Google Play
     let wishers = (await listAll('guests', code, [1], GUEST_SEL).catch(() => []))
       .sort((a, b) => (Number(!!b.wi) - Number(!!a.wi)) || (a.at - b.at));
     // o.pick: the wishes the host chose, in their order (seat numbers); the others stay out
-    if (lb) wishers = wishers.filter((g) => !!g.wi); // a page needs words
+    // a page needs words; a guest with several wishes gets a page for each (their selfie on every one)
+    if (lb) wishers = wishers.filter((g) => !!g.wi).flatMap((g) => [g.wi].concat(Array.isArray(g.wx) ? g.wx : []).filter(Boolean).map((wi, j) => Object.assign({}, g, { wi, _page: j })));
     if (Array.isArray(o.pick)) { const at = new Map(o.pick.map((n, i) => [String(n), i])); wishers = wishers.filter((g) => at.has(String(g._id))).sort((a, b) => at.get(String(a._id)) - at.get(String(b._id))); }
     // The Wish Reel is as long as it needs to be (30 s to 3 minutes); the others have their plan's length.
     const need = TITLE + wishMs(wishers.length) + Math.min(24, pick.photos.length) * PHOTO + vids.length * VIDEO + FINALE;

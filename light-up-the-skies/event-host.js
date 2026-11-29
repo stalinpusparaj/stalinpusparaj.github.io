@@ -21,6 +21,28 @@
 /* STRINGS:
 My events
 Use a Wish Reel you bought earlier
+Play
+Share
+Delete
+Delete this video?
+It is removed from this list. A copy saved in your phone’s Movies stays there.
+Best-of video
+Code
+{0} videos
+1 video
+Your videos for this event
+Wish Reel
+Love Book
+Cinematic trailer
+Classic
+Your wishes are in the event. Change them and save again.
+Write your name first
+Write at least one wish
+{0} wishes saved
+Photo chosen
+Wish #{0}
+Saving…
+Could not save these wishes. Try again.
 {0} wishes didn't fit in 3 minutes. Untick some under Choose the wishes.
 1 wish didn't fit in 3 minutes. Untick some under Choose the wishes.
 This phone can't add sound to videos, so this one is silent.
@@ -407,6 +429,7 @@ Done
   const DAY = 864e5, HOUR = 36e5, MIN = 6e4;
   const $ = (id) => document.getElementById(id);
   const T = (s) => { try { return (window.LUTSLang && typeof LUTSLang.t === 'function' && LUTSLang.t(s)) || s; } catch (e) { return s; } };
+  const fill = (tpl, ...v) => String(tpl).replace(/\{(\d)\}/g, (m, i) => (v[+i] != null ? String(v[+i]) : ''));
   // English with {0}… filled: DOM text is translated by i18n.js as it appears (patterns with holes).
   const F = (s, ...a) => String(s).replace(/\{(\d)\}/g, (m, i) => (a[+i] == null ? '' : String(a[+i])));
   const TF = (s, ...a) => F(T(s), ...a); // for attributes and canvas (translated, then filled)
@@ -615,6 +638,7 @@ Done
     $('lnkTv').hidden = !S.tv;
     $('mineWeb').hidden = true;
     const list = window.ES ? ES.events.mine() : [];
+    renderVideos();
     const ul = $('mineList'); ul.textContent = '';
     $('mineEmpty').hidden = list.length > 0;
     for (const m of list) {
@@ -1578,7 +1602,47 @@ Done
 
   // ============================================================================================ Share & print ===
   function guestUrl() { return ES.urls.guest(S.code, { lang: S.ev.lang && S.ev.lang !== 'en' ? S.ev.lang : undefined }); }
+  // The host's own wishes (up to 10): the host joins their own event as a guest (event-sky.js ES.guest), so the wishes
+  // are pages like everyone's. A drawn heart stands in for a photo when none is chosen.
+  let hwPhoto = null;
+  function hwRow(v) {
+    const box = $('hwList'), inp = h('input', { type: 'text', maxlength: '80', class: 'hw-wish', placeholder: T('Wish #{0}').replace('{0}', String(box.children.length + 1)) });
+    inp.value = v || ''; box.append(inp); return inp;
+  }
+  function renderOwnWishes() {
+    if (!$('hwCard') || $('hwCard')._for === S.code) return;
+    $('hwCard')._for = S.code;
+    const s = ES.guest.session(S.code), box = $('hwList');
+    box.textContent = '';
+    $('hwName').value = (s && s.name) || '';
+    const list = s ? [s.wish].concat(s.wx || []).filter(Boolean) : [];
+    (list.length ? list : ['', '', '']).forEach((w) => hwRow(w));
+    $('hwMsg').textContent = s ? T('Your wishes are in the event. Change them and save again.') : '';
+  }
+  async function heartPhoto() {
+    const c = document.createElement('canvas'); c.width = c.height = 320; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(160, 140, 20, 160, 160, 220); gr.addColorStop(0, '#b3123a'); gr.addColorStop(1, '#3e0611');
+    g.fillStyle = gr; g.fillRect(0, 0, 320, 320); g.fillStyle = '#ffd27a'; g.font = '200px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('❤', 160, 170);
+    return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9));
+  }
+  async function saveOwnWishes() {
+    const code = S.code, wishes = [...$('hwList').querySelectorAll('input')].map((i) => ES.clean(i.value, 80)).filter(Boolean).slice(0, 10);
+    const name = ES.clean($('hwName').value, 24);
+    if (!name) { $('hwMsg').textContent = T('Write your name first'); return; }
+    if (!wishes.length) { $('hwMsg').textContent = T('Write at least one wish'); return; }
+    $('hwMsg').textContent = T('Saving…');
+    try {
+      if (ES.guest.session(code)) await ES.guest.setWishes(code, wishes.slice(1));
+      else {
+        const p = await ES.pub.get(code);
+        const selfie = hwPhoto || await heartPhoto();
+        await ES.guest.checkIn(code, { name, wish: wishes[0], more: wishes.slice(1), selfie, fn: '', lang: S.ev.lang || 'en', cv: ES.notice(p).version, adult: true, faceOk: false });
+      }
+      $('hwMsg').textContent = fill(T('{0} wishes saved'), wishes.length);
+    } catch (e) { $('hwMsg').textContent = T('Could not save these wishes. Try again.'); }
+  }
   function renderShare() {
+    renderOwnWishes();
     const url = guestUrl();
     $('gUrl').textContent = url; $('gCode').textContent = S.code; $('gCode').dataset.noI18n = '';
     drawQr($('gQr'), url);
@@ -1738,6 +1802,7 @@ Done
   // ================================================================================================ Downloads ===
   let dlAbort = null;
   function renderDownloads() {
+    renderVideos();
     const e = S.ev, cp = e.cap;
     const only = $('dlOnly'); only.textContent = '';
     only.append(h('option', { value: 'all' }, 'All photos'), h('option', { value: 'highlights' }, 'Highlights'));
@@ -1957,9 +2022,72 @@ Done
       if (!note.hidden) note.textContent = T("This phone can't add sound to videos, so this one is silent.");
       R.left = +last.wishesLeft || 0;
       renderReel();
-      const ext = /webm/.test(blob.type) ? 'webm' : 'mp4';
-      await saveFile(blob, `event-sky-${S.code}-best-of-${aspect === '9:16' ? 'vertical' : 'wide'}.${ext}`, true, ES.caption('video', { title: S.ev.title, names: S.ev.names, url: S.galleryUrl }));
+      const ext = /webm/.test(blob.type) ? 'webm' : 'mp4', style = $('dlStyle').value;
+      const name = `event-sky-${S.code}-${style === 'lovebook' ? 'love-book' : 'best-of'}-${aspect === '9:16' ? 'vertical' : 'wide'}.${ext}`;
+      const caption = ES.caption('video', { title: S.ev.title, names: S.ev.names, url: S.galleryUrl });
+      await vidPut({ id: `${S.code}-${Date.now()}`, code: S.code, title: S.ev.title, style, du: last.du || 0, reel: !!full, at: Date.now(), name, caption, blob });
+      renderVideos();
+      await saveFile(blob, name, true, caption);
     });
+  }
+  // ---------- My videos: every video made here is kept on this phone (IndexedDB), newest first, to play and share ----------
+  const VDB = 'luts-es-videos', VMAX = 20;
+  function vdb() {
+    return new Promise((res, rej) => {
+      const rq = indexedDB.open(VDB, 1);
+      rq.onupgradeneeded = () => { const d = rq.result; if (!d.objectStoreNames.contains('v')) d.createObjectStore('v', { keyPath: 'id' }); };
+      rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error);
+    });
+  }
+  async function vidTx(mode, fn) { const d = await vdb(); return new Promise((res, rej) => { const tx = d.transaction('v', mode), st = tx.objectStore('v'); const out = fn(st); tx.oncomplete = () => res(out && out.result !== undefined ? out.result : out); tx.onerror = () => rej(tx.error); }); }
+  async function vidAll() { try { return ((await vidTx('readonly', (st) => st.getAll())) || []).sort((a, b) => b.at - a.at); } catch (e) { return []; } }
+  async function vidPut(v) {
+    try {
+      await vidTx('readwrite', (st) => st.put(v));
+      const all = await vidAll();
+      for (const old of all.slice(VMAX)) await vidTx('readwrite', (st) => st.delete(old.id));
+    } catch (e) { /* private mode: the file is still saved */ }
+  }
+  async function vidDel(id) { try { await vidTx('readwrite', (st) => st.delete(id)); } catch (e) { /* gone */ } }
+  const STYLE_NAME = { lovebook: 'Love Book', cinema: 'Cinematic trailer', classic: 'Classic' };
+  function vidRow(v, after) {
+    const when = new Date(v.at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    const play = h('button', { class: 'es-btn small', type: 'button' }, T('Play'));
+    const share = h('button', { class: 'es-btn small ghost', type: 'button' }, T('Share'));
+    const del = h('button', { class: 'es-btn small ghost', type: 'button', 'aria-label': T('Delete') }, '🗑');
+    const box = h('div', { class: 'vid-play', hidden: '' });
+    play.addEventListener('click', () => {
+      if (!box.hidden) { box.hidden = true; box.textContent = ''; return; }
+      const url = URL.createObjectURL(v.blob), el = h('video', { controls: '', playsinline: '', src: url });
+      box.textContent = ''; box.append(el); box.hidden = false; el.play().catch(() => {});
+    });
+    share.addEventListener('click', () => EM.share({ files: [new File([v.blob], v.name, { type: v.blob.type })], text: v.caption || v.title }).catch(() => {}));
+    del.addEventListener('click', async () => { if (await ask('Delete this video?', T('It is removed from this list. A copy saved in your phone’s Movies stays there.'), 'Delete')) { await vidDel(v.id); after(); } });
+    return h('li', { class: 'vid-item' },
+      h('div', { class: 'vid-meta' }, h('b', null, T(STYLE_NAME[v.style] || 'Best-of video')), h('small', null, `${when} · ${Math.round((v.du || 0) / 1000)} s${v.reel ? ' · ' + T('Wish Reel') : ''}`)),
+      h('div', { class: 'vid-btns' }, play, share, del), box);
+  }
+  async function renderVideos() {
+    const all = await vidAll();
+    // on My events: grouped by event, newest event first
+    const wrap = $('vidAll');
+    if (wrap && S.view === 'mine') {
+      wrap.textContent = ''; $('vidHead').hidden = !all.length;
+      const byEv = new Map();
+      for (const v of all) { if (!byEv.has(v.code)) byEv.set(v.code, []); byEv.get(v.code).push(v); }
+      for (const [code, list] of byEv) {
+        const ul = h('ul', { class: 'vid-list' });
+        list.forEach((v) => ul.append(vidRow(v, renderVideos)));
+        wrap.append(h('section', { class: 'eh-card vid-ev' }, h('h3', { 'data-no-i18n': '' }, list[0].title || code), h('small', { class: 'eh-muted' }, `${T('Code')} ${code} · ${list.length === 1 ? T('1 video') : fill(T('{0} videos'), list.length)}`), ul));
+      }
+    }
+    // in an event's Downloads: this event's videos
+    const here = $('vidHere');
+    if (here) {
+      here.textContent = '';
+      const mine = all.filter((v) => v.code === S.code);
+      if (mine.length) { const ul = h('ul', { class: 'vid-list' }); mine.forEach((v) => ul.append(vidRow(v, renderVideos))); here.append(h('p', { class: 'eh-muted' }, T('Your videos for this event')), ul); }
+    }
   }
   async function exportBook(perPage) {
     await runExport('book', async ({ signal, onProgress }) => {
@@ -2351,6 +2479,9 @@ Done
       $('pairMsg').textContent = '';
       try { await ES.pair.claim(S.code, $('pairPin').value); $('pairMsg').textContent = 'Paired ✓ The TV opens the wall in a few seconds.'; $('pairPin').value = ''; S.pairCode = ''; } catch (e) { $('pairMsg').textContent = errText(e); }
     }));
+    $('hwAdd').addEventListener('click', () => { if ($('hwList').children.length < 10) hwRow('').focus(); });
+    $('hwPhoto').addEventListener('change', async () => { const f = $('hwPhoto').files && $('hwPhoto').files[0]; if (f) { hwPhoto = f; $('hwMsg').textContent = T('Photo chosen'); } });
+    $('hwSave').addEventListener('click', () => act($('hwSave'), saveOwnWishes));
     $('wSave').addEventListener('click', () => act($('wSave'), async () => {
       await ES.live.set(S.code, { wall: { md: $('wMode').value, sl: clamp(Math.round(+$('wSl').value || 6), 3, 15) * 1000, qs: $('wQs').value, qp: $('wQp').value, fl: $('wFl').value, sg: $('wSg').value, snd: $('wSnd').checked } });
       S.live = await ES.live.get(S.code).catch(() => S.live); toast('Saved ✓');

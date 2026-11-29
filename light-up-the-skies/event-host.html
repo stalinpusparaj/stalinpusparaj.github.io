@@ -37,6 +37,8 @@
     <h2 class="eh-h2">My events</h2>
     <ul class="eh-cards" id="mineList" aria-live="polite"></ul>
     <p class="eh-muted" id="mineEmpty" hidden>No events on this device yet.</p>
+    <h2 class="eh-h2" id="vidHead" hidden>My videos</h2>
+    <div id="vidAll"></div>
     <div class="eh-row wrap eh-links">
       <a class="es-btn ghost" id="lnkGuest" href="event.html">Join an event as a guest</a>
       <a class="es-btn ghost" id="lnkTv" href="event-wall.html?pair=1&amp;tv=1" hidden>Show an event on this TV</a>
@@ -326,6 +328,18 @@
 
     <!-- ---------- Share & print ---------- -->
     <div class="eh-panel" id="pShare" role="tabpanel" aria-labelledby="t-share" hidden>
+      <section class="eh-card" id="hwCard">
+        <h3>Your own wishes</h3>
+        <p class="eh-muted">Write up to 10 wishes yourself. Each one becomes a page in the Love Book and on the big screen, next to your guests' wishes.</p>
+        <label class="eh-field"><span>Your name</span><input id="hwName" type="text" maxlength="24"></label>
+        <div id="hwList" class="hw-list"></div>
+        <div class="eh-row wrap">
+          <button class="es-btn ghost" id="hwAdd" type="button">+ Add a wish</button>
+          <label class="es-btn ghost" id="hwPhotoBtn"><input type="file" id="hwPhoto" accept="image/*" hidden>Your photo (optional)</label>
+          <button class="es-btn" id="hwSave" type="button">Save wishes</button>
+        </div>
+        <p class="eh-muted" id="hwMsg" role="status" aria-live="polite"></p>
+      </section>
       <section class="eh-card">
         <h3>Guest link</h3>
         <div class="eh-qrrow">
@@ -396,6 +410,7 @@
     <div class="eh-panel" id="pDownloads" role="tabpanel" aria-labelledby="t-downloads" hidden>
       <section class="eh-card">
         <h3>Best-of video (about 60 s)</h3>
+        <div id="vidHere"></div>
         <p class="eh-muted" id="dlVidFree" hidden>Free events get a 30-second video with the Light Up the Skies mark.</p>
         <label class="eh-field"><span>Style</span><select id="dlStyle">
           <option value="cinema">Cinematic trailer</option><option value="lovebook">Love Book</option><option value="classic">Classic</option></select></label>

@@ -35,6 +35,10 @@
  *
  * STRINGS:
  * More ideas
+ * Wish #{0}
+ * Saving…
+ * Wishes saved
+ * Could not save these wishes. Try again.
  * Ideas for
  * Language
  * Phone language
@@ -476,7 +480,7 @@
       for (let k = 0; k < Math.min(5, list.length); k++) {
         const w = list[(ideaAt + k) % list.length], b = document.createElement('button');
         b.type = 'button'; b.className = 'chip idea'; b.textContent = w; b.dataset.noI18n = '';
-        b.addEventListener('click', () => { const inp = $('wishIn'); inp.value = w.slice(0, 80); inp.dispatchEvent(new Event('input', { bubbles: true })); });
+        b.addEventListener('click', () => { const inp = wishTarget(); inp.value = w.slice(0, 80); inp.dispatchEvent(new Event('input', { bubbles: true })); });
         box.append(b);
       }
       if (list.length > 5) {
@@ -527,7 +531,7 @@
       const ticks = {};
       document.querySelectorAll('#ticks input[type=checkbox]').forEach((cb) => { ticks[cb.dataset.tick] = cb.checked; });
       return {
-        name: ES.clean($('nameIn').value, 24), wish: ES.clean($('wishIn').value, 80), selfie: S.selfie,
+        name: ES.clean($('nameIn').value, 24), wish: ES.clean($('wishIn').value, 80), more: moreValues($('moreWishes')), selfie: S.selfie,
         fn: (S.pub.fns || []).length > 1 ? $('fnIn').value : currentFn(), faceOk: !!ticks.face, cv: S.noticeVersion,
         ticksOk: [...document.querySelectorAll('#ticks input[data-required]')].every((cb) => cb.checked),
       };
@@ -571,7 +575,7 @@
     // A check-in waiting for the opening time (or for a connection) survives a reload of the page.
     function setPending(d) {
       S.pending = d;
-      setLocal({ join: { name: d.name, wish: d.wish, fn: d.fn, faceOk: d.faceOk, cv: d.cv, selfie: b64(d.selfie), at: Date.now() } });
+      setLocal({ join: { name: d.name, wish: d.wish, more: d.more || [], fn: d.fn, faceOk: d.faceOk, cv: d.cv, selfie: b64(d.selfie), at: Date.now() } });
     }
     function cancelPending() {
       if (!S.pending) return;
@@ -584,6 +588,7 @@
       if (!j || session()) return;
       try {
         $('nameIn').value = j.name || ''; $('wishIn').value = j.wish || '';
+        $('moreWishes').textContent = ''; (Array.isArray(j.more) ? j.more : []).slice(0, 9).forEach((w) => wishRow($('moreWishes'), w));
         if (j.fn && [...$('fnIn').options].some((o) => o.value === j.fn)) $('fnIn').value = j.fn;
         const bytes = unb64(j.selfie);
         if (bytes.length >= 600) { setSelfie(bytes); text($('selfieText'), 'Tap to retake'); }
@@ -621,7 +626,7 @@
       updateJoin();
       let again = 0;
       try {
-        await ES.guest.checkIn(S.code, { name: d.name, wish: d.wish, selfie: d.selfie, fn: d.fn, lang: LANG, cv: d.cv, adult: true, faceOk: !!d.faceOk });
+        await ES.guest.checkIn(S.code, { name: d.name, wish: d.wish, more: d.more || [], selfie: d.selfie, fn: d.fn, lang: LANG, cv: d.cv, adult: true, faceOk: !!d.faceOk });
         S.pending = null; S.joinTries = 0;
         setLocal({ join: null, me: `data:image/jpeg;base64,${b64(d.selfie)}`, fn: d.fn || null });
         if (S.pub.gk) ES.guest.saveKey(S.code, S.pub.gk);
@@ -690,9 +695,34 @@
     function galleryKey() { const s = session(); return (s && s.k) || (S.pub && S.pub.gk) || ''; }
     const galleryHref = (k) => `event-gallery.html?e=${encodeURIComponent(S.code)}#k=${k}`;
 
+    // ---------- up to 10 wishes a guest: "+ Add another wish" before joining, "My wishes" after ----------
+    let lastWish = null;
+    const wishTarget = () => (lastWish && document.body.contains(lastWish) && lastWish.offsetParent ? lastWish : ($('wishIn').offsetParent ? $('wishIn') : ($('wishesEdit').querySelector('input') || $('wishIn'))));
+    const moreValues = (box) => [...box.querySelectorAll('input')].map((i) => ES.clean(i.value, 80)).filter(Boolean);
+    function wishRow(box, value) {
+      const inp = document.createElement('input');
+      inp.type = 'text'; inp.maxLength = 80; inp.value = value || ''; inp.className = 'more-wish';
+      inp.placeholder = T('Wish #{0}').replace('{0}', String(box.querySelectorAll('input').length + 2));
+      inp.addEventListener('focus', () => { lastWish = inp; });
+      box.append(inp);
+      return inp;
+    }
+    function renderWishes() {
+      const s = session(), box = $('wishesBox');
+      if (!s || !box) return;
+      const p = S.pub, open = p && !(p.x && Date.now() > p.x);
+      hide(box, !open);
+      if (!open || box._made === s.n) return;
+      box._made = s.n;
+      text($('wishFirst'), s.wish ? `1. “${s.wish}”` : '');
+      const ed = $('wishesEdit'); ed.textContent = '';
+      for (const w of (s.wx || [])) wishRow(ed, w);
+      if (!(s.wx || []).length) wishRow(ed, '');
+    }
     function renderStatus(t) {
       const s = session(), p = S.pub;
       if (!s) return;
+      renderWishes();
       const loc = local();
       const me = $('meImg');
       if (loc.me && /^data:image\/jpeg;base64,/.test(loc.me)) { if (me.src !== loc.me) me.src = loc.me; hide(me, false); } else hide(me, true);
@@ -1396,6 +1426,17 @@
 
       $('scrJoin').addEventListener('submit', safe((e) => { e.preventDefault(); return submitJoin(); }));
       ['nameIn', 'wishIn', 'fnIn'].forEach((id) => $(id).addEventListener('input', () => { cancelPending(); updateJoin(); }));
+      $('wishIn').addEventListener('focus', () => { lastWish = $('wishIn'); });
+      $('addWishBtn').addEventListener('click', () => {
+        const box = $('moreWishes');
+        if (box.querySelectorAll('input').length < 9) wishRow(box, '').focus();
+        hide($('addWishBtn'), box.querySelectorAll('input').length >= 9);
+      });
+      $('wishesAdd').addEventListener('click', () => { const ed = $('wishesEdit'); if (ed.querySelectorAll('input').length < 9) wishRow(ed, '').focus(); hide($('wishesAdd'), ed.querySelectorAll('input').length >= 9); });
+      $('wishesSave').addEventListener('click', async () => {
+        const code = S.code; text($('wishesMsg'), T('Saving…'));
+        try { await ES.guest.setWishes(code, moreValues($('wishesEdit'))); text($('wishesMsg'), T('Wishes saved')); } catch (e) { text($('wishesMsg'), T('Could not save these wishes. Try again.')); }
+      });
       $('fnIn').addEventListener('change', () => { cancelPending(); updateJoin(); });
       $('ticks').addEventListener('change', () => { cancelPending(); if ($('joinMsg')._en === 'Tick both boxes to continue.') text($('joinMsg'), ''); updateJoin(); });
       $('selfieIn').addEventListener('change', safe(() => { const f = $('selfieIn').files[0]; $('selfieIn').value = ''; return onSelfie(f); }));

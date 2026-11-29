@@ -146,7 +146,7 @@ Something went wrong. Try again.
   const ROLES = ['main', 'slides', 'mirror'];
   const SEL = {
     media: ['s', 'k', 'kd', 'd', 't', 'w', 'h', 'du', 'fn', 'm', 'cp', 'st', 'mt', 'at', 'rv', 'hl', 'by', 'xp'],
-    guests: ['nm', 'wi', 'im', 'fn', 'st', 'mt', 'at', 'xp'],
+    guests: ['nm', 'wi', 'wx', 'im', 'fn', 'st', 'mt', 'at', 'xp'],
   };
   const LIMIT = { media: 20, guests: 30 };                // bytes ride in the query: keep each answer small for a TV
   const ATLAS_SIZE = 2048, CELL = 64, CELLS = (ATLAS_SIZE / CELL) * (ATLAS_SIZE / CELL);
@@ -547,12 +547,14 @@ Something went wrong. Try again.
   const BOOK_PAGE = 7000, BOOK_TURN = 650;
   function bookOverlay(ctx, w, h, t) {
     if (!window.EBook || effMode() !== 'book') return;
-    const p = plan(), list = p.items.filter((it) => it.kind === 'g' && it.wi && it._join <= t).sort((a, b) => a._join - b._join || cmpStr(a.key, b.key));
+    // every wish is a page: a guest's first, then their further ones (up to 10 a guest)
+    const p = plan(), list = p.items.filter((it) => it.kind === 'g' && it.wi && it._join <= t).sort((a, b) => a._join - b._join || cmpStr(a.key, b.key))
+      .flatMap((it) => [it.wi].concat(it.wx || []).filter(Boolean).map((wi, j) => ({ it, wi, key: `${it.key}:${j}`, _join: it._join + j })));
     const box = slideBox(), bw = w > h ? box.w : 0.88, r = { x: w * (1 - bw) / 2, y: h * box.y - (h * box.h) / 2, w: w * bw, h: h * box.h };
     const who = (S.pub && (S.pub.n || S.pub.t)) || '', base = { box: r, who, count: list.length };
-    const at = (i) => { const it = list[i]; return { n: i + 1, item: { bmp: photoOf(it), nm: it.nm || '', wi: it.wi || '' } }; };
+    const at = (i) => { const pg = list[i]; return { n: i + 1, item: { bmp: photoOf(pg.it), nm: pg.it.nm || '', wi: pg.wi } }; };
     if (!list.length) { EBook.frame(ctx, w, h, Object.assign(base, { cur: 'cover', count: 0 })); return; }
-    const newest = list.length - 1, since = t - list[newest]._join;
+    const newest = list.length - 1, since = t - list[newest].it._join;
     if (since < BOOK_PAGE) { // a new wish: the book turns to it
       const prev = newest ? at(newest - 1) : 'cover';
       EBook.frame(ctx, w, h, Object.assign(base, since < BOOK_TURN ? { cur: prev, next: at(newest), turn: since / BOOK_TURN } : { cur: at(newest) }));
@@ -1348,7 +1350,7 @@ Something went wrong. Try again.
       key, coll, id: String(d._id), kind: coll === 'guests' ? 'g' : (d.kd === 'v' ? 'v' : 'p'),
       s: coll === 'guests' ? (+d._id) : (Number.isInteger(d.s) ? d.s : -1), k: +d.k || 0, fn: String(d.fn || ''), m: String(d.m || ''), cp: String(d.cp || ''),
       w: +d.w || 0, h: +d.h || 0, du: +d.du || 0, mt, mt0: prev && prev.mt0 ? prev.mt0 : mt, at: +d.at || mt, st: 1, rv: +d.rv || 0, hl: !!d.hl, xp: +d.xp || 0,
-      by: String(d.by || ''), nm: coll === 'guests' ? String(d.nm || '') : '', wi: coll === 'guests' ? String(d.wi || '') : '', fl: prev ? prev.fl : null,
+      by: String(d.by || ''), nm: coll === 'guests' ? String(d.nm || '') : '', wi: coll === 'guests' ? String(d.wi || '') : '', wx: coll === 'guests' && Array.isArray(d.wx) ? d.wx.map(String).slice(0, 9) : [], fl: prev ? prev.fl : null,
       dp: !!((prev && prev.dp) || (coll === 'media' && +d.rv > 0 && +d.rv > (+d.at || mt))),
       hasD: false, hasT: false,
     };

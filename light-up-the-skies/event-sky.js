@@ -243,6 +243,8 @@
   const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
   const emit = (name, detail) => { try { window.dispatchEvent(new CustomEvent(name, { detail })); } catch (e) { /* old WebView */ } };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // a guest's further wishes: up to 9 lines after the first (10 in all), each up to 80 characters, empty ones dropped
+  const moreWishes = (list) => (Array.isArray(list) ? list : []).map((x) => clean(x, 80)).filter(Boolean).slice(0, 9);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
@@ -2007,7 +2009,7 @@
     for (const k of (s.u || [])) if (Number.isInteger(+k) && s.t[+k] && +k < s.t.length - 1) ids.add(itemId(s, +k));
     const items = [];
     items.push({ path: `events/${code}/guests/${s.n}`, key: 'g', mk: async (pv) => fs.w.update(`events/${code}/guests/${s.n}`,
-      Object.assign({ st: 3, nm: '', wi: '', im: new Uint8Array(0) }, await ownerProof(secret, pv)), { mask: ['st', 'nm', 'wi', 'im', 'mt', 'pv', 'pr'], serverTime: ['mt'] }) });
+      Object.assign({ st: 3, nm: '', wi: '', wx: [], im: new Uint8Array(0) }, await ownerProof(secret, pv)), { mask: ['st', 'nm', 'wi', 'wx', 'im', 'mt', 'pv', 'pr'], serverTime: ['mt'] }) });
     for (const id of ids) {
       items.push({ path: `events/${code}/media/${id}`, key: id, mk: async (pv) => fs.w.update(`events/${code}/media/${id}`,
         Object.assign({ st: 3, d: new Uint8Array(0), t: new Uint8Array(0), cp: '' }, await ownerProof(secret, pv)), { mask: ['st', 'd', 't', 'cp', 'mt', 'pv', 'pr'], serverTime: ['mt'] }) });
@@ -2057,7 +2059,7 @@
   const guest = {
     session(code) {
       const s = sessionRaw(code);
-      return s ? { n: s.n, t: s.t.slice(), secret: s.t[s.t.length - 1], name: s.name || '', at: s.at || 0, pg: s.pg, vg: s.vg, k: s.k || '' } : null;
+      return s ? { n: s.n, t: s.t.slice(), secret: s.t[s.t.length - 1], name: s.name || '', at: s.at || 0, pg: s.pg, vg: s.vg, k: s.k || '', wish: s.wish || '', wx: (s.wx || []).slice() } : null;
     },
     saveKey(code, k) { const s = sessionRaw(code); if (s && /^[A-Za-z0-9_-]{43}$/.test(k)) { s.k = k; saveSession(code, s); } },
     async checkIn(code, o = {}) {
@@ -2088,12 +2090,12 @@
         const fresh = i > 0 && lastErr && lastErr.code === 'DENIED' ? await pubFor(code, 0).catch(() => p) : p;
         const writes = [
           fs.w.create(`events/${code}/seats/${n}`, { t, xp: fs.ts(fresh.x) }, { serverTime: ['at'] }),
-          fs.w.create(`events/${code}/guests/${n}`, { nm: name, wi: clean(o.wish, 80), im, fn, lg: (typeof o.lang === 'string' && /^[a-z]{2}$/.test(o.lang)) ? o.lang : 'en',
-            cv: Math.round(+o.cv || 0), ad: true, fo: !!o.faceOk, st: fresh.ap ? 0 : 1, xp: fs.ts(fresh.fu) }, { serverTime: ['mt', 'at'] }),
+          fs.w.create(`events/${code}/guests/${n}`, Object.assign(moreWishes(o.more).length ? { wx: moreWishes(o.more) } : {}, { nm: name, wi: clean(o.wish, 80), im, fn, lg: (typeof o.lang === 'string' && /^[a-z]{2}$/.test(o.lang)) ? o.lang : 'en',
+            cv: Math.round(+o.cv || 0), ad: true, fo: !!o.faceOk, st: fresh.ap ? 0 : 1, xp: fs.ts(fresh.fu) }), { serverTime: ['mt', 'at'] }),
         ];
         try {
           await fs.commit(writes, { auth: false });
-          saveSession(code, { n, t, name, at: clock.now(), pg: cp.pg, vg: cp.vg, u: [], pv: { g: 0, b: 0, m: {} }, book: false });
+          saveSession(code, { n, t, name, at: clock.now(), pg: cp.pg, vg: cp.vg, u: [], pv: { g: 0, b: 0, m: {} }, book: false, wish: clean(o.wish, 80), wx: moreWishes(o.more) });
           bell.ring(code, 'a').catch(() => {});
           bell.ring(code, fresh.ap ? 'q' : 'o').catch(() => {});
           tally.guest(code).catch(() => {});
@@ -2204,6 +2206,20 @@
         } catch (e) { if (e.code !== 'DENIED') throw e; }
       }
       throw err('DENIED', 403, 'Could not change this');
+    },
+    // Wishes 2 to 10 (guests.wx): replaces the list; the first wish stays the check-in's.
+    async setWishes(code, list) {
+      const s = sessionRaw(code);
+      if (!s) throw err('DENIED', 0, 'Check in first');
+      s.pv = s.pv || { g: 0, b: 0, m: {} };
+      const secret = s.t[s.t.length - 1], wx = moreWishes(list);
+      for (let extra = 1; extra <= 3; extra++) {
+        try {
+          await fs.commit([fs.w.update(`events/${code}/guests/${s.n}`, Object.assign({ wx }, await ownerProof(secret, s.pv.g + extra)), { mask: ['wx', 'mt', 'pv', 'pr'], serverTime: ['mt'] })], { auth: false });
+          s.pv.g += extra; s.wx = wx; saveSession(code, s); return wx;
+        } catch (e) { if (e.code !== 'DENIED') throw e; }
+      }
+      throw err('DENIED', 403, 'Could not save these wishes');
     },
     async book(code, o = {}) {
       const s = sessionRaw(code);
@@ -2347,7 +2363,7 @@
   // ================================================================================================ staff media ===
   const SEL = {
     media: ['s', 'k', 'kd', 't', 'w', 'h', 'fn', 'm', 'cp', 'st', 'mt', 'at', 'du', 'rv', 'hl', 'by', 'vm', 'xp', 'wm'],
-    guests: ['nm', 'wi', 'im', 'fn', 'lg', 'cv', 'fo', 'st', 'mt', 'at', 'xp'],
+    guests: ['nm', 'wi', 'wx', 'im', 'fn', 'lg', 'cv', 'fo', 'st', 'mt', 'at', 'xp'],
   };
   async function changes(coll, code, o = {}) {
     const st = Array.isArray(o.st) && o.st.length ? o.st : [1];
