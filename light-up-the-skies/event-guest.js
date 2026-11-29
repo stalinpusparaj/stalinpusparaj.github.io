@@ -570,8 +570,11 @@
       };
     }
     const formComplete = (d) => !!(d.name && d.selfie && d.selfie.length >= 600 && d.ticksOk);
+    // Further wishes this event allows each guest (the host's limit, else 2 on Free and 9 on the packs and passes).
+    const moreMax = () => (S.pub && ES.limitsOf ? Math.max(0, ES.limitsOf(S.pub).wp - 1) : 9);
     function updateJoin() {
       if (!S.pub) return;
+      hide($('addWishBtn'), $('moreWishes').querySelectorAll('input').length >= moreMax());
       const d = formData();
       const btn = $('joinBtn');
       btn.disabled = !formComplete(d) || S.joinBusy || (S.screen === 'pre' && !!S.pending);
@@ -621,7 +624,7 @@
       if (!j || session()) return;
       try {
         $('nameIn').value = j.name || ''; $('wishIn').value = j.wish || '';
-        $('moreWishes').textContent = ''; (Array.isArray(j.more) ? j.more : []).slice(0, 9).forEach((w) => wishRow($('moreWishes'), w));
+        $('moreWishes').textContent = ''; (Array.isArray(j.more) ? j.more : []).slice(0, moreMax()).forEach((w) => wishRow($('moreWishes'), w));
         if (j.fn && [...$('fnIn').options].some((o) => o.value === j.fn)) $('fnIn').value = j.fn;
         const bytes = unb64(j.selfie);
         if (bytes.length >= 600) { setSelfie(bytes); text($('selfieText'), 'Tap to retake'); }
@@ -749,8 +752,11 @@
       box._made = s.n;
       text($('wishFirst'), s.wish ? `1. “${s.wish}”` : '');
       const ed = $('wishesEdit'); ed.textContent = '';
-      for (const w of (s.wx || [])) wishRow(ed, w);
-      if (!(s.wx || []).length) wishRow(ed, '');
+      const mm = moreMax();
+      for (const w of (s.wx || []).slice(0, mm)) wishRow(ed, w);
+      if (!(s.wx || []).length && mm > 0) wishRow(ed, '');
+      hide($('wishesAdd'), ed.querySelectorAll('input').length >= mm);
+      hide($('wishesSave'), mm < 1);
     }
     function renderStatus(t) {
       const s = session(), p = S.pub;
@@ -834,7 +840,7 @@
         hide($('addPhotos'), !(open && left.photos > 0));
       }
       text($('photosLeft'), photosLine); hide($('photosLeft'), !photosLine);
-      hide($('addVideo'), !(open && !disp && p.cap.vg > 0 && left.videos > 0 && EM && EM.video));
+      hide($('addVideo'), !(open && !disp && p.cap.vg > 0 && ES.limitsOf(p).vn > 0 && left.videos > 0 && EM && EM.video));
       const k = galleryKey();
       const showReveal = !!(p.dp && p.dp.on && revealAt() && revealed(t) && k);
       hide($('revealLine'), !showReveal);
@@ -1462,10 +1468,10 @@
       $('wishIn').addEventListener('focus', () => { lastWish = $('wishIn'); });
       $('addWishBtn').addEventListener('click', () => {
         const box = $('moreWishes');
-        if (box.querySelectorAll('input').length < 9) wishRow(box, '').focus();
-        hide($('addWishBtn'), box.querySelectorAll('input').length >= 9);
+        if (box.querySelectorAll('input').length < moreMax()) wishRow(box, '').focus();
+        hide($('addWishBtn'), box.querySelectorAll('input').length >= moreMax());
       });
-      $('wishesAdd').addEventListener('click', () => { const ed = $('wishesEdit'); if (ed.querySelectorAll('input').length < 9) wishRow(ed, '').focus(); hide($('wishesAdd'), ed.querySelectorAll('input').length >= 9); });
+      $('wishesAdd').addEventListener('click', () => { const ed = $('wishesEdit'); if (ed.querySelectorAll('input').length < moreMax()) wishRow(ed, '').focus(); hide($('wishesAdd'), ed.querySelectorAll('input').length >= moreMax()); });
       $('wishesSave').addEventListener('click', async () => {
         const code = S.code; text($('wishesMsg'), T('Saving…'));
         try { await ES.guest.setWishes(code, moreValues($('wishesEdit'))); text($('wishesMsg'), T('Wishes saved')); } catch (e) { text($('wishesMsg'), T('Could not save these wishes. Try again.')); }

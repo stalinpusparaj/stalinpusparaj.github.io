@@ -313,7 +313,14 @@
   // The plan table: must equal caps() in firebase/firestore.rules (tests/es-rules-lint.test.cjs checks it).
   const C = (lim, pg, vg, vt, pc, gd, fd, wd, fm, mk, sx, vo, rs, lg) => Object.freeze({ lim, pg, vg, vt, pc, gd, fd, wd, fm, mk, sx, vo, rs, lg });
   const PLANS = Object.freeze({
-    free: Object.freeze({ true: C(30, 2, 1, 10, 20, 3, 3, 1, 1, true, false, false, false, false) }),
+    free: Object.freeze({ true: C(10, 2, 1, 10, 20, 3, 3, 1, 1, true, false, false, false, false) }),
+    // Guest packs (2026-11-29): Small 30, Party 50 and Big 100 guests, between Free and the Event Pass.
+    small: Object.freeze({ true: C(30, 3, 1, 30, 60, 14, 7, 1, 1, false, false, false, false, false),
+      false: C(30, 1, 0, 0, 0, 14, 3, 1, 1, false, false, false, false, false) }),
+    party: Object.freeze({ true: C(50, 3, 1, 30, 100, 14, 7, 2, 1, false, false, false, false, false),
+      false: C(50, 1, 0, 0, 0, 14, 3, 2, 1, false, false, false, false, false) }),
+    big: Object.freeze({ true: C(100, 4, 1, 30, 200, 30, 14, 2, 1, false, false, false, false, false),
+      false: C(100, 1, 0, 0, 0, 30, 3, 2, 1, false, false, false, false, false) }),
     event: Object.freeze({ true: C(300, 4, 1, 30, 300, 30, 14, 2, 1, false, false, false, false, false),
       false: C(300, 1, 0, 0, 0, 30, 3, 2, 1, false, false, false, false, false) }),
     shaadi: Object.freeze({ true: C(500, 4, 1, 60, 600, 90, 14, 7, 8, false, true, true, true, true),
@@ -321,10 +328,20 @@
     corp: Object.freeze({ true: C(1000, 2, 1, 30, 500, 30, 14, 3, 4, false, true, false, true, true) }),
   });
   const caps = (plan, vf) => (PLANS[plan] && PLANS[plan][!!vf]) || null;
-  const rank = (p) => (p === 'free' ? 0 : p === 'event' ? 1 : 2);
+  const RANK = Object.freeze({ free: 0, small: 1, party: 2, big: 3, event: 4, shaadi: 5, corp: 5 });
+  const rank = (p) => (RANK[p] != null ? RANK[p] : 5);
+  // Wishes a guest may write (the check-in's own plus wx): 3 on Free (10 guests or fewer), 10 on every pack and pass.
+  const wishMax = (cap) => ((cap && cap.lim) <= 10 ? 3 : 10);
+  // What this event allows each guest, from an event or its pub mirror: the host's ft limits within the plan's caps.
+  function limitsOf(x) {
+    const cp = (x && x.cap) || {}, ft = (x && x.ft) || {}, lim = +cp.lim || 0, vg = +cp.vg || 0;
+    return { ml: Number.isInteger(ft.ml) ? Math.min(ft.ml, lim) : lim, wp: Number.isInteger(ft.wp) ? Math.min(ft.wp, wishMax(cp)) : wishMax(cp),
+      vn: Number.isInteger(ft.vn) ? Math.min(ft.vn, vg) : vg };
+  }
   // Governor reservations per event (§1.4e): reads a day, egress MB, stored MB; scaled by max(0.3, guests / lim).
   // (with guest videos: Free about +10 MB stored and +15 MB egress an event, the Event Pass +25 MB and +60 MB)
-  const EXPECT = Object.freeze({ free: { rd: 520, eg: 45, st: 18 }, event: { rd: 3600, eg: 410, st: 95 },
+  const EXPECT = Object.freeze({ free: { rd: 520, eg: 45, st: 18 }, small: { rd: 900, eg: 90, st: 30 },
+    party: { rd: 1400, eg: 140, st: 45 }, big: { rd: 2200, eg: 240, st: 65 }, event: { rd: 3600, eg: 410, st: 95 },
     shaadi: { rd: 12000, eg: 1200, st: 250 }, corp: { rd: 15000, eg: 900, st: 200 } });
   const WORLDS = Object.freeze(['golden-manor', 'mysore-palace', 'gateway-of-india', 'india-gate', 'taj-mahal', 'hawa-mahal',
     'charminar', 'konark-sun-temple', 'golden-temple', 'victoria-memorial', 'red-fort', 'meenakshi-amman-temple',
@@ -1194,6 +1211,11 @@
     for (const k of ['sx', 'vo', 'rs', 'gb', 'dl', 'vp', 'rx']) o[k] = !!f[k];
     if (!cap.sx) o.sx = false; if (!cap.vo) o.vo = false; if (!cap.rs) o.rs = false;
     if (cap.mk) o.vp = false; // free events: guests' videos play on the big screen; the gallery shows their first frame
+    // The host's own limits (Settings): most guests (ml), wishes each (wp) and videos each (vn), within the plan.
+    const int = (v) => (Number.isFinite(+v) && v !== '' && v != null ? Math.round(+v) : null);
+    if (int(f.ml) != null && int(f.ml) < cap.lim) o.ml = clamp(int(f.ml), 1, cap.lim);
+    if (int(f.wp) != null && int(f.wp) < wishMax(cap)) o.wp = clamp(int(f.wp), 1, wishMax(cap));
+    if (int(f.vn) != null && int(f.vn) < cap.vg) o.vn = clamp(int(f.vn), 0, cap.vg);
     return o;
   }
   // The same checks as evShape() in the rules, so a mistake is reported here and not as a bare 403.
@@ -1219,6 +1241,10 @@
     if (!str(d.nt, 300) || !str(d.ct, 80)) return 'nt';
     if (d.logo && (!cp.lg || d.logo.length > 40960)) return 'logo';
     if (Object.keys(d.roles || {}).length > 20) return 'roles';
+    const ft = d.ft || {};
+    if ('ml' in ft && !(Number.isInteger(ft.ml) && ft.ml >= 1 && ft.ml <= cp.lim)) return 'ml';
+    if ('wp' in ft && !(Number.isInteger(ft.wp) && ft.wp >= 1 && ft.wp <= wishMax(cp))) return 'wp';
+    if ('vn' in ft && !(Number.isInteger(ft.vn) && ft.vn >= 0 && ft.vn <= cp.vg)) return 'vn';
     return '';
   }
   async function logoBytes(x, cp) {
@@ -1255,7 +1281,7 @@
     if (c.left <= 0) throw err('CODE_USED', 0, 'That code has been used.');
     return c;
   }
-  const SKU_PLAN = { es_event_pass: ['event', 1], es_shaadi_pass: ['shaadi', 1], es_planner_10: ['event', 10] };
+  const SKU_PLAN = { es_guests_30: ['small', 1], es_guests_50: ['party', 1], es_guests_100: ['big', 1], es_event_pass: ['event', 1], es_shaadi_pass: ['shaadi', 1], es_planner_10: ['event', 10] };
   const TX_RE = /^(GPA\.[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{5}(\.\.[0-9]{1,3})?|pt_[0-9a-f]{40})$/;
   const passes = {
     // passes/{tx}: the Play order ledger. Created once per order (credits fixed by sku); vf only by a verifier.
@@ -2074,14 +2100,15 @@
       const now = await nowChecked(p);
       if (now < p.o) throw err('NOT_OPEN', 0, 'Check-in has not opened yet');
       if (now >= p.c) throw err('CLOSED', 0, 'Check-in has closed.');
-      const cp = p.cap, nTok = cp.pg + cp.vg + 1;
+      const cp = p.cap, nTok = cp.pg + cp.vg + 1, lim = limitsOf(p).ml;
       const [b, st] = await Promise.all([db.get(`es/${code}/b`).catch(() => null), db.get(`es/${code}/st`, { shallow: true }).catch(() => null)]);
       const taken = new Set(Object.keys(st || {}).map(Number).concat([...(seatsTried.get(code) || [])]));
-      let free = shuffled(range(cp.lim).filter((n) => !taken.has(n)));
+      let free = shuffled(range(lim).filter((n) => !taken.has(n)));
       const arrived = Math.max(b ? +b.a || 0 : 0, taken.size);
-      const fullish = arrived >= cp.lim;
+      const fullish = arrived >= lim;
       // Expected tries to land on a free seat is lim / free: allow about three times that (8 to 30) as the room fills.
-      const tries = Math.min(free.length, fullish ? 3 : clamp(Math.ceil(4 * cp.lim / Math.max(1, cp.lim - arrived)), 8, 30));
+      const tries = Math.min(free.length, fullish ? 3 : clamp(Math.ceil(4 * lim / Math.max(1, lim - arrived)), 8, 30));
+      const more = moreWishes(o.more).slice(0, limitsOf(p).wp - 1);
       const fn = (o.fn && p.fi.includes(o.fn)) ? o.fn : '';
       let lastErr = null;
       for (let i = 0; i < tries; i++) {
@@ -2090,12 +2117,12 @@
         const fresh = i > 0 && lastErr && lastErr.code === 'DENIED' ? await pubFor(code, 0).catch(() => p) : p;
         const writes = [
           fs.w.create(`events/${code}/seats/${n}`, { t, xp: fs.ts(fresh.x) }, { serverTime: ['at'] }),
-          fs.w.create(`events/${code}/guests/${n}`, Object.assign(moreWishes(o.more).length ? { wx: moreWishes(o.more) } : {}, { nm: name, wi: clean(o.wish, 80), im, fn, lg: (typeof o.lang === 'string' && /^[a-z]{2}$/.test(o.lang)) ? o.lang : 'en',
+          fs.w.create(`events/${code}/guests/${n}`, Object.assign(more.length ? { wx: more } : {}, { nm: name, wi: clean(o.wish, 80), im, fn, lg: (typeof o.lang === 'string' && /^[a-z]{2}$/.test(o.lang)) ? o.lang : 'en',
             cv: Math.round(+o.cv || 0), ad: true, fo: !!o.faceOk, st: fresh.ap ? 0 : 1, xp: fs.ts(fresh.fu) }), { serverTime: ['mt', 'at'] }),
         ];
         try {
           await fs.commit(writes, { auth: false });
-          saveSession(code, { n, t, name, at: clock.now(), pg: cp.pg, vg: cp.vg, u: [], pv: { g: 0, b: 0, m: {} }, book: false, wish: clean(o.wish, 80), wx: moreWishes(o.more) });
+          saveSession(code, { n, t, name, at: clock.now(), pg: cp.pg, vg: Math.min(cp.vg, limitsOf(p).vn), u: [], pv: { g: 0, b: 0, m: {} }, book: false, wish: clean(o.wish, 80), wx: more });
           bell.ring(code, 'a').catch(() => {});
           bell.ring(code, fresh.ap ? 'q' : 'o').catch(() => {});
           tally.guest(code).catch(() => {});
@@ -2212,7 +2239,8 @@
       const s = sessionRaw(code);
       if (!s) throw err('DENIED', 0, 'Check in first');
       s.pv = s.pv || { g: 0, b: 0, m: {} };
-      const secret = s.t[s.t.length - 1], wx = moreWishes(list);
+      const pl = await pubFor(code, 0).catch(() => null); // fresh: the host may have just lowered the limit
+      const secret = s.t[s.t.length - 1], wx = moreWishes(list).slice(0, pl ? limitsOf(pl).wp - 1 : 9);
       for (let extra = 1; extra <= 3; extra++) {
         try {
           await fs.commit([fs.w.update(`events/${code}/guests/${s.n}`, Object.assign({ wx }, await ownerProof(secret, s.pv.g + extra)), { mask: ['wx', 'mt', 'pv', 'pr'], serverTime: ['mt'] })], { auth: false });
@@ -2975,7 +3003,7 @@
     version: 2,
     ESError, err,
     cfg,
-    PLANS, EXPECT, TEMPLATES, TEMPLATE_GROUPS, WORLDS, LANGS, CODE_RE, CODE_CHARS, caps, rank,
+    PLANS, EXPECT, TEMPLATES, TEMPLATE_GROUPS, WORLDS, LANGS, CODE_RE, CODE_CHARS, caps, rank, wishMax, limitsOf,
     staff: { token: () => token(), uid: staffUid },
     fs, db, clock, bell, events, pub, live, roles, pair, passes,
     guest, rsvp, report, media, guests: guestsApi, pro, gallery, tally,

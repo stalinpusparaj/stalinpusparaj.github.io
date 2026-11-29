@@ -128,7 +128,21 @@ Fully booked for new free events today. Try again after 5:30 AM.
 Our free cloud is fully booked on {0}. Pick another date or a smaller plan.
 Event Sky is paused for a moment. Please try again later.
 Free
-Up to 30 guests · selfie + 2 photos each · 10 short videos on the big screen · 3-day gallery · photos and videos carry the Light Up the Skies mark
+Up to 10 guests · 3 wishes and a short video each · selfie + 2 photos each · 3-day gallery · photos and videos carry the Light Up the Skies mark
+Small party · 30 guests
+Party · 50 guests
+Big party · 100 guests
+Small party
+Party
+Big party
+Up to 30 guests · 10 wishes and a short video each · 3 photos each · 14-day gallery · no mark
+Up to 50 guests · 10 wishes and a short video each · 3 photos each · 14-day gallery · no mark
+Up to 100 guests · 10 wishes and a short video each · 4 photos each · photographer uploads · 30-day gallery · no mark
+Use your {0} pack ({1} left)
+Your plan allows up to {0} guests
+No videos
+1 video
+Guest count limit: 1 to {0}
 Event Pass
 Up to 300 guests · 4 photos each · 30 short videos · photographer uploads · 30-day gallery · no mark · ZIP, photo book and best-of video
 Shaadi Pass
@@ -461,7 +475,7 @@ Done
     app: false, tv: false, timers: [], packer: null, keyB64: '', galleryUrl: '',
   };
   const ROLE_NAME = { h: 'Host', c: 'co-host', m: 'moderator', p: 'photographer', w: 'screen' };
-  const PLAN_NAME = { free: 'Free', event: 'Event Pass', shaadi: 'Shaadi Pass', corp: 'Corporate' };
+  const PLAN_NAME = { free: 'Free', small: 'Small party', party: 'Party', big: 'Big party', event: 'Event Pass', shaadi: 'Shaadi Pass', corp: 'Corporate' };
   const LANG_NAMES = { en: 'English', hi: 'हिन्दी', bn: 'বাংলা', mr: 'मराठी', te: 'తెలుగు', ta: 'தமிழ்', gu: 'ગુજરાતી', kn: 'ಕನ್ನಡ', ml: 'മലയാളം', pa: 'ਪੰਜਾਬੀ' };
   const TABS = ['photos', 'live', 'team', 'screens', 'share', 'gallery', 'downloads', 'guests', 'rsvp', 'book', 'stats', 'shop', 'settings'];
   const TAB_OF_ROLE = {
@@ -741,7 +755,10 @@ Done
     } catch (e) { P.msg = 'Passes aren\'t available right now.'; }
   }
   const PLAN_COPY = {
-    free: ['Free', 'Up to 30 guests · selfie + 2 photos each · 10 short videos on the big screen · 3-day gallery · photos and videos carry the Light Up the Skies mark'],
+    free: ['Free', 'Up to 10 guests · 3 wishes and a short video each · selfie + 2 photos each · 3-day gallery · photos and videos carry the Light Up the Skies mark'],
+    small: ['Small party · 30 guests', 'Up to 30 guests · 10 wishes and a short video each · 3 photos each · 14-day gallery · no mark'],
+    party: ['Party · 50 guests', 'Up to 50 guests · 10 wishes and a short video each · 3 photos each · 14-day gallery · no mark'],
+    big: ['Big party · 100 guests', 'Up to 100 guests · 10 wishes and a short video each · 4 photos each · photographer uploads · 30-day gallery · no mark'],
     event: ['Event Pass', 'Up to 300 guests · 4 photos each · 30 short videos · photographer uploads · 30-day gallery · no mark · ZIP, photo book and best-of video'],
     shaadi: ['Shaadi Pass', 'Up to 500 guests across up to 8 functions · RSVP with headcounts · 4 photos and a 15-second video each · voice guestbook · your logo · selfie search · 90-day gallery'],
     es_planner_10: ['Planner 10-pack', '10 Event Passes to use any time'],
@@ -768,7 +785,8 @@ Done
         const inf = P.info.get(c.tx);
         if (!inf || inf.left <= 0 || !eligible(inf.plan)) continue;
         if (String(c.product).startsWith('es_planner_10')) plannerLeft += inf.left;
-        const label = inf.plan === 'shaadi' ? F('Use a Shaadi Pass credit ({0} left)', inf.left) : F('Use an Event Pass credit ({0} left)', inf.left);
+        const label = inf.plan === 'shaadi' ? F('Use a Shaadi Pass credit ({0} left)', inf.left)
+          : inf.plan === 'event' ? F('Use an Event Pass credit ({0} left)', inf.left) : F('Use your {0} pack ({1} left)', T(PLAN_NAME[inf.plan] || inf.plan), inf.left);
         list.append(card(label, PLAN_COPY[inf.plan] ? PLAN_COPY[inf.plan][1] : '', isSel('play', c.tx), () => pick({ plan: inf.plan, proof: { kind: 'play', tx: c.tx, sku: inf.sku } })));
       }
       if (plannerLeft) list.prepend(h('p', { class: 'eh-muted' }, F('Planner credits: {0} left', plannerLeft)));
@@ -776,7 +794,7 @@ Done
       if (playOn() && P.products.some((p) => !isReel(p.id))) {
         for (const p of P.products) {
           if (isReel(p.id)) continue;
-          const plan = p.plan || (p.id === 'es_shaadi_pass' ? 'shaadi' : 'event');
+          const plan = p.plan || ({ es_shaadi_pass: 'shaadi', es_guests_30: 'small', es_guests_50: 'party', es_guests_100: 'big' }[p.id.split(':')[0]] || 'event');
           if (!eligible(plan)) continue;
           const copyKey = p.id.startsWith('es_planner_10') ? 'es_planner_10' : plan;
           const c = PLAN_COPY[copyKey] || [PLAN_NAME[plan], ''];
@@ -2296,6 +2314,16 @@ Done
     $('sApprove').checked = !!e.approve;
     $('sContact').value = e.ct || ''; $('sNote').value = e.nt || '';
     const ft = e.ft || {};
+    const lm = ES.limitsOf(e), wmax = ES.wishMax(cp);
+    $('sMl').max = String(cp.lim); $('sMl').value = String(lm.ml);
+    $('sMlHint').textContent = F('Your plan allows up to {0} guests', cp.lim);
+    $('sWp').textContent = '';
+    for (let i = 1; i <= wmax; i++) { const op = new Option(String(i), String(i)); op.setAttribute('data-no-i18n', ''); $('sWp').append(op); }
+    $('sWp').value = String(lm.wp);
+    $('sVn').textContent = '';
+    $('sVn').append(new Option(T('No videos'), '0'));
+    if (cp.vg >= 1) $('sVn').append(new Option(T('1 video'), '1'));
+    $('sVn').value = String(lm.vn); $('sVnBox').hidden = cp.vg < 1;
     $('sGb').checked = ft.gb !== false; $('sDl').checked = ft.dl !== false; $('sVp').checked = ft.vp !== false; $('sRx').checked = ft.rx !== false;
     $('sVoBox').hidden = !cp.vo; $('sVo').checked = !!ft.vo;
     $('sRsBox').hidden = !cp.rs; $('sRs').checked = !!ft.rs;
@@ -2314,7 +2342,7 @@ Done
     // plan
     $('setPlanName').textContent = F('Plan: {0}', T(PLAN_NAME[e.plan] || e.plan));
     const ub = $('upgradeBox'); ub.textContent = '';
-    if (isHost() && ES.rank(e.plan) < 2) {
+    if (isHost() && ES.rank(e.plan) < ES.rank('shaadi')) {
       let pk = null;
       const go = h('button', { type: 'button', class: 'es-btn', disabled: true }, 'Save');
       const sub = h('div');
@@ -2340,7 +2368,10 @@ Done
     set('fns', SF.fns.filter((f) => ES.clean(f.n, 30)).map((f) => (f.at ? { id: f.id, n: f.n, at: f.at } : { id: f.id, n: f.n })));
     set('ms', SF.ms.filter((m) => ES.clean(m.n, 80)).map((m) => ({ id: m.id, t: m.n })));
     set('approve', $('sApprove').checked); set('ct', $('sContact').value); set('nt', $('sNote').value);
-    set('ft', { gb: $('sGb').checked, dl: $('sDl').checked, vp: $('sVp').checked, rx: $('sRx').checked, vo: $('sVo').checked, rs: $('sRs').checked });
+    const ml = Math.round(+$('sMl').value);
+    if (!(ml >= 1 && ml <= e.cap.lim)) { $('sMsg').textContent = F('Guest count limit: 1 to {0}', e.cap.lim); return; }
+    set('ft', { gb: $('sGb').checked, dl: $('sDl').checked, vp: $('sVp').checked, rx: $('sRx').checked, vo: $('sVo').checked, rs: $('sRs').checked,
+      ml, wp: +$('sWp').value, vn: +$('sVn').value });
     if (!ES.clean(patch.title, 60)) { $('sMsg').textContent = 'Add a title'; return; }
     if (e.plan !== 'free' && !ES.clean(patch.ct, 80)) { $('sMsg').textContent = 'A contact for photo removal is required on paid plans'; return; }
     if (!(patch.closesAt > (patch.opensAt || e.opensAt))) { $('sMsg').textContent = 'Check-in must close after it opens'; return; }
