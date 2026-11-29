@@ -34,6 +34,10 @@
  *   has ended.
  *
  * STRINGS:
+ * Join in the Light Up the Skies app
+ * Get the free app to check in, send your wishes and see yourself on the big screen. It opens this event as soon as it installs.
+ * Open the app
+ * Continue in the browser
  * More ideas
  * Wish #{0}
  * Saving…
@@ -194,7 +198,36 @@
   else setTimeout(start, 0);
 
   function start() {
+    try { if (appGate()) return; } catch (e) { /* the page itself, as before */ }
     try { main(); } catch (e) { fatal(); }
+  }
+
+  // Android guests join in the app: a scanned QR opens it when installed (the https link is a verified App Link, and the
+  // intent below for browsers that did not hand it over), else Google Play, whose referrer carries the event code so the
+  // app opens this event on its first launch (InstallReferrer). iPhone and computer guests keep the web page; so does
+  // ?web=1 ("Continue in the browser"), for phones without Google Play.
+  function appGate() {
+    if (window.LUTSNative || !/Android/i.test(navigator.userAgent || '') || !/^https:$/.test(location.protocol)) return false;
+    const q = new URLSearchParams(location.search), code = String(q.get('e') || '').trim().toUpperCase(), lang = String(q.get('l') || '');
+    if (!/^[A-Z0-9]{5,8}$/.test(code) || q.get('web') === '1') return false;
+    const id = (window.LUTS_EVENT && window.LUTS_EVENT.playId) || 'com.stalinpusparaj.lightuptheskies';
+    const play = `https://play.google.com/store/apps/details?id=${id}&referrer=${encodeURIComponent(`utm_source=event_qr&utm_medium=web&utm_campaign=event_join&utm_content=${code.toLowerCase()}`)}`;
+    const page = `event.html?e=${code}${/^[a-z]{2}$/.test(lang) ? `&l=${lang}` : ''}`;
+    const intent = `intent://open?p=${encodeURIComponent(page)}#Intent;scheme=lightuptheskies;package=${id};S.browser_fallback_url=${encodeURIComponent(play)};end`;
+    const T = (t) => { try { return window.LUTSLang && LUTSLang.t ? LUTSLang.t(t) : t; } catch (e) { return t; } };
+    for (const el of document.body.children) if (el.tagName !== 'SCRIPT') el.hidden = true;
+    const box = document.createElement('main'); box.id = 'appGate'; box.className = 'es-app-gate';
+    box.style.cssText = 'max-width:30rem;margin:18vh auto 0;padding:0 1.25rem;text-align:center;display:flex;flex-direction:column;gap:1rem;align-items:center';
+    const img = document.createElement('img'); img.src = 'assets/icons/icon-192.png'; img.alt = ''; img.width = 96; img.height = 96; img.style.borderRadius = '22px';
+    img.onerror = () => img.remove();
+    const h = document.createElement('h1'); h.textContent = T('Join in the Light Up the Skies app');
+    const p = document.createElement('p'); p.textContent = T('Get the free app to check in, send your wishes and see yourself on the big screen. It opens this event as soon as it installs.');
+    const go = document.createElement('a'); go.className = 'es-btn'; go.id = 'appGateGo'; go.href = intent; go.textContent = T('Open the app');
+    const web = document.createElement('a'); web.id = 'appGateWeb'; web.href = `${page}&web=1`; web.textContent = T('Continue in the browser');
+    web.style.cssText = 'font-size:.85rem;opacity:.7;margin-top:1.5rem';
+    box.append(img, h, p, go, web); document.body.append(box);
+    setTimeout(() => { try { location.href = intent; } catch (e) { /* the button stays */ } }, 400);
+    return true;
   }
   function fatal() {
     const box = document.getElementById('scrLoading'), msg = document.getElementById('loadMsg');
@@ -470,7 +503,7 @@
       sel.className = 'idea-cat'; sel.setAttribute('aria-label', T('Ideas for'));
       for (const k of IDS.ORDER) {
         const t0 = ES.TEMPLATES[k], o = document.createElement('option');
-        o.value = k; o.textContent = `${t0 ? t0.ico + ' ' : ''}${T(t0 ? t0.label : k)}`; if (k === ideaCat) o.selected = true;
+        o.value = k; o.textContent = `${t0 && t0.ico ? t0.ico + ' ' : ''}${T(t0 ? t0.label : k)}`; if (k === ideaCat) o.selected = true;
         sel.append(o);
       }
       sel.addEventListener('change', () => { ideaCat = sel.value; ideaAt = 0; renderWishIdeas(tp); });

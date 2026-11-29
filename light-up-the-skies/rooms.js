@@ -317,7 +317,7 @@
   function invite() {
     if (!room) return;
     const name = placeOf(room.w);
-    D().share({ title: 'Mela Night', text: isRace() ? `⏱ Race me down ${name} in Fireworks Street! Room code ${room.code} 🧨\nTap to join:` : `🛕 Join my Diwali fireworks at ${name}! Room code ${room.code} 🎆\nTap to join:`, url: D().link(`room=${room.code}`), src: 'room' });
+    D().share({ title: 'Mela Night', text: isRace() ? `⏱ Race me down ${name} in Fireworks Street! Room code ${room.code} 🧨\nTap to join:` : `🎆 Join my fireworks at ${name}! Room code ${room.code} 🎆\nTap to join:`, url: D().link(`room=${room.code}`), src: 'room' });
   }
   async function fillBots(n) {
     if (!room || !isHost()) return;
@@ -766,7 +766,7 @@
   }
   function inviteStreet() {
     if (!room) return;
-    D().share({ title: 'Festival Street', text: `🪔 Watch my Diwali fireworks live on ${placeOf(room.w)} in Fireworks Street! 🎆\nTap to watch:`, url: D().link(`room=${room.code}`), src: 'room' });
+    D().share({ title: 'Festival Street', text: `🎆 Watch my fireworks live on ${placeOf(room.w)} in Fireworks Street! 🎆\nTap to watch:`, url: D().link(`room=${room.code}`), src: 'room' });
   }
   function startStreet() {
     const r = room;

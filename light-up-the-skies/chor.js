@@ -2170,7 +2170,7 @@
     const D = window.LUTSDuel, g = G();
     if (!D) return;
     const ch = r.story.ch, sc = r.story.score || { n: 1 }, sec = (r.story.sec || 0), street = T((STREETS.find((t) => t.id === r.street) || STREETS[0]).name);
-    const text = `${ch.ico} ${T(ch.name)}: ${T(ch.brag)} ${starRow(sc.n)} · ${street} · ${fmtT(sec)}\n${ch.tags} #DiwaliFireworksGame #CrackersGame #Diwali`;
+    const text = `${ch.ico} ${T(ch.name)}: ${T(ch.brag)} ${starRow(sc.n)} · ${street} · ${fmtT(sec)}\n${ch.tags} #FireworksGame #CrackersGame #Celebration`;
     const blob = D.card({ art: `assets/chor/thumb/${r.street}.webp`, kicker: T(ch.name), title: `${ch.ico} ${T(ch.home)}`, big: starRow(sc.n), line: `${street} · ${fmtT(sec)}`, mark: !(g && g.premium()) });
     D.share({ title: T(ch.name), text, blob, name: `${ch.file}.png`, src: 'story' });
   }

@@ -20,7 +20,7 @@
     // Event Sky's share of the Spark quotas (§1.4): reads/writes/deletes a day, stored MB, egress MB a month,
     // RTDB stored MB, RTDB download MB a month. RTDB es_cfg.b overrides these.
     budgets: { rd: 25000, wr: 10000, dl: 10000, st: 400, eg: 4096, rst: 150, rdl: 2048 },
-    keywords: 'Light Up the Skies – Diwali fireworks game, QR photo wall & guest check-in for weddings, birthdays and parties',
+    keywords: 'Light Up the Skies – fireworks celebration game, QR photo wall & guest check-in for weddings, birthdays and parties',
   };
   const given = (window.LUTS_EVENT && typeof window.LUTS_EVENT === 'object') ? window.LUTS_EVENT : {};
   const out = Object.assign({}, defaults, given);

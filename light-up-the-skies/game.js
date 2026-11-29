@@ -235,7 +235,7 @@
   // to 6 Jan and lasts to the end of 7 Jan. PASS is the one for now: on sale, or the last one (whose dates have passed).
   // luts:pass holds the bought pass's id ('1': the Diwali Pass, as the first version saved it).
   const PASSES = [
-    { id: 'diwali_pass', name: 'Diwali Pass', icon: '🪔', sellFrom: new Date(2026, 9, 20).getTime(), sellUntil: new Date(2026, 10, 15).getTime(), until: new Date(2026, 10, 16).getTime(), upto: '15 Nov', hello: 'Happy Diwali ✨ Your Diwali Pass is on: every cracker free until 15 Nov' },
+    { id: 'diwali_pass', name: 'Celebration Pass', icon: '✨', sellFrom: new Date(2026, 9, 20).getTime(), sellUntil: new Date(2026, 10, 15).getTime(), until: new Date(2026, 10, 16).getTime(), upto: '15 Nov', hello: 'Happy Diwali ✨ Your Diwali Pass is on: every cracker free until 15 Nov' },
     { id: 'newyear_pass', name: 'New Year Pass', icon: '🎆', sellFrom: new Date(2026, 11, 18).getTime(), sellUntil: new Date(2027, 0, 7).getTime(), until: new Date(2027, 0, 8).getTime(), upto: '7 Jan', hello: 'Happy holidays ✨ Your New Year Pass is on: every cracker and show free until 7 Jan' },
   ];
   const passFor = (t = Date.now()) => PASSES.find((x) => t >= x.sellFrom && t < x.until) || [...PASSES].reverse().find((x) => t >= x.sellFrom) || PASSES[0];
@@ -4221,7 +4221,7 @@
       tags: ['#MerryChristmas', '#Christmas', '#ChristmasWishes', '#Fireworks', '#ChristmasLights', '#HappyHolidays', '#NewYear' + y, '#LightUpTheSkies'] };
     if (m === 11 || (m === 0 && d <= 7)) return { title: `New Year ${y} fireworks 🎆 Happy New Year wishes`, words: `New Year fireworks game · Happy New Year ${y} wishes with name · New Year countdown · virtual fireworks${loc('newyear')}`,
       tags: [`#HappyNewYear${y}`, '#HappyNewYear', '#NewYear', '#NYE', '#Fireworks', '#NewYearCountdown', '#NewYearWishes', '#LightUpTheSkies'] };
-    if (india) return { title: 'Diwali fireworks in the sky 🎆 Happy Diwali wishes', words: SHARE_WORDS, tags: SHARE_TAGS };
+    if (india && (m === 9 || m === 10)) return { title: 'Diwali fireworks in the sky 🎆 Happy Diwali wishes', words: SHARE_WORDS, tags: SHARE_TAGS };
     return { title: 'Fireworks in the sky 🎆 fireworks greeting with name', words: 'Fireworks game · virtual fireworks · fireworks greeting with name · sparkler name · celebration video',
       tags: ['#Fireworks', '#FireworksShow', '#Celebration', '#VirtualFireworks', '#Sparkler', '#LightUpTheSkies'] };
   }
@@ -4371,7 +4371,7 @@
   const shotCaption = () => {
     if (chor.on) return `🧨 I sneaked crackers past Seth-ji in Fireworks Street, Light Up the Skies 🎆\nCatch me if you can: ${appLink()}${getApp('chor')}`;
     if (document.body.classList.contains('dueling')) return `⚔️ A Sky Duel in Light Up the Skies: whose fireworks win? 🎆\nDuel me: ${appLink()}${getApp('duel')}`;
-    return `🪔 Happy Diwali! I lit up the sky with Light Up the Skies 🎆\nLight yours: ${appLink()}${getApp('share')}`;
+    return `✨ I lit up the sky with Light Up the Skies 🎆\nLight yours: ${appLink()}${getApp('share')}`;
   };
   let shotShare = null; // set while a single shot is being recorded for sharing
   function shareShow() {
@@ -8149,7 +8149,7 @@
   // The starter pack: one per player, offered for 3 days from the first time the gem sheet shows it (the app only).
   const STARTER = { id: 'gems_starter', name: 'Starter offer', gems: 500 }, STARTER_HOURS = 72;
   // The Diwali box tops the sheet from 6 to 25 Nov; the mini pack shows once the starter is bought or has run out (the app only).
-  const DIWALI_BOX = { id: 'gems_diwali', name: 'Diwali box', gems: 720, from: '11-06', to: '11-25' };
+  const DIWALI_BOX = { id: 'gems_diwali', name: 'Festival box', gems: 720, from: '11-06', to: '11-25' };
   const MINI = { id: 'gems_mini', name: 'Mini pack', gems: 40 };
   // Diwali sale (India, until the end of 15 Nov): the Play prices were lowered; the old ones show struck through.
   // cur: the currency the old prices are in; a store price in any other currency shows no struck-through price.
@@ -8171,7 +8171,7 @@
   const GEM_COMBOS = {
     gems_chest: { name: 'Festival combo', tag: 'Our pick', pass: true, slots: true, hints: 20, spins: 5 },
     gems_vault: { name: 'Grand combo', tag: 'best value', pass: true, slots: true, shows: true, hints: 50, spins: 10 }, // (the most gems per rupee, and the most besides)
-    gems_diwali: { name: 'Diwali combo', pass: true, spins: 5 },
+    gems_diwali: { name: 'Festival combo', pass: true, spins: 5 },
     gems_box: { name: 'Rocket bundle', hints: 10, spins: 3 },
     gems_pouch: { name: 'Diya bundle', hints: 5 },
     gems_mini: { name: 'Mini bundle' },
@@ -8424,7 +8424,7 @@
     if (pass) { // (saved now: a Pass alone adds no gems, and only the wallet remembers it was credited)
       saveWallet();
       if (Date.now() < PASS.until) startPass(note);
-      else if (late) toast(inLang(PASS.id === 'diwali_pass' ? 'Your Diwali Pass payment came through after it ended. Please write to us for a refund.' : 'Your New Year Pass payment came through after it ended. Please write to us for a refund.'), 6000); // (else a reinstall, long after)
+      else if (late) toast(inLang(PASS.id === 'diwali_pass' ? 'Your Celebration Pass payment came through after it ended. Please write to us for a refund.' : 'Your New Year Pass payment came through after it ended. Please write to us for a refund.'), 6000); // (else a reinstall, long after)
     } else if (note) toast(note, 4200);
     if (granted) { saveWallet(); renderGemSheet(); }
   }
@@ -8478,7 +8478,7 @@
     if (!combo || Date.now() >= bundleEnd(combo) || Date.now() < DOUBLE.from || subscribed || document.documentElement.classList.contains('tv')) return lines;
     if (wallet.got[id] || (DOUBLE.packs.includes(id) && !doubleOpen(id))) return lines;
     const pass = gemStore.packs.find((x) => x.id === PASS.id);
-    if (combo.pass && !passActive() && PASS.id === 'diwali_pass') lines.push(['👑', 'Diwali Pass ', ...(pass ? struck(pass.price) : []), 'free · every cracker to 15 Nov']);
+    if (combo.pass && !passActive() && PASS.id === 'diwali_pass') lines.push(['👑', 'Celebration Pass ', ...(pass ? struck(pass.price) : []), 'free · every cracker to 15 Nov']);
     const slots = SIDES.reduce((sum, side) => sum + SLOT_GEMS.slice(rack.bought[side]).reduce((a, b) => a + b, 0), 0);
     if (combo.slots && slots && !rack.classic) lines.push(['🧨', 'Every cracker slot, kept for good ', ...struck(`💎${fmtGems(slots)}`), 'free']);
     if (combo.shows && LIVE_SHOWS.some((x) => !LIVE_FREE_SHOWS.has(x.id) && !liveOwned(x.id))) lines.push(['📺', inLang('All {0} light shows, kept for good').replace('{0}', LIVE_SHOWS.length), ' ', ...struck(`💎${LIVE_ALL_GEMS}`), 'free']);
@@ -8586,7 +8586,7 @@
       if (twice) b.querySelector('b').prepend(...struck(fmtGems(p.gems)));
       b.querySelector('.gem-price').textContent = live ? live.price : 'In the app';
       const onSale = live && salePrice(b.querySelector('.gem-price'), p.id, live.price);
-      b.querySelector('small').textContent = [onSale && '🪔 Diwali sale', p.name, twice ? 'Buy 1 Get 1 Free' : p.bonus && inLang('{0} bonus').replace('{0}', p.bonus), p.best && 'best value', !wallet.paid && store && !twice && '2× on your first pack'].filter(Boolean).map((x) => x.includes('bonus') ? x : inLang(x)).join(' · '); // (each part in the player's language)
+      b.querySelector('small').textContent = [onSale && '✨ Festival sale', p.name, twice ? 'Buy 1 Get 1 Free' : p.bonus && inLang('{0} bonus').replace('{0}', p.bonus), p.best && 'best value', !wallet.paid && store && !twice && '2× on your first pack'].filter(Boolean).map((x) => x.includes('bonus') ? x : inLang(x)).join(' · '); // (each part in the player's language)
       b.disabled = gemStore.status === 'purchasing' || gemStore.status === 'loading' && !live;
       b.addEventListener('click', () => {
         if (live) buyPack(p.id);
@@ -8694,6 +8694,20 @@
     return { id: '', days: [] };
   }
   const seasonDays = () => festSeason().days;
+  // Holiday Nights' countdown line: Christmas until 25 Dec, then New Year until 1 Jan ('' outside the season or after).
+  function holidayCountdown(now = new Date()) {
+    if (festSeason(now).id !== 'holiday') return '';
+    const today = dayKey(now), y = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
+    const till = (k) => Math.round((new Date(`${k}T12:00`) - new Date(`${today}T12:00`)) / 864e5);
+    const xmas = till(`${y}-12-25`), ny = till(`${y + 1}-01-01`);
+    if (xmas > 1) return inLang('🎄 Christmas in {0} days').replace('{0}', xmas);
+    if (xmas === 1) return inLang('🎄 Christmas is tomorrow');
+    if (xmas === 0) return inLang('🎄 Merry Christmas!');
+    if (ny > 1) return inLang('🎆 New Year in {0} days').replace('{0}', ny);
+    if (ny === 1) return inLang('🎆 New Year’s Eve: count down to midnight');
+    if (ny === 0) return inLang('🎆 Happy New Year!');
+    return '';
+  }
   const festToday = () => seasonDays().find((d) => d.key === dayKey()) || null;
   function festProgress(d) {
     if (d.goal === 'joy') { try { return wallet.joy === d.key || joys.some((j) => j.d === d.key) ? 1 : 0; } catch (e) { return 0; } } // lit someone up, shared or not
@@ -8753,6 +8767,7 @@
       else { part(g.text); small.append(g.n > 1 ? ` · ${festProgress(d)}/${g.n} · 💎${d.gems}` : ` · 💎${d.gems}`); }
       badge.textContent = done ? '✓' : 'Today';
     } else { part('Festival night'); badge.textContent = 'Today'; }
+    const cd = holidayCountdown(); if (cd) { small.append(' · '); part(cd); }
     tile.classList.toggle('soon', !!d && !wallet.fest.done[d.key]);
     badge.classList.toggle('done', !!d && !!wallet.fest.done[d.key]);
     if (!$('#festModal').hidden) renderFestSheet();
@@ -10018,7 +10033,7 @@
 
   // One branded picture for every share (results, challenges, badges, cards, invites): the moment's art, its headline
   // and score, and the app's icon and name with Gem Creators at the bottom, sized for WhatsApp status and the like.
-  const APP_NAME = 'Light Up the Skies: Diwali', MAKER = 'Gem Creators';
+  const APP_NAME = 'Light Up the Skies', MAKER = 'Gem Creators';
   const worldArt = (id, fallback) => (isWorld(id) && WORLD_BY_ID[id].image ? `assets/worlds/thumb/${WORLD_BY_ID[id].thumb || WORLD_BY_ID[id].image}.webp` : fallback);
   // A world's small picture (378x256, as the Live Sky list shows it): My sky's 44px icons don't decode the full background.
   const worldThumb = (id, fallback) => (isWorld(id) ? `assets/worlds/thumb/${WORLD_BY_ID[id].thumb || id}.webp` : fallback);
@@ -10249,7 +10264,7 @@
     // Stick figures in neon, one at a time: its story first, then every other figure once, about eight minutes (character-art.js anims).
     { id: 'stickman', name: 'Stickman Show', line: 'Neon stick figures dance, laugh, sneeze and hug', mins: 8, world: 'india-gate', chars: true, acts: [['#5ff0ff', '#ffffff'], ['#ff5fa2', '#ffd36b'], ['#33ff88', '#b56bff']], only: ['charmove'], stories: true },
     // Safe Diwali: a question to stop and think, then the precaution, with every act (SAFETY_LINES); free for everyone.
-    { id: 'safety', name: 'Safe Diwali', line: 'A question and a safety tip with every burst', mins: 4, world: 'india-gate', safety: true, acts: [['#ffcf6b', '#fff1c9'], ['#33ff88', '#ffffff'], ['#5ff0ff', '#ffffff'], ['#ff8a2b', '#ffd36b']] },
+    { id: 'safety', name: 'Safe Celebrations', line: 'A question and a safety tip with every burst', mins: 4, world: 'india-gate', safety: true, acts: [['#ffcf6b', '#fff1c9'], ['#33ff88', '#ffffff'], ['#5ff0ff', '#ffffff'], ['#ff8a2b', '#ffd36b']] },
     // Wishes of India: the Public Wishes players published (wishes.js), each one's names in light; this phone's own first.
     { id: 'wishes', name: 'Wishes of India', line: 'Real wishes from across India, written in light', mins: 5, world: 'gateway-of-india', wishes: true, acts: [['#ff5fa2', '#ffd1e1'], ['#ffcf6b', '#fff1c9'], ['#b56bff', '#ff8fd8'], ['#5ff0ff', '#ffffff']] },
     // After the drone shows of India: fireworks, and each great cracker breaks into a thousand lights that make one god (drone-show.js).
@@ -10750,7 +10765,9 @@
     justbecause: ['No reason at all. You just deserve a sky full of light.', 'Thinking of you today. This sky is for you.'],
   };
   const WISH_FROM_KEY = 'luts:wishfrom', WISH_PLACE_KEY = 'luts:wishplace', WISH_SPARK_KEY = 'luts:wishspark';
-  let wishOcc = 'diwali', wishLineI = 0, wishSpark = false, wishEdit = null;
+  // The occasion a new wish starts on follows the festival calendar: Diwali week → Diwali, Holiday Nights → New Year, else love.
+  const seasonWishOcc = (now = new Date()) => { try { const id = festSeason(now).id; return id === 'holiday' ? 'newyear' : id === 'diwali' ? 'diwali' : 'love'; } catch (e) { return 'love'; } };
+  let wishOcc = '', wishLineI = 0, wishSpark = false, wishEdit = null;
   try { wishSpark = localStorage.getItem(WISH_SPARK_KEY) === '1'; } catch (e) { /* storage unavailable */ }
   let wishSignPts = [];
   function syncWishSpark() {
@@ -10870,11 +10887,11 @@
     wishEdit = w ? { n: w.n || 1 } : null;
     if (w) {
       $('#wFrom').value = w.f || ''; $('#wTo').value = w.t || ''; $('#wPlace').value = w.p || '';
-      wishOcc = WISH_OCCS.includes(w.o) ? w.o : 'diwali';
+      wishOcc = WISH_OCCS.includes(w.o) ? w.o : seasonWishOcc();
       wishLineI = Number.isInteger(w.s) ? w.s : 0;
       wishSpark = !!w.k;
     } else {
-      $('#wTo').value = ''; wishLineI = 0;
+      $('#wTo').value = ''; wishLineI = 0; if (!wishOcc) wishOcc = seasonWishOcc();
       try { wishSpark = localStorage.getItem(WISH_SPARK_KEY) === '1'; } catch (e) { wishSpark = false; }
     }
     markWishOcc(true); syncWishSpark(); showWishSign(w && w.g); paintWishLines(); paintWishSky(); paintWishMine(); syncWishSheet();
@@ -10892,6 +10909,7 @@
   }
   function openWishes() {
     if (window.LUTSWishes) LUTSWishes.load();
+    if (!wishOcc) wishOcc = seasonWishOcc();
     const box = $('#wOcc');
     if (!box.children.length) for (const id of WISH_OCCS) {
       const o = OCC_BY_ID[id]; if (!o) continue;
@@ -14481,7 +14499,7 @@
   function upsellAfterShow(s) {
     const pass = passOnSale(), showPass = !!pass && !s.multi && !!(perkAt % 2);
     const msg = s.multi ? `Premium bursts up to ${MEGA} crackers at once`
-      : showPass ? `Diwali Pass ${pass.price}: all of Premium until 15 Nov` : UPSELL_PERKS[perkAt % UPSELL_PERKS.length];
+      : showPass ? `Celebration Pass ${pass.price}: all of Premium until 15 Nov` : UPSELL_PERKS[perkAt % UPSELL_PERKS.length];
     if (upsell(msg)) perkAt++;
   }
   // A free player's 6th cracker on the street: what Premium allows (the limit itself stays 8, 6 on a smaller phone).
@@ -15802,8 +15820,8 @@
     $('#updateCard').hidden = !(available === true && Date.now() - later > 24 * 60 * 60 * 1000);
   }).catch(() => {}), 3000);
   $('#setShareApp').addEventListener('click', () => shareThing({
-    title: 'Light Up the Skies: Diwali',
-    text: `Diwali fireworks over India’s landmarks. Come light up the sky with me! ${TAG}`,
+    title: 'Light Up the Skies',
+    text: `Fireworks over famous landmarks. Come light up the sky with me! ${TAG}`,
     url: playLink('share'),
   }));
 
@@ -16583,7 +16601,7 @@
     const wanted = intent.sivakasi && crackerName(intent.sivakasi); // the one whose chip they tapped with no light left
     let pitch = tried ? [`You just lit ${tried}`, 'Keep it, and every other cracker, free with Premium, with 1,000 levels in each puzzle game.']
       : (intent.diwali || (intent.moment && festToday())) && festSeason().id === 'holiday' ? ['Celebrate the holidays with Premium', 'Every cracker free, every Live Sky show and 1,000 levels in each puzzle game, all through the holidays.']
-      : intent.diwali || (intent.moment && festToday()) ? ['Celebrate Diwali with Premium', 'Every cracker free and 1,000 levels in each puzzle game, all through the festival.']
+      : intent.diwali || (intent.moment && festToday()) ? ['Celebrate with Premium', 'Every cracker free and 1,000 levels in each puzzle game, all through the festival.']
       : intent.live ? ['Every light show, all night', 'All 36 Live Sky shows with no time limit, 23 star-mine crackers free, and no mark on wallpapers.']
       : intent.wishes ? ['Light up more names tonight', 'Publish up to 10 wishes a day in Wishes of India, with every cracker free.']
       : intent.moment ? ['Loved that show?', 'Premium makes every cracker free and opens every puzzle level with unlimited hints.']
@@ -16600,7 +16618,7 @@
           : intent.gems ? ['Every cracker free with Premium', 'Finales, cakes and rocket combos need no gems, with unlimited puzzle hints.']
             : festSeason().id === 'holiday' ? ['Make this New Year unforgettable', 'Every cracker free, every Live Sky show, clean photos and videos, 3D landmarks, AR and 1,000 levels in each puzzle game.']
             : window.LUTSCountry && !LUTSCountry.india() ? ['Make every celebration unforgettable', 'Every cracker free, clean photos and videos, 3D landmarks, AR and 1,000 levels in each puzzle game.']
-            : ['Make this Diwali unforgettable', 'Every cracker free, clean photos and videos, 3D landmarks, AR and 1,000 levels in each puzzle game.'];
+            : ['Make this celebration unforgettable', 'Every cracker free, clean photos and videos, 3D landmarks, AR and 1,000 levels in each puzzle game.'];
     if (tv) pitch = ['Every cracker. Every level.', 'Premium makes every cracker free and opens 1,000 levels each in Diya Path and Rocket Rush with unlimited hints.'];
     const passLive = passOnSale();
     $('#premiumPass').hidden = !passLive;
@@ -16650,8 +16668,8 @@
       const sub = document.createElement('small');
       // The store price stays the biggest number; an offer always says what it renews at.
       sub.textContent = [p.trial ? `${p.trial} free trial` : '',
-        p.intro ? `Diwali offer: ${p.intro} for your ${p.introFor}, then ${p.price}/${p.kind === 'annual' ? 'year' : 'month'}. Renews automatically. Cancel any time in ${nativeApp && nativeApp.platform === 'ios' ? 'the App Store' : 'Google Play'}.` : '',
-        p.perMonth && !p.intro ? `about ${p.perMonth} a month` : '', p.kind === 'lifetime' ? (b.classList.contains('on-sale') ? '🪔 Diwali sale · pay once, keep forever' : 'Pay once, keep forever') : ''].filter(Boolean).join(' · ');
+        p.intro ? `Festival offer: ${p.intro} for your ${p.introFor}, then ${p.price}/${p.kind === 'annual' ? 'year' : 'month'}. Renews automatically. Cancel any time in ${nativeApp && nativeApp.platform === 'ios' ? 'the App Store' : 'Google Play'}.` : '',
+        p.perMonth && !p.intro ? `about ${p.perMonth} a month` : '', p.kind === 'lifetime' ? (b.classList.contains('on-sale') ? '✨ Festival sale · pay once, keep forever' : 'Pay once, keep forever') : ''].filter(Boolean).join(' · ');
       if (p.intro) b.classList.add('has-offer');
       b.append(name, price, sub);
       b.addEventListener('click', () => { premium.pick = p.kind; funnel(`plan_${p.kind}`); renderPaywall(); });
@@ -16693,7 +16711,7 @@
       { id: 'premium5', ico: '🧨', b: 'Five Premium crackers', s: 'The thousand-cracker Hazaar ladi, saravedi, seven shot, double shot and Lakshmi vedi. One free try each.' },
       { id: 'premiumSky', ico: '🦚', b: 'Three Premium sky shells', s: 'Peacock, butterfly and magic wand bursts. One free try each.' },
       { id: 'crackers', ico: '🎆', b: 'Every cracker, free, every night', s: `Grand finales, wedding cakes, sutli bombs and more. One of each costs ${gem(sum)} without Premium.` },
-      { id: 'live', ico: '📺', b: 'All 36 light shows, all night', s: 'All 36 shows with no time limit: leave it on the TV all Diwali night.' },
+      { id: 'live', ico: '📺', b: 'All 36 light shows, all night', s: 'All 36 shows with no time limit: leave it on the TV all night.' },
       { id: 'starmine', ico: '🎇', b: '23 star-mine crackers', s: 'Star mine, Niagara, Rainbow comb, Petal storm and every Live Sky set piece, yours to fire for free.' },
       { id: 'clean', ico: '✨', b: 'No mark, anywhere', s: 'Your photos, videos, Live Sky and live wallpapers stay clean, without our mark.' },
       { id: 'levels', ico: '🧩', b: '1,000 levels each, all open', s: `Diya Path and Rocket Rush: 300 more levels each, every chapter now, and unlimited hints (${gem(PUZZLE_HINT_GEMS)} each without Premium).` },
@@ -16731,6 +16749,8 @@
     const days = diwali ? Math.round((new Date(`${diwali.key}T00:00`) - new Date(`${dayKey()}T00:00`)) / 864e5) : -1;
     const dwNow = festToday() && festSeason().id === 'diwali';
     soon.hidden = !(dwNow || (days > 0 && days <= 21));
+    const hcd = holidayCountdown();
+    if (soon.hidden && hcd) { soon.hidden = false; soon.textContent = `${hcd}. ${inLang('Light up the sky with everyone.')}`; } else
     soon.textContent = dwNow ? 'It’s Diwali week. Light the whole street.' : days === 1 ? 'Diwali is tomorrow. Light the whole street.' : `Diwali is in ${days} days. Light the whole street.`;
     // The safety net: Google Play's own refund window (Android app only).
     $('#premiumRefund').hidden = !(nativeApp && nativeApp.platform === 'android') || tv;
@@ -17194,7 +17214,7 @@
     return FLAG_ORDER.slice();
   }
   function droneStart(program) {
-    const words = inLang((live.show && live.show.greet) || 'Happy Diwali').trim().split(/\s+/), end = words.pop(), list = (program || LUTSDroneShow.PROGRAM).filter((id) => (window.LUTSDroneData || {})[id]);
+    const words = inLang((live.show && live.show.greet) || 'Happy Celebrations').trim().split(/\s+/), end = words.pop(), list = (program || LUTSDroneShow.PROGRAM).filter((id) => (window.LUTSDroneData || {})[id]);
     drones = LUTSDroneShow.player({ count: live.show && live.show.dense ? (droneWeak() ? 1300 : 2400) : droneWeak() ? 900 : 1300, dpr: Math.min(DPR, 2), ids: list, white: !!(live.show && live.show.white), outline: !!(live.show && live.show.white && !live.show.dense), pictures: live.show && live.show.pictures ? dronePics : null, motion: !!(live.show && live.show.story), greeting: words.length ? [words.join(' '), end] : [end] });
     drones.prepare(droneBox().unit); // every sprite sheet now, none in a frame
     if (Sound.ctx && Sound.out) LUTSDroneShow.hall(Sound.ctx, Sound.out);

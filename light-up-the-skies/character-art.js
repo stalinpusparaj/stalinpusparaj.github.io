@@ -509,7 +509,7 @@
         [...A({ x: -0.25, eyes: 'happy', mouth: 'grin', arms: UP, extra: tear(0.5) }), ...Bf({ x: 0.25, eyes: 'happy', mouth: 'grin', arms: UP, extra: heartP(0, -1.12, 0.3, 14) })], // and the big heart rises
       ];
       return { cols: [Y, W, W, Y, Y, R, P, C, C, B, B, C, Y, W, W, Y, Y, R, P, V, V, B, B, R], beat: 9, story: true, times: [0.7, 2.2, 3.6, 5, 6.2, 7.4, 8.4, 9.6, 10.8], poses,
-        captions: [[0.4, 'All alone on Diwali night…'], [3.4, 'Then a friend came by'], [5, 'with a little love'], [7.4, 'Together, the sky lights up!']] };
+        captions: [[0.4, 'All alone on a festival night…'], [3.4, 'Then a friend came by'], [5, 'with a little love'], [7.4, 'Together, the sky lights up!']] };
     })(),
     // More moments, after classic stickman poses: each ends in a blast behind the figure (game.js animBurst).
     namaste: { cols: FACE, beat: 2.6, times: [0.7, 1.4, 2.2, 3], poses: [

@@ -652,7 +652,9 @@
     const spin = $('gLbSpin');
     spin.hidden = true;
     if (it.kd === 'v') {
-      if (ft.vp === false || S.level >= 1) { setNote('Videos play on the big screen. Here you see the first frame.'); dl.hidden = true; return; }
+      // the event's hosts and co-hosts always play their guests' videos here; guests only when the event lets them
+      const host = (() => { try { const m = (ES.events.mine() || []).find((x) => x.code === S.code); return !!(m && ['h', 'c'].includes(m.role)); } catch (e) { return false; } })();
+      if ((ft.vp === false && !host) || S.level >= 1) { setNote('Videos play on the big screen. Here you see the first frame.'); dl.hidden = true; return; }
       dl.disabled = false;
       playButton(it, seq);
       return;

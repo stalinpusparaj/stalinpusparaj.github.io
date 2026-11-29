@@ -374,7 +374,7 @@ Something went wrong. Try again.
   const STAGE_LOOKS = ['neon', 'gold', 'laser', 'prism', 'royal', 'garden', 'edm', 'diwali', 'winter', 'cosmic'];
   const LOOK_CYCLE = ['auto'].concat(STAGE_LOOKS, ['sky']);
   const LOOK_NAME = { auto: 'Auto', neon: 'Neon', gold: 'Gold curtain', laser: 'Laser', prism: 'Prism', royal: 'Royal wedding', garden: 'Fairy-light garden',
-    edm: 'Festival main stage', diwali: 'Diwali', winter: 'Winter wonderland', cosmic: 'Cosmic dome', sky: 'Night sky' };
+    edm: 'Festival main stage', diwali: 'Festival of lights', winter: 'Winter wonderland', cosmic: 'Cosmic dome', sky: 'Night sky' };
   // Auto starts from the occasion's look and moves to the next every 3 minutes (server time: every screen agrees).
   // Auto: the stages that suit the occasion, one after another (every screen agrees: server time).
   const AUTO = {
@@ -776,7 +776,7 @@ Something went wrong. Try again.
           const t = s.t + DEV_MS + i * DEV_SLIDE;
           if (t > T + 6000 || t + DEV_SLIDE < T - 1000) return;
           const ph = photoOf(it, need);
-          addAct(window.EFX.slide({ id: `${s.id}:s${i}`, t, photo: ph, ms: DEV_SLIDE, seed: `${s.id}:${i}`, caption: it.cp, name: nameOf(it.s) }),
+          addAct(window.EFX.slide({ id: `${s.id}:s${i}`, t, photo: ph, ms: DEV_SLIDE, seed: `${s.id}:${i}`, caption: it.cp, name: nameOf(it.s), video: it.kind === 'v' }),
             { sig: `${it.key}|${!!ph}`, keys: [it.key], t, end: t + DEV_SLIDE, type: 'slide', item: it, group: s.id });
           const h = hash(p.seed, `${s.id}:b${i}`);
           addAct(window.EFX.burst({ id: `${s.id}:b${i}`, t: t + 600, x: i % 2 ? 0.76 : 0.24, y: 0.2 + (h % 10) / 100, kind: KINDS[h % KINDS.length], hue: HUES[(h >>> 5) % HUES.length], bright: true, rocket: true }),
@@ -820,7 +820,7 @@ Something went wrong. Try again.
           const it = mixPick(p, s);
           if (!it) { lane('slot', s, null); continue; }
           const ph = photoOf(it, need), n = vidSpan(p, s, it), ms = n * L;
-          lane('slot', s, window.EFX.slide({ id: `sl:${s}:${it.key}${n > 1 ? `:${n}` : ''}`, t: a, photo: ph, ms, seed: `sl:${s}`, caption: it.cp, name: nameOf(it.s), mission: missionOf(it.m) }),
+          lane('slot', s, window.EFX.slide({ id: `sl:${s}:${it.key}${n > 1 ? `:${n}` : ''}`, t: a, photo: ph, ms, seed: `sl:${s}`, caption: it.cp, name: nameOf(it.s), mission: missionOf(it.m), video: it.kind === 'v' }),
             { sig: `${!!ph}|${lang()}`, keys: [it.key], t: a, end: a + ms, type: 'slide', item: it });
         } else if (mode === 'reveal' || pre) {
           const amb = ambientAct(p, s, a);
@@ -836,7 +836,7 @@ Something went wrong. Try again.
           const it = p.sp.some((x) => x.block && a < x.end && a + sl > x.t) ? null : pick(p, 'ss', i, a, a - sl);
           if (!it) { lane('ss', `${sl}:${i}`, null); continue; }
           const ph = photoOf(it, need);
-          lane('ss', `${sl}:${i}`, window.EFX.slide({ id: `ss:${sl}:${i}:${it.key}`, t: a, photo: ph, ms: sl, seed: `ss:${i}`, caption: it.cp, name: nameOf(it.s), mission: missionOf(it.m) }),
+          lane('ss', `${sl}:${i}`, window.EFX.slide({ id: `ss:${sl}:${i}:${it.key}`, t: a, photo: ph, ms: sl, seed: `ss:${i}`, caption: it.cp, name: nameOf(it.s), mission: missionOf(it.m), video: it.kind === 'v' }),
             { sig: `${!!ph}|${lang()}`, keys: [it.key], t: a, end: a + sl, type: 'slide', item: it });
         }
       } else laneClear('ss', T);

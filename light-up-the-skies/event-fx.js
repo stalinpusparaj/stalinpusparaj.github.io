@@ -69,6 +69,7 @@
    the wall's DOM text. Canvas lines go through LUTSLang.t(); names, wishes, captions and titles are drawn as typed. */
 /* STRINGS:
 Photo by {0}
+Video by {0}
 Mission: {0}
 */
 (() => {
@@ -243,8 +244,8 @@ Mission: {0}
   function slide(o = {}) {
     const t = needT(o.t, 'slide');
     const a = { type: 'slide', t, photo: bitmapOk(o.photo) ? o.photo : null, ms: clamp(num(o.ms, 6000), 1500, 60000), seed: o.seed == null ? null : String(o.seed),
-      caption: clean(o.caption, 140), name: clean(o.name, 60), mission: clean(o.mission, 80) };
-    a.id = o.id != null ? String(o.id) : idOf('slide', [t, a.ms, a.seed, a.caption, a.name, a.mission]);
+      caption: clean(o.caption, 140), name: clean(o.name, 60), mission: clean(o.mission, 80), video: !!o.video };
+    a.id = o.id != null ? String(o.id) : idOf('slide', [t, a.ms, a.seed, a.caption, a.name, a.mission, a.video]);
     return a;
   }
   function mosaic(o = {}) {
@@ -839,7 +840,7 @@ Mission: {0}
       if (st && st.bare) { ctx.globalAlpha = al * 0.9; ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = Math.max(1.5, M * 0.004); ctx.strokeRect((W - w) / 2 + px, cy - h / 2 + py, w, h); }
       const lines = [];
       if (A.caption) lines.push([A.caption, 0.042, '#ffffff']);
-      if (A.name) lines.push([fill('Photo by {0}', A.name), 0.03, '#ffd88a']);
+      if (A.name) lines.push([fill(A.video ? 'Video by {0}' : 'Photo by {0}', A.name), 0.03, '#ffd88a']);
       if (A.mission) lines.push([fill('Mission: {0}', A.mission), 0.028, '#ffd88a']);
       if (lines.length) {
         let ib = 0; try { ib = clamp(+insetB() || 0, 0, H * 0.4); } catch (e) { ib = 0; }
