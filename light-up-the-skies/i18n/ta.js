@@ -3768,4 +3768,5 @@ window.LUTS_I18N = {
   "Payment processing: we get your order as soon as it comes through.": "பணம் செயலாக்கத்தில் உள்ளது: முடிந்ததும் உங்கள் ஆர்டர் எங்களுக்கு வரும்.",
   "The concept isn’t available right now. Try again later.": "கான்செப்ட் இப்போது கிடைக்கவில்லை. பிறகு மீண்டும் முயலுங்கள்.",
   "More games for your business": "உங்கள் வணிகத்துக்கு மேலும் கேம்கள்",
+  "Couldn’t open this page. Check your connection and try again.": "இந்தப் பக்கத்தைத் திறக்க முடியவில்லை. உங்கள் இணைப்பைச் சரிபார்த்து மீண்டும் முயலுங்கள்.",
 };

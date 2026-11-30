@@ -11069,6 +11069,17 @@
     $('#btnBiz').addEventListener('click', openBiz);
     $('#bizGateGo').addEventListener('click', bizGateGo);
     $('#bizBuy').addEventListener('click', bizBuy);
+    // More games (play2leads): in the Android app it opens in the app's own web page (InAppPageActivity), apart from the
+    // game so it never reaches the game's bridge; that page asks for the business's details itself, so nothing of ours
+    // goes with it. Older apps (no openPage) and the website follow the link as it is, to the browser.
+    $('#bizMore').addEventListener('click', (e) => {
+      track('biz_more', {});
+      const A = window.LUTSAndroid, href = $('#bizMore').href;
+      if (!A || typeof A.openPage !== 'function') return;
+      e.preventDefault();
+      try { A.openPage(href, inLang('More games for your business'), inLang('Close'), inLang('Couldn’t open this page. Check your connection and try again.'), inLang('Try again')); }
+      catch (err) { window.open(href, '_blank', 'noopener'); }
+    });
     $('#bizGoals').addEventListener('click', (e) => {
       const c = e.target.closest('.chip'); if (!c) return;
       c.classList.toggle('on'); c.setAttribute('aria-pressed', c.classList.contains('on') ? 'true' : 'false');

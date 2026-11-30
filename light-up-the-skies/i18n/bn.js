@@ -3760,4 +3760,5 @@ window.LUTS_I18N = {
   "Payment processing: we get your order as soon as it comes through.": "পেমেন্ট প্রসেস হচ্ছে: সম্পূর্ণ হলেই আপনার অর্ডার পাব।",
   "The concept isn’t available right now. Try again later.": "কনসেপ্ট এখন পাওয়া যাচ্ছে না। পরে আবার চেষ্টা করুন।",
   "More games for your business": "আপনার ব্যবসার জন্য আরও গেম",
+  "Couldn’t open this page. Check your connection and try again.": "পেজটি খোলা গেল না। আপনার সংযোগ দেখে আবার চেষ্টা করুন।",
 };
