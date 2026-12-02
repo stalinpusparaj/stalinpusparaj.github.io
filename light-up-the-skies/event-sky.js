@@ -2885,9 +2885,11 @@
   }
 
   // ======================================================================================================== misc ===
-  // Dates for India: "31 December 2026" in English, the same order in the Indian languages.
+  // Dates in the guest's own style: in India "31 December 2026" in English, the same order in the Indian languages;
+  // elsewhere their country's or phone's order (i18n.js locale(), India's only for India).
   function fmtDate(ms, lang, tz) {
-    lang = /^[a-z]{2}$/.test(lang || '') ? `${lang}-IN` : (lang || 'en-IN');
+    const loc = (l) => (window.LUTSLang && LUTSLang.locale ? LUTSLang.locale(l) : `${l}-IN`);
+    lang = /^[a-z]{2}$/.test(lang || '') ? loc(lang) : (lang || loc('en'));
     const opts = { day: 'numeric', month: 'long', year: 'numeric' };
     try { return new Intl.DateTimeFormat(lang || 'en', Object.assign({ timeZone: tz || undefined }, opts)).format(new Date(ms)); } catch (e) {
       try { return new Intl.DateTimeFormat(lang || 'en', opts).format(new Date(ms)); } catch (x) { return new Date(ms).toDateString(); }

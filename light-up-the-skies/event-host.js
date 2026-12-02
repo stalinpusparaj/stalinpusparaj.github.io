@@ -497,7 +497,8 @@ Done
   function every(fn, ms) { const id = setInterval(() => { try { const r = fn(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* next time */ } }, ms); S.timers.push(id); return id; }
 
   // ================================================================================================= format ===
-  const locale = () => { const l = (window.LUTSLang && LUTSLang.lang) || 'en'; return /^[a-z]{2}$/.test(l) ? `${l}-IN` : 'en-IN'; };
+  // Dates and numbers in the host's own style: India's "<lang>-IN" only in India (i18n.js locale()).
+  const locale = () => { const l = (window.LUTSLang && LUTSLang.lang) || 'en'; if (window.LUTSLang && LUTSLang.locale) return LUTSLang.locale(l); return /^[a-z]{2}$/.test(l) ? `${l}-IN` : 'en-IN'; };
   function fmt(ms, o) {
     if (!Number.isFinite(+ms) || !ms) return '';
     const tz = (S.ev && S.ev.tz) || undefined;

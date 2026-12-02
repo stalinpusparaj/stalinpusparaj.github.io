@@ -6,6 +6,8 @@
 // The rules (Board) have no DOM, so the tests load this file in Node too.
 (function (root) {
   'use strict';
+  // Numbers in the player's own style (1,00,000 in India, 100,000 elsewhere): country.js in the game; India's otherwise.
+  const numFmt = (n) => (root && root.LUTSCountry ? root.LUTSCountry.num(n) : Number(n).toLocaleString('en-IN'));
   const LETTERS = 'abcdefghijkl';
 
   // ---------- The rules ----------
@@ -1197,7 +1199,7 @@
     applyStyle();
     el.root.hidden = false;
     document.body.classList.add('diya-open');
-    for (const x of el.root.querySelectorAll('[data-gems]')) x.textContent = g ? g.gems().toLocaleString('en-IN') : '';
+    for (const x of el.root.querySelectorAll('[data-gems]')) x.textContent = g ? numFmt(g.gems()) : '';
     if (daily) play(dailyLevel()); else showMap();
     if (!raf) raf = requestAnimationFrame(frame);
   }

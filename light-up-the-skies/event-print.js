@@ -50,7 +50,8 @@ Photos are kept until {0}
   function trWith(d, key) { if (d === null) { try { return LUTSLang.t(key) || key; } catch (e) { return key; } } return (d && typeof d[key] === 'string' && d[key]) || key; }
   const hasTr = (d, key) => trWith(d, key) !== key;
   function fmtDate(ms, lang, tz) {
-    const loc = /^[a-z]{2}$/.test(lang || '') ? `${lang}-IN` : 'en-IN';
+    // (India's "<lang>-IN" only in India; elsewhere the guest's country or phone style, i18n.js locale().)
+    const l2 = /^[a-z]{2}$/.test(lang || '') ? lang : 'en', loc = window.LUTSLang && LUTSLang.locale ? LUTSLang.locale(l2) : `${l2}-IN`;
     const o = { day: 'numeric', month: 'long', year: 'numeric' };
     try { return new Intl.DateTimeFormat(loc, Object.assign({ timeZone: tz || undefined }, o)).format(new Date(ms)); } catch (e) {
       try { return new Intl.DateTimeFormat(loc, o).format(new Date(ms)); } catch (x) { return new Date(ms).toDateString(); }

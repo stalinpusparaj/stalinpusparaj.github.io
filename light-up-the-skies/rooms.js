@@ -11,6 +11,9 @@
   const DB = window.LUTS_RTDB || 'https://light-up-the-skies-default-rtdb.asia-southeast1.firebasedatabase.app';
   const D = () => window.LUTSDuel, fb = () => (window.LUTSBoards && window.LUTSBoards.fb) || null;
   const $ = (s, r = document) => r.querySelector(s);
+  // The player's country (country.js): numbers in their own style (1,00,000 in India, 100,000 elsewhere); no country.js: India.
+  const num = (n) => (window.LUTSCountry ? LUTSCountry.num(n) : Number(n).toLocaleString('en-IN'));
+  const india = () => !window.LUTSCountry || LUTSCountry.india();
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const PLACES = [['meenakshi-amman-temple', 'Madurai'], ['gateway-of-india', 'Mumbai, Maharashtra'], ['golden-temple', 'Amritsar'], ['brihadeeswarar-temple', 'Thanjavur']];
   // Street race rooms: Fireworks Street's streets by those temples (same stashes for everyone in the room)
@@ -117,7 +120,8 @@
     const el = $('#melaCount');
     if (!el) return;
     const c = await readCounts();
-    el.textContent = c.all >= 10 ? `🟢 ${c.all.toLocaleString('en-IN')} playing now` : 'Up to 4 at a temple';
+    // (Abroad the invitation leaves out the temple; numbers in the player's own style, country.js.)
+    el.textContent = c.all >= 10 ? `🟢 ${num(c.all)} playing now` : india() ? 'Up to 4 at a temple' : 'Up to 4 friends together';
     renderModeCounts();
   }
   // Each mode's own count, on its home tile and over Live Sky: from 3 people (the home total from 10), and otherwise
@@ -132,13 +136,13 @@
       const n = counts[w] || 0;
       if (n < MIN_HERE) { if (e) e.remove(); continue; }
       if (!e) { e = document.createElement('em'); e.className = 'tile-live'; t.append(e); }
-      e.textContent = `🟢 ${n.toLocaleString('en-IN')} ${verb}`;
+      e.textContent = `🟢 ${num(n)} ${verb}`;
     }
     let chip = $('#liveWatching');
     const n = counts.live || 0, show = document.body.classList.contains('live-sky') && n >= MIN_HERE;
     if (!show) { if (chip) chip.hidden = true; return; }
     if (!chip) { chip = document.createElement('div'); chip.id = 'liveWatching'; chip.className = 'live-watching'; chip.setAttribute('role', 'status'); document.body.append(chip); }
-    chip.textContent = `🟢 ${n.toLocaleString('en-IN')} watching now`;
+    chip.textContent = `🟢 ${num(n)} watching now`;
     chip.hidden = false;
   }
 
@@ -880,7 +884,7 @@
     }
     renderLive();
     const all = (await readCounts()).all;
-    $('#melaOnline').textContent = all >= 10 ? `🟢 ${all.toLocaleString('en-IN')} playing now` : '';
+    $('#melaOnline').textContent = all >= 10 ? `🟢 ${num(all)} playing now` : '';
     if (curView === 'pick' && JSON.stringify(c) !== JSON.stringify(counts)) renderPick();
   }
   async function renderLive() {

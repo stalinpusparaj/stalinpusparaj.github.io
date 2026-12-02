@@ -7,19 +7,24 @@
   <script>if (location.hostname === 'stalinpusparaj.github.io' && !/(card|vs|duel|heist|rrvs|dpvs|room)=|^#daily\b/.test(location.hash)) location.replace('/');</script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Light Up the Skies</title>
-  <meta name="description" content="Choose a cracker, follow its flight, and enjoy fireworks over India's landmarks. Send a love card with a name written in light.">
+  <meta name="description" content="Light fireworks in the night sky, count down to your own midnight, and send someone a card with their name written in fireworks.">
   <meta name="theme-color" content="#04050d">
-  <!-- Link previews (WhatsApp, Facebook, X): a shared card or game link shows the picture, name and one line -->
+  <!-- Link previews (WhatsApp, Facebook, X): a shared card or game link shows the picture, name and one line. Worded for
+       anyone, anywhere (the links go round the world at New Year): no one country's landmarks in the words. The picture
+       stays as it is for now (the only 1200x630 one in assets/share; no neutral one that size yet), described as it is. -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Light Up the Skies">
-  <meta property="og:title" content="Light Up the Skies: fireworks over famous landmarks">
-  <meta property="og:description" content="Light crackers over the Taj Mahal, India Gate and more, and send someone a love card written in fireworks. Free on Android.">
+  <meta property="og:title" content="Light Up the Skies: your name in fireworks, at your own midnight">
+  <meta property="og:description" content="Count down to your own midnight, light up the night sky, and send someone a card with their name written in fireworks. Free on Android.">
   <meta property="og:url" content="https://stalinpusparaj.github.io/light-up-the-skies/">
   <meta property="og:image" content="https://stalinpusparaj.github.io/light-up-the-skies/assets/share/og-image.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Fireworks over an Indian palace at night">
+  <meta property="og:image:alt" content="Fireworks and sky lanterns over a lit-up skyline at night">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Light Up the Skies: your name in fireworks, at your own midnight">
+  <meta name="twitter:description" content="Count down to your own midnight, light up the night sky, and send someone a card with their name written in fireworks. Free on Android.">
+  <meta name="twitter:image:alt" content="Fireworks and sky lanterns over a lit-up skyline at night">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
@@ -371,10 +376,11 @@
       <section class="home-sec people" aria-labelledby="homePeopleHead">
         <div class="home-ch-head home-sec-head"><h3 id="homePeopleHead">For your people</h3></div>
         <div class="home-tiles">
-        <!-- Wishes of India (Public Wishes, wishes.js): the names light up Live Sky for everyone -->
+        <!-- Wishes of India (Public Wishes, wishes.js): the names light up Live Sky for everyone. Outside India the same
+             feed is Wishes of the World (game.js wishesWords). -->
         <button class="home-tile wide wishes-tile" id="btnWishes" type="button">
           <picture class="tile-ico tile-art" aria-hidden="true"><source type="image/webp" srcset="assets/menu/thumb-livesky.webp"><img src="assets/menu/thumb-livesky.webp" alt="" width="40" height="40" decoding="async"></picture>
-          <span class="tile-text"><b>Public Wishes</b><small>Write a wish, or watch Wishes of India</small><small id="wishTileSky" hidden></small></span>
+          <span class="tile-text"><b>Public Wishes</b><small id="wishTileLine">Write a wish, or watch Wishes of India</small><small id="wishTileSky" hidden></small></span>
         </button>
         <!-- Event Sky (event-sky-boot.js): QR check-in and live photo wall for weddings, birthdays and office events -->
         <button class="home-tile wide eventsky-tile" id="btnEventSky" type="button" hidden>
@@ -467,7 +473,7 @@
 
   <!-- The chosen festival's sign (Settings → Festival; Happy New Year by default), shown in the sky after a cracker's show and before the camera returns to the ground -->
   <div class="diwali-reveal" id="diwaliReveal" hidden aria-hidden="true">
-    <img src="assets/diwali/happy-diwali.png" alt="" width="1059" height="633" decoding="async">
+    <img alt="" width="1600" height="900" decoding="async"><!-- drawn as neon by game.js (drawNeonSign) -->
   </div>
 
   <!-- Greeting shown during a card show -->
@@ -538,6 +544,10 @@
         </label>
         <label class="set-row" for="setFestival"><span>Festival <small>The wish written in your sky</small></span>
           <select id="setFestival" data-no-i18n></select>
+        </label>
+        <!-- Festival → Your own words: the player's wish for the sky sign and the drones (shown only for that choice) -->
+        <label class="set-row col" for="setFestivalText" id="setFestivalTextRow" hidden><span>Your own words <small>Up to 30 letters, written in neon in your sky</small></span>
+          <input id="setFestivalText" type="text" maxlength="30" placeholder="Type your wish" autocomplete="off" enterkeyhint="done">
         </label>
       </div>
 
@@ -631,7 +641,7 @@
 
       <div class="set-group more-apps">
         <h3 class="set-title">Follow us</h3>
-        <a class="more-app" href="https://www.facebook.com/profile.php?id=61595789450240" target="_blank" rel="noopener"><svg class="fb-logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1877f2"/><path fill="#fff" d="M15.1 12.5h-2.2V20h-3v-7.5H8.3V9.9h1.6V8.3c0-2.1 1-3.4 3.5-3.4h2v2.7h-1.3c-1 0-1.2.4-1.2 1.1v1.2h2.5l-.3 2.6z"/></svg><span><b>Like us on Facebook</b><small>Diwali wishes, new crackers and updates</small></span></a>
+        <a class="more-app" href="https://www.facebook.com/profile.php?id=61595789450240" target="_blank" rel="noopener"><svg class="fb-logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1877f2"/><path fill="#fff" d="M15.1 12.5h-2.2V20h-3v-7.5H8.3V9.9h1.6V8.3c0-2.1 1-3.4 3.5-3.4h2v2.7h-1.3c-1 0-1.2.4-1.2 1.1v1.2h2.5l-.3 2.6z"/></svg><span><b>Like us on Facebook</b><small id="fbFollowLine">Diwali wishes, new crackers and updates</small></span></a>
       </div>
 
       <!-- Our other games on Google Play (links open the Play Store). Spellbee and Pilgrim are in internal testing and stay
@@ -785,7 +795,7 @@
             <figure class="premium-shot"><picture><source type="image/webp" srcset="assets/premium/world-3d.webp"><img src="assets/premium/world-3d.webp" alt="" width="300" height="400" loading="lazy" decoding="async"></picture><figcaption><span class="premium-tag">Premium</span><b>3D landmarks</b><small>All 15 in 3D. Drag to look around</small></figcaption></figure>
             <figure class="premium-shot no-tv"><picture><source type="image/webp" srcset="assets/premium/ar-room.webp"><img src="assets/premium/ar-room.webp" alt="" width="300" height="400" loading="lazy" decoding="async"></picture><figcaption><span class="premium-tag">Premium</span><b>AR fireworks</b><small>Bursts right in your room</small></figcaption></figure>
             <figure class="premium-shot no-tv"><picture><source type="image/webp" srcset="assets/premium/ar-sparkler.webp"><img src="assets/premium/ar-sparkler.webp" alt="" width="300" height="400" loading="lazy" decoding="async"></picture><figcaption><span class="premium-tag">Premium</span><b>AR sparkler</b><small>Draw light around anyone, then blast it</small></figcaption></figure>
-            <figure class="premium-shot"><picture><source type="image/webp" srcset="assets/premium/god-backgrounds.webp"><img src="assets/premium/god-backgrounds.webp" alt="" width="300" height="400" loading="lazy" decoding="async"></picture><figcaption><span class="premium-tag">Premium</span><b>Sacred backgrounds</b><small>Play Diya Path before Lakshmi, Ganesha, Balaji and more</small></figcaption></figure>
+            <figure class="premium-shot"><picture><source type="image/webp" srcset="assets/premium/god-backgrounds.webp"><img src="assets/premium/god-backgrounds.webp" alt="" width="300" height="400" loading="lazy" decoding="async"></picture><figcaption><span class="premium-tag">Premium</span><b>Sacred backgrounds</b><small id="premiumScenesLine">Play Diya Path before Lakshmi, Ganesha, Balaji and more</small></figcaption></figure>
           </div>
           <p class="premium-easy no-tv">AR pictures are illustrations; the look on your phone depends on your camera and room. AR crackers on your real floor need a phone that supports Google Play Services for AR.</p>
         </section>
@@ -805,7 +815,7 @@
               <tr><th scope="row">Puzzle chapters</th><td>Open with stars</td><td><b>All open now</b></td></tr>
               <tr><th scope="row">Puzzle hints</th><td>3 a day</td><td><b>Unlimited</b></td></tr>
               <tr><th scope="row">Past daily puzzles</th><td>Today’s</td><td><b>Last 14 days</b></td></tr>
-              <tr><th scope="row">Golden diyas &amp; royal boards</th><td>Classic</td><td><b>All styles</b></td></tr>
+              <tr><th scope="row" id="premiumStylesRow">Golden diyas &amp; royal boards</th><td>Classic</td><td><b>All styles</b></td></tr>
               <tr><th scope="row">Sacred backgrounds: Lakshmi, Ganesha, Balaji and more</th><td>Night</td><td><b>All 10</b></td></tr>
               <tr><th scope="row">Your photos, videos, Live Sky and wallpapers</th><td>With our mark</td><td><b>Clean, no mark</b></td></tr>
               <tr><th scope="row">Live Sky shows</th><td>3 shows + a daily one-minute preview</td><td><b>All 36, all night</b></td></tr>
@@ -1240,7 +1250,7 @@
         </button>
         <div>
           <h2 id="wishTitle">Public Wishes</h2>
-          <p>Write a wish for someone you love. Tonight, all of India sees their name in fireworks.</p>
+          <p id="wishLead">Write a wish for someone you love. Tonight, all of India sees their name in fireworks.</p>
         </div>
       </header>
       <div class="modal-body sheet-body wish-body">
@@ -1249,8 +1259,26 @@
           <small id="wishSkyPlace" hidden></small>
           <small id="wishSkyOcc"></small>
         </div>
-        <button type="button" class="btn primary wish-watch" id="btnWishWatch"><span aria-hidden="true">🎆</span> Watch Wishes of India</button>
+        <button type="button" class="btn primary wish-watch" id="btnWishWatch"><span aria-hidden="true">🎆</span> <span id="wishWatchText">Watch Wishes of India</span></button>
         <div class="wish-form">
+          <!-- Wish a Star (stars.js): a curated public figure as the To name; the sky counts each day's wishes and the
+               most celebrated. Names only (no photos, no parties); leaders and boards each have a remote switch. -->
+          <div class="wish-stars" id="wStars" hidden>
+            <div class="wish-own-head"><span class="label">Wish a Star</span><button type="button" class="wish-new" id="btnStarPick" aria-expanded="false" aria-controls="wStarPicker">Choose a star</button></div>
+            <div class="wish-star-chosen" id="wStarChosen" hidden><span class="wish-star-name" id="wStarName"></span><button type="button" class="wish-star-x" id="btnStarClear" aria-label="Wish someone else">✕</button></div>
+            <div class="chips wish-star-today" id="wStarToday"></div>
+            <div class="wish-star-picker" id="wStarPicker" hidden>
+              <input id="starSearch" type="search" placeholder="Search names" autocomplete="off" enterkeyhint="search">
+              <div class="chips wish-star-cats" id="starCats" role="radiogroup" aria-label="Who"></div>
+              <div class="wish-star-list" id="starList" role="list"></div>
+            </div>
+            <div class="wish-board" id="wStarBoard" hidden>
+              <span class="label">Most celebrated today</span>
+              <div class="chips wish-board-tabs" id="wBoardTabs" role="tablist"><button type="button" class="chip on" data-board="star" role="tab" aria-selected="true">Stars</button><button type="button" class="chip" data-board="leader" role="tab" aria-selected="false">Leaders</button></div>
+              <ol class="wish-board-list" id="wBoardList"></ol>
+            </div>
+            <small class="help wish-star-note">Fan wishes · not affiliated with or endorsed by anyone listed. To ask for a name to be removed: gemmyapps@gmail.com</small>
+          </div>
           <div class="wish-own" id="wOwn" hidden>
             <div class="wish-own-head"><span class="label">Your wishes</span><button type="button" class="wish-new" id="btnWishNew">New wish</button></div>
             <div class="wish-own-list" id="wOwnList"></div>
@@ -1274,6 +1302,7 @@
           <div class="pub-btns"><button type="button" class="btn primary" id="btnWPublish"><span aria-hidden="true">🎆</span> Publish wish</button><button type="button" class="pub-back" id="btnWTakeBack" hidden>Take it back</button></div>
           <button type="button" class="btn primary small pub-premium" id="btnWPremium" hidden><i class="crown-ico" aria-hidden="true"></i> Premium · 10 wishes a day</button>
           <small class="pub-status" id="wStatus" role="status"></small>
+          <button type="button" class="btn ghost small" id="btnStarRetry" hidden>Count my firework</button>
         </div>
       </div>
     </div>
@@ -1355,7 +1384,7 @@
         </button>
         <div>
           <h2 id="wallTitle">Live Wallpapers</h2>
-          <p>Fireworks on your home screen, over India’s landmarks. Tap your screen to light more.</p>
+          <p id="wallLead">Fireworks on your home screen, over India’s landmarks. Tap your screen to light more.</p>
         </div>
       </header>
       <div class="modal-body sheet-body wall-list">
@@ -1765,6 +1794,7 @@
   <script src="game.js"></script>
   <script src="duel.js"></script>
   <script src="wishes.js"></script>
+  <script src="stars.js"></script>
   <script src="events.js"></script>
   <script src="rooms.js"></script>
   <script src="cloudsave.js"></script>

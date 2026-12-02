@@ -79,7 +79,8 @@ Pair it with a PIN from the host’s phone
     const e = Math.max(0, Math.floor(+(n && n.e) || 0)), g = Math.max(0, Math.floor(+(n && n.g) || 0));
     if (e < TOT_MIN) { line.hidden = true; return; }
     // English here: i18n.js translates it as it appears ("🟢 {0} events · {1} guests so far" in i18n/<lang>.js)
-    line.textContent = `🟢 ${e.toLocaleString('en-IN')} events · ${g.toLocaleString('en-IN')} guests so far`;
+    const num = (n) => (window.LUTSCountry ? LUTSCountry.num(n) : n.toLocaleString('en-IN')); // (the player's own style, country.js)
+    line.textContent = `🟢 ${num(e)} events · ${num(g)} guests so far`;
     line.hidden = false;
   }
   function totals(el) {

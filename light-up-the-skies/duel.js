@@ -9,7 +9,8 @@
   const SECS = 30, FINALE = 25, SLOTS = 6, USES = 3, BUDGET = 12, RETRY_GEMS = 5;
   const KEY = 'luts:duel', PHOTO_KEY = 'luts:photo';
   const tr = (t) => (window.LUTSLang ? LUTSLang.t(t) : t); // for confirm dialogs (on-screen text is translated as it shows)
-  const fmt = (n) => Math.round(n).toLocaleString('en-IN');
+  // Numbers in the player's own style (1,00,000 in India, 100,000 elsewhere): country.js; no country.js, India's.
+  const fmt = (n) => (window.LUTSCountry ? LUTSCountry.num(Math.round(n)) : Math.round(n).toLocaleString('en-IN'));
 
   // ----- Loadout: six crackers, three shots each, within a power budget (free 1, gem 2, Premium 3) -----
   const SHELLS = D.shells(), BY_ID = Object.fromEntries(SHELLS.map((s) => [s.id, s]));
@@ -283,7 +284,8 @@
   const TIERS = 20, PER_TIER = 100, PASS_PLUS = 150;
   const season = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
   // The month the pass runs, read off today's date each time (never a stored name), in the player's language.
-  const seasonName = (d = new Date()) => { try { return d.toLocaleString(`${document.documentElement.lang || 'en'}-IN`, { month: 'long' }); } catch (e) { return d.toLocaleString('en-IN', { month: 'long' }); } };
+  // (i18n.js locale(): the page's language with India's region only for India, see there.)
+  const seasonName = (d = new Date()) => { try { return d.toLocaleString(window.LUTSLang && LUTSLang.locale ? LUTSLang.locale() : `${document.documentElement.lang || 'en'}-IN`, { month: 'long' }); } catch (e) { return d.toLocaleString('en', { month: 'long' }); } };
   const daysLeft = () => { const d = new Date(), end = new Date(d.getFullYear(), d.getMonth() + 1, 1); return Math.ceil((end - d) / 864e5); };
   // [free reward, Street Pass+ reward] per tier: gems as a number, or a frame id.
   const REWARDS = Array.from({ length: TIERS }, (_, i) => {
@@ -527,7 +529,7 @@
     if (won) D.achieve('rival');
     if (won || r.champ) D.celebrate();
     if (window.LUTSTimeline) { // My sky
-      const pts = r.score.toLocaleString('en-IN');
+      const pts = fmt(r.score);
       LUTSTimeline.add(r.vs ? { kind: 'duel', icon: won ? '🏆' : '⚔️', line: won ? 'Sky Duel: beat {0} · {1} points' : 'Sky Duel vs {0} · {1} points', args: [r.vs.n || 'a friend', pts] }
         : { kind: 'duel', icon: '⚔️', line: 'Sky Duel · {0} points', args: [pts] });
     }

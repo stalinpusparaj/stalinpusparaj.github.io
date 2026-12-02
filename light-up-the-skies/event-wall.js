@@ -168,9 +168,10 @@ Something went wrong. Try again.
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const lang = () => (window.LUTSLang && window.LUTSLang.lang) || 'en';
   function fmtDate(ms, tz) {
-    const l = `${lang()}-IN`, o = { day: 'numeric', month: 'long', year: 'numeric' };
+    // (The guest's own style: India's "<lang>-IN" only in India, see i18n.js locale().)
+    const l = window.LUTSLang && LUTSLang.locale ? LUTSLang.locale(lang()) : `${lang()}-IN`, o = { day: 'numeric', month: 'long', year: 'numeric' };
     try { return new Intl.DateTimeFormat(l, Object.assign({ timeZone: tz || undefined }, o)).format(new Date(ms)); } catch (e) {
-      try { return new Intl.DateTimeFormat('en-IN', o).format(new Date(ms)); } catch (x) { return new Date(ms).toDateString(); }
+      try { return new Intl.DateTimeFormat('en', o).format(new Date(ms)); } catch (x) { return new Date(ms).toDateString(); }
     }
   }
   function fmtLeft(ms) {

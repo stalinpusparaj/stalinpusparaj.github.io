@@ -1,0 +1,7 @@
+/* Right-to-left languages (Arabic): i18n.js sets <html dir="rtl"> and adds this sheet after style.css.
+ * Text, rows and menus turn round on their own; what is listed here keeps its own direction. */
+
+/* The More sheet hangs from its button, which sits at the left in a mirrored top bar: open it to the right. */
+@media not ((orientation: landscape) and (max-height: 560px)) {
+  [dir="rtl"] .play-tools-panel { right: auto; left: 0; }
+}

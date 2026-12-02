@@ -93,13 +93,39 @@
   function num(n) {
     try { return Number(n).toLocaleString(locale()); } catch (e) { return Number(n).toLocaleString('en-US'); }
   }
+  // A country's name in the player's language (i18n.js has set <html lang> by the time anyone asks): the browser's own
+  // region names (Intl.DisplayNames), so 24 languages need no list of their own. English, an old browser, or a code the
+  // browser doesn't know keeps the English name from LIST. (Somewhere else is the game's own words: game.js translates it.)
+  let names = null, namesLang = '';
+  const pageLang = () => (document.documentElement && document.documentElement.lang) || 'en';
+  function localName(c) {
+    const x = BY[c];
+    if (!x) return ELSEWHERE.n;
+    const lang = pageLang();
+    if (/^en\b/i.test(lang)) return x.n;
+    if (namesLang !== lang) {
+      namesLang = lang;
+      try { names = typeof Intl !== 'undefined' && Intl.DisplayNames ? new Intl.DisplayNames([lang], { type: 'region' }) : null; } catch (e) { names = null; }
+    }
+    let n = '';
+    try { n = names ? names.of(c) : ''; } catch (e) { n = ''; }
+    return n && n !== c ? n : x.n;
+  }
   // The local greeting for 'newyear' or 'christmas' ('' when English is the country's own).
   const greet = (kind) => (kind === 'christmas' ? cur().xm : cur().ny) || '';
 
   window.LUTSCountry = {
-    list: () => [...LIST.slice().sort((a, b) => a.n.localeCompare(b.n, 'en')), ELSEWHERE].map(({ c, n, f }) => ({ c, n, f })),
+    // Every country with its name in the player's language (ln), in that language's alphabetical order, and Somewhere
+    // else last; n stays the English name.
+    list() {
+      const all = LIST.map(({ c, n, f }) => ({ c, n, f, ln: localName(c) }));
+      try { all.sort((a, b) => a.ln.localeCompare(b.ln, pageLang())); } catch (e) { all.sort((a, b) => a.n.localeCompare(b.n, 'en')); }
+      return [...all, { c: ELSEWHERE.c, n: ELSEWHERE.n, f: ELSEWHERE.f, ln: ELSEWHERE.n }];
+    },
     code: () => code,
     name: () => cur().n,
+    // A country's name (the chosen one's by default) in the player's language.
+    localName: (c = code) => localName(c),
     flag: () => cur().f,
     chosen: () => !!saved,
     guess,

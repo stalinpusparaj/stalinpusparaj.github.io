@@ -107,6 +107,7 @@
     longExposure: false, skyline: true, sound: true, volume: 0.7,
     item: 'flowerpot', spark: 'gold', view3d: false, signVideos: true, scene3d: false,
     festival: 'newyear', // the festival the player celebrates (Settings): its sign in the sky, its wish and the drones' words
+    festivalText: '', // festival 'custom': the player's own words for the sky sign, the wish and the drones (30 letters at most)
   };
   const settings = { ...DEFAULTS };
   // This phone has played before (the settings are written on every launch): the cracker loader leaves such a player's bar whole.
@@ -120,16 +121,61 @@
   saveSettings(); // Discard legacy auto/finale preferences during migration.
   // The festival the player celebrates (Settings → Festival; New Year by default): the neon sign that writes itself in
   // the sky after a show (#diwaliReveal), the wish after "Your first firework!" and the words the drones write.
+  // neon: the sky sign is drawn, not a picture (drawNeonSign): the greeting in the player's language as glowing tubes in
+  // two colours (a: the letters, b: the mark and the swoosh), with a small drawn mark above it.
   const FESTIVALS = {
-    newyear: { label: 'New Year', sign: 'assets/signs/newyear.webp', wish: 'Happy New Year 🎆', greet: 'Happy New Year' },
-    christmas: { label: 'Christmas', sign: 'assets/signs/christmas.webp', wish: 'Merry Christmas 🎄', greet: 'Merry Christmas' },
-    diwali: { label: 'Diwali', sign: 'assets/diwali/happy-diwali.png', wish: 'Happy Diwali ✨', greet: 'Happy Diwali' },
-    eid: { label: 'Eid', sign: 'assets/signs/eid.webp', wish: 'Eid Mubarak 🌙', greet: 'Eid Mubarak' },
-    holi: { label: 'Holi', sign: 'assets/signs/holi.webp', wish: 'Happy Holi 🎨', greet: 'Happy Holi' },
-    lunarnewyear: { label: 'Lunar New Year', sign: 'assets/signs/lunarnewyear.webp', wish: 'Happy Lunar New Year 🏮', greet: 'Happy New Year' },
+    newyear: { label: 'New Year', neon: { a: '#ffd76b', b: '#ff5ad8', mark: 'burst', year: true }, wish: 'Happy New Year 🎆', greet: 'Happy New Year' },
+    christmas: { label: 'Christmas', neon: { a: '#ff5b6b', b: '#4dff9a', mark: 'star' }, wish: 'Merry Christmas 🎄', greet: 'Merry Christmas' },
+    diwali: { label: 'Diwali', neon: { a: '#ffc44d', b: '#ff7a3d', mark: 'diya' }, wish: 'Happy Diwali ✨', greet: 'Happy Diwali' },
+    eid: { label: 'Eid', neon: { a: '#8dffc0', b: '#ffd76b', mark: 'moon' }, wish: 'Eid Mubarak 🌙', greet: 'Eid Mubarak' },
+    holi: { label: 'Holi', neon: { a: '#ff5fb0', b: '#5ad6ff', mark: 'dots' }, wish: 'Happy Holi 🎨', greet: 'Happy Holi' },
+    lunarnewyear: { label: 'Lunar New Year', neon: { a: '#ff4d4d', b: '#ffd25a', mark: 'lantern' }, wish: 'Happy Lunar New Year 🏮', greet: 'Happy New Year' },
+    sankranti: { label: 'Makar Sankranti', neon: { a: '#ffd24d', b: '#5ad6ff', mark: 'kite' }, wish: 'Happy Makar Sankranti 🪁', greet: 'Happy Makar Sankranti' },
+    pongal: { label: 'Pongal', neon: { a: '#ffd24d', b: '#ff7a3d', mark: 'pot' }, wish: 'Happy Pongal 🌾', greet: 'Happy Pongal' },
+    lohri: { label: 'Lohri', neon: { a: '#ffb340', b: '#ff4d4d', mark: 'fire' }, wish: 'Happy Lohri 🔥', greet: 'Happy Lohri' },
+    republicday: { label: 'Republic Day', neon: { a: '#ff9a3c', b: '#3ddc84', mark: 'flag' }, wish: 'Happy Republic Day 🇮🇳', greet: 'Happy Republic Day' },
+    valentine: { label: 'Valentine’s Day', neon: { a: '#ff5a8a', b: '#ff9ad0', mark: 'heart' }, wish: 'Happy Valentine’s Day ❤️', greet: 'Happy Valentine’s Day' },
+    rakhi: { label: 'Raksha Bandhan', neon: { a: '#ff7ab8', b: '#ffd24d', mark: 'flower' }, wish: 'Happy Raksha Bandhan 🪢', greet: 'Happy Raksha Bandhan' },
+    independenceday: { label: 'Independence Day', neon: { a: '#ff9a3c', b: '#3ddc84', mark: 'flag' }, wish: 'Happy Independence Day 🇮🇳', greet: 'Happy Independence Day' },
+    ganesh: { label: 'Ganesh Chaturthi', neon: { a: '#ffb340', b: '#ff5a8a', mark: 'flower' }, wish: 'Happy Ganesh Chaturthi 🌺', greet: 'Happy Ganesh Chaturthi' },
+    onam: { label: 'Onam', neon: { a: '#ffd24d', b: '#7dff8a', mark: 'flower' }, wish: 'Happy Onam 🌼', greet: 'Happy Onam' },
+    navratri: { label: 'Navratri', neon: { a: '#ff5fb0', b: '#ffd24d', mark: 'dots' }, wish: 'Happy Navratri 💃', greet: 'Happy Navratri' },
+    dussehra: { label: 'Dussehra', neon: { a: '#ffc44d', b: '#ff5a3d', mark: 'burst' }, wish: 'Happy Dussehra 🏹', greet: 'Happy Dussehra' },
+    orthodoxchristmas: { label: 'Orthodox Christmas', neon: { a: '#ffd76b', b: '#5ad6ff', mark: 'star' }, wish: 'Merry Christmas 🎄', greet: 'Merry Christmas' },
+    easter: { label: 'Easter', neon: { a: '#ffe14d', b: '#c9a6ff', mark: 'flower' }, wish: 'Happy Easter 🐣', greet: 'Happy Easter' },
+    songkran: { label: 'Songkran', neon: { a: '#5ad6ff', b: '#ffd24d', mark: 'dots' }, wish: 'Happy Songkran 💦', greet: 'Happy Songkran' },
+    hanukkah: { label: 'Hanukkah', neon: { a: '#7ab8ff', b: '#ffd76b', mark: 'menorah' }, wish: 'Happy Hanukkah 🕎', greet: 'Happy Hanukkah' },
+    mothersday: { label: 'Mother’s Day', neon: { a: '#ff7ab8', b: '#ffc2dc', mark: 'heart' }, wish: 'Happy Mother’s Day 💐', greet: 'Happy Mother’s Day' },
+    // any country's own day: a flag in neutral gold, white and blue (India's days above keep the tricolour), never shown in India
+    nationalday: { label: 'National Day', neon: { a: '#ffd76b', b: '#5a9bff', mark: 'flag', stripes: ['#ffd76b', '#ffffff', '#5a9bff'] }, wish: 'Happy National Day 🎆', greet: 'Happy National Day', abroad: true },
+    birthday: { label: 'Birthday', neon: { a: '#ffd76b', b: '#5ad6ff', mark: 'cake' }, wish: 'Happy Birthday 🎂', greet: 'Happy Birthday' },
+    anniversary: { label: 'Anniversary', neon: { a: '#ff7ab8', b: '#ffd76b', mark: 'heart' }, wish: 'Happy Anniversary 💞', greet: 'Happy Anniversary' },
+    // the player's own words (Settings → Festival → Your own words): the sign, the wish and the drones say them
+    custom: { label: 'Your own words', neon: { a: '#ffd76b', b: '#ff5ad8', mark: 'star' }, wish: '', greet: '', own: true },
   };
+  // India's own national and regional days, offered in Settings only in India (a saved one stays chosen anywhere).
+  for (const id of ['republicday', 'independenceday', 'lohri', 'pongal', 'onam', 'sankranti', 'rakhi', 'ganesh', 'navratri', 'dussehra']) FESTIVALS[id].india = true;
+  // Outside India the world's festivals lead, then the days of your own life; India keeps its festivals first and
+  // also gets the newer world festivals before Birthday.
+  const FESTIVALS_ABROAD = ['newyear', 'christmas', 'lunarnewyear', 'valentine', 'eid', 'holi', 'diwali', 'orthodoxchristmas', 'easter',
+    'songkran', 'hanukkah', 'mothersday', 'nationalday', 'birthday', 'anniversary', 'custom'];
+  // Settings → Festival's choices where the player is celebrating; the saved choice is always among them.
+  function festivalChoices() {
+    const india = !window.LUTSCountry || LUTSCountry.india();
+    const ids = india ? Object.keys(FESTIVALS).filter((id) => !FESTIVALS[id].abroad) : FESTIVALS_ABROAD.filter((id) => !FESTIVALS[id].india);
+    const cur = festivalPick || settings.festival;
+    return ids.includes(cur) ? ids : [...ids, cur];
+  }
   if (!FESTIVALS[settings.festival]) settings.festival = DEFAULTS.festival;
-  const festivalNow = () => FESTIVALS[settings.festival] || FESTIVALS.newyear;
+  settings.festivalText = clean(settings.festivalText, 30);
+  if (settings.festival === 'custom' && !settings.festivalText) settings.festival = DEFAULTS.festival;
+  let festivalPick = '', festivalTextT = 0; // Settings: 'custom' picked but no words typed yet; the redraw timer
+  // The chosen festival; 'custom' carries the player's own words as its wish and greeting.
+  const festivalNow = () => {
+    const f = FESTIVALS[settings.festival] || FESTIVALS.newyear;
+    if (f.own) return settings.festivalText ? { ...f, wish: settings.festivalText, greet: settings.festivalText } : FESTIVALS.newyear;
+    return f;
+  };
 
   // heads: stars drawn with a glowing head sprite (headK scales it); tailN: history points of a long-tail star; smoke:
   // live smoke puffs; glints: sparkler shimmer pops; bloom: low-res bloom octaves; poolCap: recycled particles kept per pool.
@@ -174,8 +220,9 @@
     rose: ['#ff5fa2', '#ff8fb8', '#ff3b6b', '#ffd1e1', '#e04dff'],
     ocean: ['#4dc3ff', '#5ff0ff', '#4a7dff', '#b0f0ff', '#8f7bff'],
     festive: ['#3dff8a', '#ff4040', '#ffd36b', '#e8fff2'],
+    lantern: ['#ff3b3b', '#ffd36b', '#ff7a3d', '#fff1c9', '#ff5a5a'], // red and gold, as lanterns at Lunar New Year
   };
-  const THEME_LABELS = { classic: 'Classic', gold: 'Golden', rainbow: 'Rainbow', rose: 'Rose', ocean: 'Ocean', festive: 'Festive', tricolor: 'Tricolour' };
+  const THEME_LABELS = { classic: 'Classic', gold: 'Golden', rainbow: 'Rainbow', rose: 'Rose', ocean: 'Ocean', festive: 'Festive', lantern: 'Lantern', tricolor: 'Tricolour' };
   let palette = PALETTES[settings.theme] || PALETTES.classic;
   const color = () => pick(palette);
 
@@ -263,6 +310,9 @@
   const worldLocked = () => false;
   // Numbers in the player's own style (1,00,000 in India; 100,000 or 100.000 elsewhere): country.js.
   const numFmt = (n) => (window.LUTSCountry ? LUTSCountry.num(n) : Number(n).toLocaleString('en-IN'));
+  // Playing outside India (country.js): words about diyas, temples and Seth-ji give way to neutral ones; India keeps its
+  // own. No country.js (an old page): India, as before.
+  const abroad = () => !!(window.LUTSCountry && !LUTSCountry.india());
   // Streaks forgive one missed day a week; Premium forgives one every 3 days (up to two a week).
   const graceDays = () => (premium.active ? 3 : 7);
   const CROWN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18l-1.6-10-4.6 4.2L12 5l-2.8 7.2L4.6 8z"/></svg>';
@@ -3938,7 +3988,8 @@
     $('#setSize').value = settings.size;
     $('#sizeVal').textContent = ['XS', 'S', 'M', 'L', 'XL', 'XXL'][settings.size - 1];
     $('#setQuality').value = settings.quality;
-    if ($('#setFestival')) $('#setFestival').value = settings.festival;
+    if ($('#setFestival')) $('#setFestival').value = festivalPick || settings.festival;
+    if ($('#setFestivalTextRow')) $('#setFestivalTextRow').hidden = (festivalPick || settings.festival) !== 'custom';
     $('#setSkyLight').value = settings.skyLight;
     $('#setLong').checked = settings.longExposure;
     $('#set3d').checked = settings.view3d;
@@ -3962,8 +4013,31 @@
   bind('#setQuality', 'change', (t) => { settings.quality = t.value; resize(); });
   // Festival: the sign in the sky, the season's wish and the drones' words follow it straight away.
   if ($('#setFestival')) {
-    for (const [id, f] of Object.entries(FESTIVALS)) $('#setFestival').append(new Option(window.LUTSLang ? LUTSLang.t(f.label) : f.label, id));
-    bind('#setFestival', 'change', (t) => { settings.festival = FESTIVALS[t.value] ? t.value : DEFAULTS.festival; setRevealSign(); track('festival', { festival: settings.festival }); });
+    // filled for where the player is celebrating, and again when that changes
+    const fillFestivals = () => {
+      const sel = $('#setFestival');
+      sel.textContent = '';
+      for (const id of festivalChoices()) sel.append(new Option(window.LUTSLang ? LUTSLang.t(FESTIVALS[id].label) : FESTIVALS[id].label, id));
+      sel.value = festivalPick || settings.festival;
+    };
+    fillFestivals();
+    window.addEventListener('luts:country', fillFestivals);
+    // Your own words: picked, it waits for the words (the sign keeps the previous festival until something is typed)
+    bind('#setFestival', 'change', (t) => {
+      const id = FESTIVALS[t.value] ? t.value : DEFAULTS.festival;
+      festivalPick = id === 'custom' && !settings.festivalText ? 'custom' : '';
+      if (!festivalPick) settings.festival = id;
+      setRevealSign(); track('festival', { festival: id });
+      if (festivalPick) setTimeout(() => { const i = $('#setFestivalText'); if (i) i.focus(); }, 0);
+    });
+    if ($('#setFestivalText')) {
+      $('#setFestivalText').value = settings.festivalText;
+      bind('#setFestivalText', 'input', (t) => {
+        settings.festivalText = clean(t.value, 30);
+        if (settings.festivalText) { settings.festival = 'custom'; festivalPick = ''; } else if (settings.festival === 'custom') { festivalPick = 'custom'; }
+        clearTimeout(festivalTextT); festivalTextT = setTimeout(setRevealSign, 350); // redrawn once the typing pauses
+      });
+    }
   }
   // Language: each in its own script, so the list never needs translating; choosing one reloads in it.
   if (window.LUTSLang) {
@@ -3992,15 +4066,25 @@
   function fillCountry(sel) {
     if (!sel || !window.LUTSCountry) return;
     sel.textContent = '';
-    for (const x of LUTSCountry.list()) sel.add(new Option(`${x.f} ${x.n}`, x.c));
+    // The picker is data-no-i18n (a country's name is no dictionary entry): its names come in the player's language
+    // from country.js (the browser's own region names), and Somewhere else from the dictionary.
+    for (const x of LUTSCountry.list()) sel.add(new Option(x.c === 'XX' ? ctryT('🌍 Somewhere else') : `${x.f} ${x.ln || x.n}`, x.c));
     sel.value = LUTSCountry.code();
     sel.addEventListener('change', () => {
       if (!LUTSCountry.set(sel.value)) return;
       for (const other of [$('#setCountry'), $('#welcomeCountry')]) if (other && other !== sel) other.value = sel.value;
       localOccasions();
+      for (const id of ['#occasions', '#occCats']) if ($(id)) $(id).textContent = ''; // the creator's row is built again with this country's occasions
       track('country', { c: sel.value });
-      toast(`Celebrating in ${LUTSCountry.flag()} ${LUTSCountry.name()}`);
+      toast(ctryT('Celebrating in {0} {1}').replace('{0}', LUTSCountry.flag()).replace('{1}', countryName()));
     });
+  }
+  // (inLang comes later in this file: the same lookup)
+  function ctryT(s) { return window.LUTSLang ? LUTSLang.t(s) : s; }
+  // The chosen country's name in the player's language; Somewhere else in the dictionary's words.
+  function countryName() {
+    if (!window.LUTSCountry) return '';
+    return LUTSCountry.code() === 'XX' ? ctryT('Somewhere else') : (LUTSCountry.localName ? LUTSCountry.localName() : LUTSCountry.name());
   }
   fillCountry($('#setCountry')); fillCountry($('#welcomeCountry'));
   // Outside India the world list isn't "of India": Harbour City leads and India's landmarks follow (worldOrder).
@@ -4010,6 +4094,15 @@
     const lead = $('#homeLead');
     if (lead) lead.textContent = t(india ? 'Fireworks over India’s landmarks, and wishes written in the sky.' : 'Fireworks at midnight, and wishes written in the sky.');
     $('#worldSub').textContent = t(india ? 'Light up the skies above India’s landmarks.' : 'Light up a midnight skyline, or the skies above India’s landmarks.');
+    // Home, Premium and the wallpapers: lines that speak of diyas, temples and Hindu gods read neutral abroad (the
+    // features are the same everywhere; only how they are named changes). Each element may be missing on a trimmed page.
+    const set = (sel, inIndia, elsewhere) => { const el = $(sel); if (el) el.textContent = t(india ? inIndia : elsewhere); };
+    set('#fbFollowLine', 'Diwali wishes, new crackers and updates', 'Festival wishes, new fireworks and updates');
+    set('#premiumScenesLine', 'Play Diya Path before Lakshmi, Ganesha, Balaji and more', 'Play Diya Path before glowing sacred backgrounds');
+    set('#premiumStylesRow', 'Golden diyas & royal boards', 'Golden lamps & royal boards');
+    set('#wallLead', 'Fireworks on your home screen, over India’s landmarks. Tap your screen to light more.', 'Fireworks on your home screen, over a midnight skyline. Tap your screen to light more.');
+    const mela = $('#melaCount'); // (rooms.js swaps in a live count once enough are playing)
+    if (mela && !/^🟢/.test(mela.textContent)) mela.textContent = t(india ? 'Up to 4 at a temple' : 'Up to 4 friends together');
   }
   countryWords();
   window.addEventListener('luts:country', countryWords);
@@ -4594,26 +4687,35 @@
     { id: 'friendship', label: '🤝 Friendship Day', head: 'Happy Friendship Day', msg: 'Thank you for being my friend through every up and down. Happy Friendship Day!', theme: 'rainbow', show: ['smile', 'smile', 'kaleido', 'heart'], on: [8, 0, 1] },
     { id: 'teachersday', label: '📚 Teachers’ Day', head: 'Happy Teachers’ Day', msg: 'Thank you for teaching, guiding and believing in us. Happy Teachers’ Day!', theme: 'gold', show: ['star', 'star', 'chrysanthemum', 'wand'], on: [9, 5] },
     { id: 'valentine', label: '💘 Valentine’s Day', head: 'Happy Valentine’s Day', msg: 'You are my favourite person in the whole sky. Happy Valentine’s Day!', theme: 'rose', show: ['heart', 'heart', 'peony', 'heart'], on: [2, 14] },
+    // Lunar New Year (Chinese, Vietnamese Tết, Korean Seollal), by the moon; offered outside India.
+    { id: 'lunarnewyear', label: '🏮 Lunar New Year', head: 'Happy Lunar New Year', msg: 'May the new year bring you luck, health and happiness. Happy Lunar New Year!', theme: 'lantern', show: ['peony', 'peony', 'crackle', 'kamuro'], dates: ['2026-02-17', '2027-02-06', '2028-01-26'] },
   ];
-  // The chips' order, grouped like a greeting site's occasions; Diwali leads the festivals. Custom comes last, on its own.
+  // The chips' order, grouped like a greeting site's occasions. In India Diwali leads the festivals as listed here;
+  // elsewhere localOccasions puts the world's festivals first. Custom comes last, on its own.
   const OCC_CATS = [
-    { id: 'fest', label: 'Festivals', ids: ['diwali', 'holi', 'pongal', 'onam', 'eid', 'christmas', 'navratri', 'durgapuja', 'rakhi', 'bhaidooj', 'karwachauth', 'ganesh', 'newyear'] },
+    { id: 'fest', label: 'Festivals', ids: ['diwali', 'holi', 'pongal', 'onam', 'eid', 'christmas', 'navratri', 'durgapuja', 'rakhi', 'bhaidooj', 'karwachauth', 'ganesh', 'newyear', 'lunarnewyear'] },
     { id: 'life', label: 'Life', ids: ['birthday', 'anniversary', 'wedding', 'baby', 'housewarming', 'graduation', 'newjob', 'retirement', 'goodluck'] },
     { id: 'feel', label: 'Feelings', ids: ['love', 'thanks', 'sorry', 'missyou', 'getwell', 'congrats', 'justbecause'] },
     { id: 'days', label: 'Special days', ids: ['mothersday', 'fathersday', 'independence', 'friendship', 'teachersday', 'valentine'] },
   ];
   // Where the player is celebrating reorders the festivals: New Year and Christmas lead from 1 Dec to 7 Jan everywhere,
-  // and all year outside India; India's own Independence Day (with "Jai Hind") is offered in India only. Saved cards
-  // and links with any occasion still play (OCC_BY_ID keeps every one).
+  // and all year outside India, where Lunar New Year joins them. India's own festivals (Pongal to Ganesh Chaturthi) and
+  // Independence Day (with "Jai Hind") are offered in India only; Lunar New Year only outside it. Saved cards and links
+  // with any occasion still play (OCC_BY_ID keeps every one).
   const OCC_BASE = OCC_CATS.map((k) => k.ids.slice());
+  const OCC_INDIA = ['pongal', 'onam', 'navratri', 'durgapuja', 'rakhi', 'bhaidooj', 'karwachauth', 'ganesh', 'independence'];
+  const OCC_ABROAD = ['lunarnewyear'];
   function localOccasions(now = new Date()) {
     const C = typeof window !== 'undefined' ? window.LUTSCountry : null, india = !C || C.india();
     const season = now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 7);
     const fest = OCC_BASE[0], lead = season || !india ? ['newyear', 'christmas'] : [];
-    if (!india) lead.push('eid', 'diwali', 'holi');
-    OCC_CATS[0].ids = [...lead, ...fest.filter((id) => !lead.includes(id))];
-    OCC_CATS[3].ids = india ? OCC_BASE[3].slice() : OCC_BASE[3].filter((id) => id !== 'independence');
+    if (!india) lead.push('lunarnewyear', 'eid', 'diwali', 'holi');
+    const here = (id) => !(india ? OCC_ABROAD : OCC_INDIA).includes(id);
+    OCC_CATS[0].ids = [...lead, ...fest.filter((id) => !lead.includes(id))].filter(here);
+    OCC_CATS[3].ids = OCC_BASE[3].filter(here);
   }
+  // Offered here: an occasion in no category where the player is celebrating stays out of Upcoming too.
+  const occOffered = (id) => !OCC_BASE.flat().includes(id) || OCC_CATS.some((k) => k.ids.includes(id));
   localOccasions();
   const SHOW_DEFAULT = ['chrysanthemum', 'chrysanthemum', 'kamuro', 'heart']; // Thank you, Custom and Light someone up
   const TEMPLATE_HEADS = new Set(OCCASIONS.map((o) => o.head));
@@ -5899,6 +6001,19 @@
       teacher: ['Happy Valentine’s Day! Thank you for your kind heart.'],
       work: ['Happy Valentine’s Day! Wishing you a day full of love.'],
     },
+    lunarnewyear: {
+      any: ['Wishing you a lucky, healthy and happy Lunar New Year.'],
+      parent: ['Happy Lunar New Year! Thank you for every red envelope and every family dinner.'],
+      grandparent: ['Happy Lunar New Year! Wishing you good health, long life and a full table.'],
+      partner: ['Happy Lunar New Year, my love. Every year is lucky with you.'],
+      child: ['Happy Lunar New Year! May your year be full of luck, laughter and red envelopes.'],
+      sibling: ['Happy Lunar New Year! Save me the last dumpling this time.'],
+      relative: ['Happy Lunar New Year to the whole family! May your home be full of luck.'],
+      friend: ['Happy Lunar New Year, my friend! Here’s to a year of good fortune together.'],
+      teacher: ['Happy Lunar New Year! Wishing you health, peace and a wonderful year.'],
+      work: ['Happy Lunar New Year! Wishing you success and prosperity this year.'],
+      special: ['Happy Lunar New Year! You are the luckiest thing in my year.'],
+    },
   };
   for (const o of OCCASIONS) { const by = IDEAS[o.id] = IDEAS[o.id] || { any: [] }; by.any = [o.msg, ...by.any].filter(Boolean); }
   // An idea counts as untouched: a new occasion or relationship replaces it.
@@ -6177,6 +6292,12 @@
   // ----- Occasions -----
   // The next day a dated occasion falls on, from midnight `from` on: its table while that lasts, then its fixed day.
   function occasionDate(o, from) {
+    // Mother's Day falls on different days by country: the player's own calendar (festivals.js) has the dates.
+    if (o.id === 'mothersday' && window.LUTSFestivals) {
+      // (only a country with its own day: the May rule in OCCASIONS still serves everyone else, beyond the table's years)
+      const own = LUTSFestivals.in().find((f) => f.occ === 'mothersday' && f.id !== 'mothersday');
+      if (own) o = { ...o, dates: own.dates, on: null };
+    }
     const next = (o.dates || []).map((s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }).find((d) => d >= from);
     if (next || !o.on) return next || null;
     const [m, d, n] = o.on;
@@ -6187,7 +6308,7 @@
   // The next four festivals and days, nearest first, as LoveBook's Upcoming row has them.
   function upcomingOccasions(now = new Date()) {
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    return OCCASIONS.map((o) => ({ o, date: occasionDate(o, today) })).filter((u) => u.date)
+    return OCCASIONS.map((o) => ({ o, date: occasionDate(o, today) })).filter((u) => u.date && occOffered(u.o.id))
       .sort((a, b) => a.date - b.date).slice(0, 4)
       .map((u) => ({ ...u, days: Math.round((u.date - today) / 864e5) }));
   }
@@ -6239,7 +6360,7 @@
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'chip'; b.dataset.occ = o.id;
     // Painted icon (assets/menu/glyphs, made in Google Flow), or the label's emoji if its file is missing; Thank you
-    // shares the folded hands. New Year always shows its emoji: its painting is two glasses of drink.
+    // shares the folded hands, Lunar New Year the lantern. New Year always shows its emoji: its painting is two glasses of drink.
     const emoji = () => { const s = document.createElement('span'); s.className = 'chip-art occ-emoji'; s.textContent = o.label.split(' ')[0]; return s; };
     let art;
     if (o.id === 'newyear') art = emoji();
@@ -6247,7 +6368,7 @@
       art = new Image();
       art.className = 'chip-art'; art.alt = ''; art.width = art.height = 22; art.decoding = 'async';
       art.addEventListener('error', () => art.replaceWith(emoji()), { once: true });
-      art.src = `assets/menu/glyphs/${o.id === 'thanks' ? 'grateful' : o.id}.webp`;
+      art.src = `assets/menu/glyphs/${{ thanks: 'grateful', lunarnewyear: 'lantern' }[o.id] || o.id}.webp`;
     }
     const name = document.createElement('span');
     name.textContent = occName(o);
@@ -6278,7 +6399,7 @@
         $('#occCats').append(t);
       }
       box.append(occChip(OCC_BY_ID.custom));
-      box.addEventListener('scroll', spyCats, { passive: true });
+      if (!box.dataset.spy) { box.dataset.spy = '1'; box.addEventListener('scroll', spyCats, { passive: true }); } // (the row is rebuilt on a country change)
       spyCats();
     }
     for (const b of document.querySelectorAll('#occasions .chip, #occSoon .chip')) {
@@ -6494,7 +6615,8 @@
 
   // ----- Their day: your own reminder (the day before, at 9 am), kept with the card in My Cards (never in the link) -----
   // Every year by default for birthdays, anniversaries, festivals and special days; just once for life's one-off days.
-  const YEARLY_OCC = new Set(['birthday', 'anniversary', ...OCC_CATS.filter((k) => k.id === 'fest' || k.id === 'days').flatMap((k) => k.ids)]);
+  // (from every festival and day, not only those offered where the player is now: a card stays yearly if they move)
+  const YEARLY_OCC = new Set(['birthday', 'anniversary', ...OCC_BASE[0], ...OCC_BASE[3]]);
   const midnight = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
   // A festival on a fixed day (Christmas) can repeat on the phone; one that moves (Diwali, Mother's Day) is sent as this
   // year's day each time the game syncs.
@@ -8165,6 +8287,10 @@
     { id: 'gems_pouch', name: 'Diya pouch', gems: 120 }, { id: 'gems_box', name: 'Rocket box', gems: 360, bonus: '+10%' },
     { id: 'gems_chest', name: 'Festival chest', gems: 1000, bonus: '+20%' }, { id: 'gems_vault', name: 'Grand vault', gems: 2800, bonus: '+35%', best: true },
   ];
+  // Abroad the packs named for India's diyas take a neutral name ('Spark pouch'); India keeps its own. Only the names
+  // shown change: the ids, gems and Play products are the same everywhere (the app sends prices, never names).
+  const PACK_ABROAD = { 'Diya pouch': 'Spark pouch', 'Diya bundle': 'Spark bundle' };
+  const packName = (n) => (window.LUTSCountry && !LUTSCountry.india() && PACK_ABROAD[n]) || n;
   // The starter pack: one per player, offered for 3 days from the first time the gem sheet shows it (the app only).
   const STARTER = { id: 'gems_starter', name: 'Starter offer', gems: 500 }, STARTER_HOURS = 72;
   // The Diwali box tops the sheet from 6 to 25 Nov; the mini pack shows once the starter is bought or has run out (the app only).
@@ -8439,7 +8565,7 @@
     }
     if (comboName) funnel('gems_combo_done');
     if (total) { funnel('gems_purchased'); saveWallet(); addGems(total, free ? `added (${fmtGems(free)} free). Enjoy the show!` : 'added. Enjoy the show!'); renderGemSheet(); }
-    const note = comboName && inLang('{0} is yours ✨ 💎{1} added. Enjoy the show!').replace('{0}', inLang(comboName)).replace('{1}', fmtGems(total));
+    const note = comboName && inLang('{0} is yours ✨ 💎{1} added. Enjoy the show!').replace('{0}', inLang(packName(comboName))).replace('{1}', fmtGems(total));
     if (pass) { // (saved now: a Pass alone adds no gems, and only the wallet remembers it was credited)
       saveWallet();
       if (Date.now() < PASS.until) startPass(note);
@@ -8538,7 +8664,7 @@
       b.type = 'button'; b.className = `gem-pack gem-combo${combo.tag ? ' tagged' : ''}${id === DIWALI_BOX.id ? ' diwali' : ''}`; b.dataset.pack = id;
       b.innerHTML = `<span class="combo-head"><img class="gem-ico" src="assets/menu/glyphs/${icon}.webp" alt="" width="44" height="44"><span class="gem-text"><b></b></span><span class="gem-price"></span></span><span class="combo-lines"></span>`;
       if (combo.tag) { const t = document.createElement('i'); t.className = 'combo-tag'; t.textContent = combo.tag; b.prepend(t); }
-      b.querySelector('b').textContent = combo.name;
+      b.querySelector('b').textContent = packName(combo.name);
       b.querySelector('.gem-price').textContent = live.price;
       salePrice(b.querySelector('.gem-price'), id, live.price);
       const shown = twice ? gemCount * 2 : gemCount, finales = Math.floor(shown / GEM_COST.finale);
@@ -8605,7 +8731,7 @@
       if (twice) b.querySelector('b').prepend(...struck(fmtGems(p.gems)));
       b.querySelector('.gem-price').textContent = live ? live.price : 'In the app';
       const onSale = live && salePrice(b.querySelector('.gem-price'), p.id, live.price);
-      b.querySelector('small').textContent = [onSale && '✨ Festival sale', p.name, twice ? 'Buy 1 Get 1 Free' : p.bonus && inLang('{0} bonus').replace('{0}', p.bonus), p.best && 'best value', !wallet.paid && store && !twice && '2× on your first pack'].filter(Boolean).map((x) => x.includes('bonus') ? x : inLang(x)).join(' · '); // (each part in the player's language)
+      b.querySelector('small').textContent = [onSale && '✨ Festival sale', packName(p.name), twice ? 'Buy 1 Get 1 Free' : p.bonus && inLang('{0} bonus').replace('{0}', p.bonus), p.best && 'best value', !wallet.paid && store && !twice && '2× on your first pack'].filter(Boolean).map((x) => x.includes('bonus') ? x : inLang(x)).join(' · '); // (each part in the player's language)
       b.disabled = gemStore.status === 'purchasing' || gemStore.status === 'loading' && !live;
       b.addEventListener('click', () => {
         if (live) buyPack(p.id);
@@ -8702,11 +8828,16 @@
     }
     return days;
   }
-  // The festival on now (or in the 3 weeks before it): Diwali week, else Holiday Nights; none: { id: '', days: [] }.
+  // Diwali week is for India and the countries where Diwali is a big night of the year: Nepal, Singapore, Malaysia,
+  // Mauritius, Fiji, Trinidad and Tobago, Guyana, Suriname, Sri Lanka and the UK. Everywhere else the season is Holiday
+  // Nights only, so a player in Brazil isn't counted down to Dhanteras. No country.js (an old page): India, as before.
+  const DIWALI_LANDS = new Set(['IN', 'NP', 'SG', 'MY', 'MU', 'FJ', 'TT', 'GY', 'SR', 'LK', 'GB']);
+  const diwaliHere = () => !window.LUTSCountry || DIWALI_LANDS.has(LUTSCountry.code());
+  // The festival on now (or in the 3 weeks before it): Diwali week (where it is kept), else Holiday Nights; none: { id: '', days: [] }.
   function festSeason(now = new Date()) {
     const today = dayKey(now), y = now.getFullYear();
     const near = (days) => days.length && today >= addDays(days[0].key, -FEST_SOON) && today <= days[days.length - 1].key;
-    const dw = festDays(y);
+    const dw = diwaliHere() ? festDays(y) : [];
     if (near(dw)) return { id: 'diwali', days: dw, title: 'Diwali week', sub: 'A festival challenge every day, and double daily gifts all week.', glyph: 'assets/menu/glyphs/diwali.webp', starts: '🪔 Diwali week starts tomorrow', last: 'Done · Happy Diwali!' };
     const hd = holidayDays(now.getMonth() === 0 ? y - 1 : y);
     if (near(hd)) return { id: 'holiday', days: hd, title: 'Holiday Nights', sub: 'A challenge every night from 18 Dec to 6 Jan, and double daily gifts.', glyph: 'assets/menu/glyphs/lantern.webp', starts: '🎄 Holiday Nights start tomorrow', last: 'Done · Happy New Year!' };
@@ -8755,7 +8886,14 @@
     renderFest();
   }
   // A line with the wish of the festival the player chose in Settings (New Year unless they picked another).
-  function seasonHello(line) { return `${line} ${festivalNow().wish}`; }
+  // The line in the player's language: a whole translated sentence when there is one, else the line and the
+  // festival's greeting each translated (Christmas, Eid, the newer festivals, your own words), the emoji kept.
+  function seasonHello(line) {
+    const f = festivalNow(), whole = `${line} ${f.wish}`.trim();
+    if (!window.LUTSLang || LUTSLang.t(whole) !== whole) return whole;
+    const m = f.wish.match(/\s([^\p{L}\p{N}\s]+)$/u);
+    return `${LUTSLang.t(line)} ${LUTSLang.t(f.greet)}${m ? ` ${m[1]}` : ''}`.trim();
+  }
   function renderFest() {
     const season = festSeason(), days = season.days, today = dayKey(), tile = $('#btnFest');
     if (season.id) {
@@ -8818,7 +8956,7 @@
     // Monday morning: the week's new treasure is in Seth-ji's vault (the street heist)
     if (window.PatakaChor && PatakaChor.nextChange) {
       const ms = PatakaChor.nextChange() + 3600e3, tr = PatakaChor.treasureAt(ms);
-      at(`fest-heist-${dayKey(new Date(ms))}`, dayKey(new Date(ms)), inLang(`${tr[2]} The ${tr[1]} is in Seth-ji's vault`), inLang('Find the 9 key pieces and steal it this week'));
+      at(`fest-heist-${dayKey(new Date(ms))}`, dayKey(new Date(ms)), inLang(abroad() ? `${tr[2]} The ${tr[1]} is in the shopkeeper's vault` : `${tr[2]} The ${tr[1]} is in Seth-ji's vault`), inLang('Find the 9 key pieces and steal it this week'));
     }
     for (const d of days) at(`fest-${d.key}`, d.key, `${d.icon || '🪔'} ${inLang(d.name)}: ${inLang('today’s festival challenge is ready')}`, `${inLang(FEST_GOALS[d.goal].text)} · 💎${d.gems}`);
     return lines;
@@ -8849,31 +8987,70 @@
   const upcoming = () => friends.map((f) => ({ f, ...nextBirthday(f) })).sort((a, b) => a.days - b.days || a.f.name.localeCompare(b.f.name));
   // In the apps the phone itself reminds you; see NativeBridge (reminders) in the app shell.
   const nativeReminders = () => !!(window.LUTSNative && typeof window.LUTSNative.reminders === 'function');
+  // New Year's midnight reminder, asked for in Live Sky's list beside the countdown and the Midnight Wave: the phone says
+  // "Midnight reaches <country> in about 10 minutes" at 23:50 on 31 December, this phone's own time. Kept as the New Year
+  // it is for, so next year starts off again. Android only (AndroidReminders schedules "#midnight"); a web page can't
+  // post a notification with the page closed, so it isn't offered there, nor on a TV. "About": the app has no
+  // exact-alarm permission, so the phone may post it a few minutes late.
+  const NY_REMIND_KEY = 'luts:nyremind';
+  const nyRemindYear = () => { try { return +localStorage.getItem(NY_REMIND_KEY) || 0; } catch (e) { return 0; } };
+  const nyRemindAt = (year) => new Date(year - 1, 11, 31, 23, 50, 0, 0).getTime(); // 23:50 on the eve of `year`
+  const nyRemindOffered = () => {
+    const y = countdownYear();
+    return !!y && nativeReminders() && window.LUTSNative.platform === 'android' && !document.documentElement.classList.contains('tv') && Date.now() < nyRemindAt(y);
+  };
+  function nyRemindLines() {
+    const y = nyRemindYear();
+    if (!y || Date.now() >= nyRemindAt(y)) return [];
+    const flat = (s) => String(s).replace(/[\t\r\n]+/g, ' ').trim();
+    const C = window.LUTSCountry, title = C && C.code() !== 'XX' ? inLang('Midnight reaches {0} in about 10 minutes').replace('{0}', countryName()) : inLang('Your midnight is about 10 minutes away');
+    return [['#midnight', `${y - 1}-12-31`, flat(`🎆 ${title}`), flat(inLang('Tap for the countdown to {0}').replace('{0}', y))].join('\t')];
+  }
+  function nyRemindSync(row = $('#nyRemindRow')) {
+    if (!row) return;
+    row.hidden = !nyRemindOffered();
+    row.querySelector('input').checked = !!countdownYear() && nyRemindYear() === countdownYear();
+  }
+  function nyRemindToggle(on) {
+    const y = countdownYear();
+    if (!y || !nyRemindOffered()) { nyRemindSync(); return; } // (too late now: the switch goes back and hides)
+    try { if (on) localStorage.setItem(NY_REMIND_KEY, String(y)); else localStorage.removeItem(NY_REMIND_KEY); } catch (e) { /* storage unavailable */ }
+    syncReminders();
+    // Android 13 and later ask before an app posts notifications: asked now, in context, the moment it is wanted.
+    if (on) { try { if (window.LUTSAndroid && window.LUTSAndroid.askNotify) window.LUTSAndroid.askNotify(); } catch (e) { /* older app */ } }
+    track('ny_remind', { on: on ? 1 : 0 });
+    nyRemindSync();
+  }
+  // The country's name is in the reminder's words: a new country re-sends the list with it.
+  window.addEventListener('luts:country', () => { if (nyRemindYear()) syncReminders(); });
   function syncReminders() {
     // One "id<TAB>month<TAB>day<TAB>name" line each (names never hold tabs or line breaks; see clean()), and once the
     // player has lit someone up, "#evening<TAB>day of the last show" for the 7:30 pm Light someone up reminder.
     if (!nativeReminders()) return;
-    const lines = friends.map((f) => [f.id, f.m, f.d, f.name].join('\t')).concat(cardReminderLines(), wallet.remind ? festReminderLines() : [], birthdayMorningLines()); // and "#card…" lines: your cards' days, Diwali week, birthday mornings
+    const lines = friends.map((f) => [f.id, f.m, f.d, f.name].join('\t')).concat(cardReminderLines(), wallet.remind ? festReminderLines() : [], birthdayMorningLines(), nyRemindLines()); // and "#card…" lines: your cards' days, Diwali week, birthday mornings; New Year's 23:50
     let lit = '';
     try { lit = joys.length ? joys.reduce((a, j) => (j.d > a ? j.d : a), '') : ''; } catch (e) { /* not loaded yet at start-up */ }
     // The evening reminder's words in the player's language (the phone falls back to English without them).
     // The evening reminder's hook changes each day (tomorrow's, since it is set tonight): the week's heist, the Daily
     // Diya, the goals, the Love Sky Wall, Mela Night, and the player's own (their diya or their gift) in between.
-    const own = lit ? [inLang('🪔 Who will you light up tonight?'), inLang('Write someone you love across the sky and keep your diya burning')]
+    // (Abroad: the same hooks without the diya, Seth-ji and the temple; see abroad.)
+    const away = abroad();
+    const own = lit ? (away ? [inLang('✨ Who will you light up tonight?'), inLang('Write someone you love across the sky and keep your streak glowing')]
+      : [inLang('🪔 Who will you light up tonight?'), inLang('Write someone you love across the sky and keep your diya burning')])
       : [inLang('🎁 Your daily gems are waiting'), inLang('Collect today’s gift and play the Daily Sky before midnight to keep your streak')];
     const tr = window.PatakaChor && PatakaChor.treasure ? PatakaChor.treasure() : null;
     const hooks = [own,
-      tr ? [inLang(`${tr[2]} The ${tr[1]} is still in Seth-ji's vault`), inLang('Find the 9 key pieces and steal it before the week ends')] : own,
+      tr ? [inLang(away ? `${tr[2]} The ${tr[1]} is still in the shopkeeper's vault` : `${tr[2]} The ${tr[1]} is still in Seth-ji's vault`), inLang('Find the 9 key pieces and steal it before the week ends')] : own,
       [inLang('🪔 Today’s Diya Path puzzle is waiting'), inLang('A new board for everyone. Can you solve it in fewer moves?')],
       [inLang('🎯 Four new goals today'), inLang('Two are about the people you love. Claim the gems before midnight')],
       [inLang('💌 Someone could use a love note tonight'), inLang('Pick a reason to love, light it in the sky, and send the video')],
-      [inLang('🛕 Fireworks with friends tonight?'), inLang((() => {
+      [inLang(away ? '🎆 Fireworks with friends tonight?' : '🛕 Fireworks with friends tonight?'), inLang((() => {
         // The alarm is 7:30 local. Name the sky of that evening, half an hour before the 8 o'clock hour.
         const alarm = new Date(); alarm.setHours(19, 30, 0, 0);
         if (alarm.getTime() <= Date.now()) alarm.setDate(alarm.getDate() + 1);
         const nightApi = window.LUTSMelaNight;
         const night = nightApi && nightApi.sky(alarm.getTime());
-        return night ? nightApi.say.again(night.name) : 'Up to four at a temple on Mela Night. Most hearts wins';
+        return night ? nightApi.say.again(night.name) : away ? 'Up to four friends on Mela Night. Most hearts wins' : 'Up to four at a temple on Mela Night. Most hearts wins';
       })())]];
     const t = new Date(Date.now() + 864e5), h = hooks[(t.getFullYear() * 400 + t.getMonth() * 31 + t.getDate()) % hooks.length];
     if (lit) lines.push(`#evening\t${lit}\t\t${h[0]}\t${h[1]}`);
@@ -9465,7 +9642,7 @@
     big.textContent = n ? `${n}-day streak` : 'Light your first diya today';
     const sm = document.createElement('small');
     const people = new Set(joys.map((j) => j.t.toLowerCase())).size;
-    sm.textContent = joys.length ? `Best ${best} ${best === 1 ? 'day' : 'days'} · ${people} ${people === 1 ? 'person' : 'people'} lit up` : 'Come back each day to keep the diya burning';
+    sm.textContent = joys.length ? `Best ${best} ${best === 1 ? 'day' : 'days'} · ${people} ${people === 1 ? 'person' : 'people'} lit up` : abroad() ? 'Come back each day to keep your streak glowing' : 'Come back each day to keep the diya burning';
     const where = document.createElement('small'); where.className = 'streak-place'; where.textContent = place ? `Tonight’s sky: ${place.name}` : '';
     $('#joyStreak').append(diya, big, sm, where);
     $('#joyToday').hidden = !today;
@@ -10272,6 +10449,10 @@
   const LIVE_FREE = 75, LIVE_PER_VIDEO = 60; // 75: a one-minute show always plays to its end
   // The shows to choose from: Endless Sky (any landmark, any style, never ends) and themed shows of one or two minutes,
   // each with its own landmark, colours and set pieces. A themed show plays once, then the list comes back.
+  // Public Wishes is one feed for every player. In India it keeps its name, Wishes of India; anywhere else the same feed
+  // is the world's (country.js), so its name, its line and its skyline say so, and never suggest a country's own feed.
+  function wishesIndia() { return !window.LUTSCountry || LUTSCountry.india(); }
+  function wishesName() { return wishesIndia() ? 'Wishes of India' : 'Wishes of the World'; }
   const LIVE_SHOWS = [
     { id: 'endless', name: 'Endless Sky', line: 'Every landmark, every style, never ends', mins: 0, world: '' },
     // After the character fireworks shows of Japan: smiling faces, animals, sweets and toys drawn in light (character-art.js).
@@ -10281,7 +10462,9 @@
     // Safe Diwali: a question to stop and think, then the precaution, with every act (SAFETY_LINES); free for everyone.
     { id: 'safety', name: 'Safe Celebrations', line: 'A question and a safety tip with every burst', mins: 4, world: 'india-gate', safety: true, acts: [['#ffcf6b', '#fff1c9'], ['#33ff88', '#ffffff'], ['#5ff0ff', '#ffffff'], ['#ff8a2b', '#ffd36b']] },
     // Wishes of India: the Public Wishes players published (wishes.js), each one's names in light; this phone's own first.
-    { id: 'wishes', name: 'Wishes of India', line: 'Real wishes from across India, written in light', mins: 5, world: 'gateway-of-india', wishes: true, acts: [['#ff5fa2', '#ffd1e1'], ['#ffcf6b', '#fff1c9'], ['#b56bff', '#ff8fd8'], ['#5ff0ff', '#ffffff']] },
+    // (name, line and world are read as the show is listed or played, so a change of country shows at once)
+    { id: 'wishes', get name() { return wishesName(); }, get line() { return wishesIndia() ? 'Real wishes from across India, written in light' : 'Real wishes from around the world, written in light'; },
+      mins: 5, get world() { return wishesIndia() ? 'gateway-of-india' : 'harbour-city'; }, wishes: true, acts: [['#ff5fa2', '#ffd1e1'], ['#ffcf6b', '#fff1c9'], ['#b56bff', '#ff8fd8'], ['#5ff0ff', '#ffffff']] },
     // After the drone shows of India: fireworks, and each great cracker breaks into a thousand lights that make one god (drone-show.js).
     { id: 'drones', name: 'Drone Show', line: 'Fireworks, and each great cracker becomes a god in a thousand lights', mins: 6, world: 'brihadeeswarar-temple', drones: true },
     // Giants of Light: India's great animals as a thousand lights each, walking and flying across the sky over the sea,
@@ -10345,6 +10528,20 @@
     { id: 'sunset', name: 'Golden Hour', line: 'Amber, rose and violet, like a sunset', mins: 1, world: 'golden-manor', soft: 0.35, wash: ['#ffb347', '#ff7a6b', '#ff4fd8', '#7a3cff'] },
     { id: 'stars', name: 'Sea of Stars', line: 'Glitter falling over the ocean rock', mins: 1, world: 'vivekananda-rock-memorial', acts: [['#fff1c9', '#9fc0ff'], ['#ffd36b', '#ffffff']], only: ['hang', 'comets', 'glitter', 'kamuro', 'horizon', 'crossettes', 'fan'] },
   ];
+  // Where a show pinned to a landmark plays. India keeps each show's own landmark. Abroad, a show pinned to one of India's
+  // landmarks plays over the global sky (country.js sky(): Harbour City), so a player in Mexico or Japan isn't shown
+  // India's monuments by every show; but a landmark the player picked themselves in Choose Your World (saved in
+  // luts:world) is theirs, and the show plays over it. Golden Manor and the cross by the sea could be anywhere, so the
+  // shows set there keep them (Prince of Peace is drawn around its cross).
+  const SHOW_ANYWHERE = new Set(['golden-manor', 'cross-by-the-sea']);
+  function showWorld(id) {
+    const cfg = WORLD_BY_ID[id];
+    if (!window.LUTSCountry || LUTSCountry.india() || !cfg || !cfg.image || cfg.global || SHOW_ANYWHERE.has(id)) return id;
+    let own = null;
+    try { own = JSON.parse(localStorage.getItem(WORLD_KEY) || 'null'); } catch (e) { own = null; }
+    const mine = own && typeof own.id === 'string' && WORLD_BY_ID[own.id] && WORLD_BY_ID[own.id].image ? own.id : '';
+    return mine && !worldLocked(WORLD_BY_ID[mine]) ? mine : LUTSCountry.sky();
+  }
   // The New Year countdown: not one of the shows (their number and locks stay as they are), at the top of the list in
   // the weeks before New Year and free for everyone. Calm rounds over a landmark each, the countdown to this screen's
   // own midnight in the sky, the midnight climax, then Endless Sky (cdLiveStart, cdCalm, cdLiveClimax).
@@ -10428,7 +10625,7 @@
     const pool = LIVE_WORLDS.filter((id) => id !== live.last && !(show && show.story && !(WORLDS.find((w) => w.id === id) || {}).image)); // (a story plays over a real LED-lit landmark)
     // The Midnight Wave outside India: Harbour City every other round, so the world's midnights aren't all over India's landmarks.
     const globalWave = show && show.wave && window.LUTSCountry && !LUTSCountry.india() && live.last !== 'harbour-city';
-    const id = live.last = show && show.world && isWorld(show.world) ? show.world : globalWave ? 'harbour-city' : pick(pool);
+    const id = live.last = show && show.world && isWorld(show.world) ? showWorld(show.world) : globalWave ? 'harbour-city' : pick(pool);
     const round = ++live.round;
     liveVeil.classList.add('on');
     setTimeout(() => {
@@ -10479,7 +10676,7 @@
     if (!live.on || !live.show || !live.mkey || live.watched < 30) return;
     const secs = (live.mbase || 0) + live.watched;
     moment({ kind: 'live', icon: '📺', line: 'Watched {0} on Live Sky · {1} min', args: [live.show.name, Math.max(1, Math.round(secs / 60))],
-      thumb: worldThumb(live.show.world, 'assets/menu/thumb-livesky.webp'), ref: { s: secs, w: live.show.world || '' }, key: live.mkey, within: 864e5 });
+      thumb: worldThumb(showWorld(live.show.world), 'assets/menu/thumb-livesky.webp'), ref: { s: secs, w: live.show.world || '' }, key: live.mkey, within: 864e5 });
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) liveMoment(); });
   addEventListener('pagehide', liveMoment);
@@ -10526,6 +10723,16 @@
     if (!nx) { waveBox.textContent = `🎆 ${inLang('The whole world is in {0}').replace('{0}', W8.yearOf(now))}`; waveBox.hidden = false; return; }
     const who = nx.o === mine.o ? inLang('Your midnight') : nx.c.slice(0, 2).map(inLang).join(' · ');
     waveBox.textContent = `${nx.f} ${who} · ${W8.clock(nx.at - now)}`;
+    // Under it, how far the new year has come: the time zones of the wave's table (midnight-wave.js ZONES) already past
+    // midnight, counted on this phone's clock (nothing is fetched). Time zones, not countries: the table lists zones,
+    // and a country such as the United States spans several. None yet: no line.
+    const done = W8.passed(now).length;
+    if (done) {
+      const line = document.createElement('small');
+      line.className = 'wave-count';
+      line.textContent = inLang('{0} of {1} time zones in {2}').replace('{0}', done).replace('{1}', W8.ZONES.length).replace('{2}', W8.yearOf(now));
+      waveBox.append(line);
+    }
     waveBox.hidden = false;
   }
   function stopLive(keep) {
@@ -10618,7 +10825,7 @@
       }
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'live-show'; b.dataset.show = sh.id;
-      const cfg = sh.world && WORLD_BY_ID[sh.world];
+      const cfg = sh.world && WORLD_BY_ID[showWorld(sh.world)]; // (abroad: the sky it will play over, see showWorld)
       const art = cfg ? `assets/worlds/thumb/${cfg.thumb || cfg.id}.webp` : 'assets/menu/thumb-livesky.webp';
       b.innerHTML = `<img src="${art}" alt="" width="56" height="56" loading="lazy" decoding="async"><span><b></b><small></small><em></em></span>`;
       b.querySelector('b').textContent = inLang(sh.name);
@@ -10652,6 +10859,18 @@
     }
     wvb.hidden = !waveSoon();
     if (!wvb.hidden) wvb.querySelector('em').textContent = waveWhen();
+    // Under them, the in-context ask for New Year's midnight reminder (nyRemindToggle; the app on a phone only).
+    let nyr = $('#nyRemindRow');
+    if (!nyr) {
+      nyr = document.createElement('label');
+      nyr.className = 'switch live-remind'; nyr.id = 'nyRemindRow';
+      nyr.innerHTML = '<span><b></b><small></small></span><input type="checkbox"><i></i>';
+      nyr.querySelector('b').textContent = `🔔 ${inLang('Remind me about 10 minutes before my midnight')}`;
+      nyr.querySelector('small').textContent = inLang('A notification on 31 December, even with the app closed');
+      nyr.querySelector('input').addEventListener('change', (e) => nyRemindToggle(e.target.checked));
+      wvb.after(nyr);
+    }
+    nyRemindSync(nyr);
     syncLiveLocks();
     openSheet($('#liveModal'));
   }
@@ -10723,7 +10942,7 @@
     if (!shelf) return;
     $('#storeShowsLine').textContent = premium.active ? inLang('Every light show is yours with Premium') : inLang('💎{0} a show · all {1} · 👑 included in Premium').replace('{0}', LIVE_SHOW_GEMS).replace('{1}', LIVE_ALL_GEMS);
     if (!shelf.children.length) for (const sh of LIVE_SHOWS) {
-      const cfg = sh.world && WORLD_BY_ID[sh.world], b = document.createElement('button');
+      const cfg = sh.world && WORLD_BY_ID[showWorld(sh.world)], b = document.createElement('button');
       b.type = 'button'; b.className = 'store-show'; b.dataset.show = sh.id;
       b.innerHTML = `<img src="${cfg ? `assets/worlds/thumb/${cfg.thumb || cfg.id}.webp` : 'assets/menu/thumb-livesky.webp'}" alt="" width="84" height="84" loading="lazy" decoding="async"><b></b>`;
       if (sh.wash) b.querySelector('img').style.background = `linear-gradient(135deg, ${sh.wash.join(', ')})`;
@@ -10855,6 +11074,16 @@
     });
   }
   // One real wish on the home tile, when this phone already has tonight's list. Never a made-up name.
+  // The words around Public Wishes follow the country: India's own feed in India, the world's anywhere else (the
+  // HTML holds India's; translated as they are written, like every text the game sets).
+  function wishesWords() {
+    const india = wishesIndia(), set = (sel, text) => { const el = $(sel); if (el) el.textContent = inLang(text); };
+    set('#wishTileLine', india ? 'Write a wish, or watch Wishes of India' : 'Write a wish, or watch Wishes of the World');
+    set('#wishLead', india ? 'Write a wish for someone you love. Tonight, all of India sees their name in fireworks.' : 'Write a wish for someone you love. Tonight, players around the world see their name in fireworks.');
+    set('#wishWatchText', india ? 'Watch Wishes of India' : 'Watch Wishes of the World');
+  }
+  wishesWords();
+  window.addEventListener('luts:country', wishesWords);
   function paintWishTile() {
     const el = $('#wishTileSky');
     if (!el || !window.LUTSWishes) return;
@@ -10900,6 +11129,7 @@
   }
   function selectWish(w) {
     wishEdit = w ? { n: w.n || 1 } : null;
+    if (wishStar) clearStar(true); else paintStars(); // (editing a published wish: its To stays as it was; the star picker steps aside)
     if (w) {
       $('#wFrom').value = w.f || ''; $('#wTo').value = w.t || ''; $('#wPlace').value = w.p || '';
       wishOcc = WISH_OCCS.includes(w.o) ? w.o : seasonWishOcc();
@@ -10922,8 +11152,116 @@
     $('#btnWPremium').hidden = !(done && !premium.active);
     const st = $('#wStatus'); st.textContent = say ? inLang(say) : ''; st.classList.toggle('ok', ok === true); st.classList.toggle('bad', ok === false);
   }
+  // ----- Wish a Star (stars.js): a curated public figure as the wish's To, counted in today's sky -----
+  // The star's wish is an ordinary Public Wish (the occasion's own line); publishing it also adds one firework to the
+  // star's count for today (once per star per phone a day). Leaders and the boards follow the remote switches.
+  // India only: the list is India's film, sport and music stars and its leaders, so a player anywhere else never sees
+  // the section, and nothing is read or counted for them (stars.js asks the country too, before any count).
+  const STAR_CATS = [['', 'Everyone'], ['film', 'Film'], ['sport', 'Sport'], ['music', 'Music'], ['icon', 'Icons'], ['leader', 'Leaders']];
+  let wishStar = '', starCat = '', boardKind = 'star', starRetry = '';
+  // A star gets a wish that suits a public figure: no love, missing-you or anniversary lines (Birthday on their
+  // birthday, else Thanks, unless the festival season's own occasion is up).
+  const STAR_NO_OCC = new Set(['love', 'missyou', 'anniversary']);
+  function syncStarOccs() {
+    for (const c of $('#wOcc').children) c.hidden = !!wishStar && STAR_NO_OCC.has(c.dataset.occ);
+  }
+  const starsOn = () => !!(window.LUTSStars && wishesIndia() && LUTSStars.all().length);
+  const starCount = (id) => (window.LUTSStars ? LUTSStars.count(id) : 0);
+  const starCountLine = (n) => (n ? inLang(n === 1 ? '1 firework today' : '{0} fireworks today').replace('{0}', fmt(n)) : inLang('Be the first today'));
+  function paintStars() {
+    const box = $('#wStars'); if (!box) return;
+    syncStarOccs();
+    box.hidden = !starsOn() || !!wishEdit;
+    if (box.hidden) return;
+    const chosen = wishStar && LUTSStars.get(wishStar);
+    $('#wStarChosen').hidden = !chosen;
+    if (chosen) $('#wStarName').textContent = `⭐ ${chosen.name} · ${starCountLine(starCount(chosen.id))}`;
+    // today's birthdays (then the next 3 days), each a chip that picks them
+    const today = $('#wStarToday'); today.textContent = '';
+    for (const { star, inDays } of LUTSStars.birthdays(3).slice(0, 8)) {
+      const c = document.createElement('button'); c.type = 'button'; c.className = 'chip' + (star.id === wishStar ? ' on' : '');
+      c.textContent = `${inDays ? '🎈' : '🎂'} ${star.name}${inDays ? ` · ${inLang(inDays === 1 ? 'tomorrow' : 'in {0} days').replace('{0}', inDays)}` : ''}`;
+      c.addEventListener('click', () => chooseStar(star.id)); today.append(c);
+    }
+    today.hidden = !today.children.length;
+    paintStarList(); paintStarBoard();
+  }
+  function paintStarList() {
+    const cats = $('#starCats');
+    if (!cats.children.length) for (const [id, label] of STAR_CATS) {
+      const c = document.createElement('button'); c.type = 'button'; c.className = 'chip'; c.dataset.cat = id; c.setAttribute('role', 'radio'); c.textContent = inLang(label);
+      c.addEventListener('click', () => { starCat = id; paintStarList(); }); cats.append(c);
+    }
+    const pol = LUTSStars.settings().pol !== false;
+    for (const c of cats.children) { c.hidden = c.dataset.cat === 'leader' && !pol; c.classList.toggle('on', c.dataset.cat === starCat); c.setAttribute('aria-checked', String(c.dataset.cat === starCat)); }
+    const list = $('#starList'); list.textContent = '';
+    const bday = LUTSStars.mmdd(), rows = LUTSStars.search($('#starSearch').value, inLang).filter((st) => !starCat || st.cat === starCat);
+    rows.sort((a, b) => (b.b === bday) - (a.b === bday)); // today's birthdays first, the rest A–Z
+    for (const st of rows) {
+      const r = document.createElement('button'); r.type = 'button'; r.className = 'wish-star-row'; r.setAttribute('role', 'listitem');
+      const sp = document.createElement('span'), b = document.createElement('b'), sm = document.createElement('small'), i = document.createElement('i');
+      b.textContent = `${st.b === bday ? '🎂 ' : ''}${st.name}`; sm.textContent = LUTSStars.roleText(st, inLang); i.textContent = starCount(st.id) ? fmt(starCount(st.id)) + ' 🎆' : '';
+      sp.append(b, sm); r.append(sp, i);
+      r.addEventListener('click', () => chooseStar(st.id)); list.append(r);
+    }
+    if (!rows.length) { const e = document.createElement('small'); e.className = 'help'; e.textContent = inLang('No one by that name in the list.'); list.append(e); }
+  }
+  function paintStarBoard() {
+    const s = LUTSStars.settings(), wrap = $('#wStarBoard'), tabs = $('#wBoardTabs');
+    if (s.pol === false && boardKind === 'leader') boardKind = 'star';
+    tabs.querySelector('[data-board="leader"]').hidden = s.pol === false;
+    for (const t of tabs.children) { const on = t.dataset.board === boardKind; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); }
+    const rows = LUTSStars.board(boardKind, 5), ol = $('#wBoardList'); ol.textContent = '';
+    wrap.hidden = s.board === false;
+    for (const { star, n } of rows) { const li = document.createElement('li'), b = document.createElement('b'), i = document.createElement('i'); b.textContent = star.name; i.textContent = `${fmt(n)} 🎆`; li.append(b, i); ol.append(li); }
+    if (!rows.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = inLang('No wishes yet today. Yours can be the first.'); ol.append(li); }
+  }
+  function chooseStar(id) {
+    const st = LUTSStars.get(id); if (!st) return;
+    wishStar = id; const to = $('#wTo'); to.value = st.to; to.readOnly = true;
+    const season = seasonWishOcc();
+    wishOcc = st.b === LUTSStars.mmdd() ? 'birthday' : season !== 'love' ? season : 'thanks'; wishLineI = 0;
+    syncStarOccs(); markWishOcc(true); paintWishLines();
+    $('#wStarPicker').hidden = true; $('#btnStarPick').setAttribute('aria-expanded', 'false');
+    paintStars(); paintWishSky(); track('star_pick', { cat: st.cat });
+  }
+  function clearStar(keepName) {
+    if (!wishStar) return;
+    wishStar = ''; const to = $('#wTo'); to.readOnly = false; if (!keepName) to.value = '';
+    syncStarOccs(); paintStars(); paintWishSky();
+  }
+  if ($('#btnStarPick')) {
+    $('#btnStarPick').addEventListener('click', () => { const p = $('#wStarPicker'), open = p.hidden; p.hidden = !open; $('#btnStarPick').setAttribute('aria-expanded', String(open)); if (open) { paintStarList(); $('#starSearch').focus({ preventScroll: true }); } });
+    $('#btnStarClear').addEventListener('click', () => clearStar(false));
+    $('#starSearch').addEventListener('input', paintStarList);
+    $('#wBoardTabs').addEventListener('click', (e) => { const t = e.target.closest('[data-board]'); if (!t) return; boardKind = t.dataset.board; paintStarBoard(); });
+  }
+  // What the count came to; a busy or offline count can be tried again (only the count, never another wish).
+  function starResult(st, c) {
+    const retry = $('#btnStarRetry');
+    starRetry = st && (c === 'busy' || c === 'offline') ? st.id : '';
+    if (retry) retry.hidden = !starRetry;
+    if (!st) return '';
+    if (c === 'ok' || c === 'already') return inLang(c === 'ok' ? 'Your firework for {0} is counted: {1} today.' : 'Your firework for {0} was already counted today.').replace('{0}', st.name).replace('{1}', fmt(LUTSStars.count(st.id)));
+    return inLang('Your wish is published, but its firework for {0} could not be counted yet.').replace('{0}', st.name);
+  }
+  if ($('#btnStarRetry')) $('#btnStarRetry').addEventListener('click', async () => {
+    const b = $('#btnStarRetry'), st = starRetry && LUTSStars.get(starRetry); if (!st || b.disabled) return;
+    b.disabled = true; const c = await LUTSStars.bump(st.id); b.disabled = false;
+    track('star_wish', { result: c, cat: st.cat, retry: 1 });
+    const say = starResult(st, c), el = $('#wStatus'); el.textContent = say; el.classList.toggle('ok', c === 'ok' || c === 'already'); el.classList.toggle('bad', c === 'busy' || c === 'offline');
+    paintStars();
+  });
+  // Opening the sheet: the switches, then today's counts (one read, fresh for two minutes), then the lists.
+  function loadStars() {
+    if (!window.LUTSStars) return;
+    if (!wishesIndia()) { clearStar(false); paintStars(); return; } // (hides the section; no switches or counts to read)
+    paintStars();
+    LUTSStars.loadCfg(SEEN_DB).then(() => LUTSStars.load()).then(paintStars).catch(() => {});
+  }
   function openWishes() {
     if (window.LUTSWishes) LUTSWishes.load();
+    loadStars();
     if (!wishOcc) wishOcc = seasonWishOcc();
     const box = $('#wOcc');
     if (!box.children.length) for (const id of WISH_OCCS) {
@@ -11145,7 +11483,7 @@
     const line = inLang(wishLines()[wishLineI] || '');
     const who = `${f || inLang('Your name')} → ${t || inLang('Their name')}`;
     const where = p ? `, ${inLang(`from ${p}`)}` : '';
-    shareThing({ title: 'Wishes of India', text: `🎆 ${who}${where}: ${line}`, url: '', src: 'wish' });
+    shareThing({ title: wishesName(), text: `🎆 ${who}${where}: ${line}`, url: '', src: 'wish' });
   });
   if (window.LUTSWishes) LUTSWishes.load().then(paintWishTile).catch(() => {});
   $('#btnWishWatch').addEventListener('click', watchWishes);
@@ -11168,8 +11506,16 @@
     }
     const r = await LUTSWishes.publish({ ...body, premium: premium.active });
     b.disabled = false;
-    track('wish_publish', { result: r, occasion: wishOcc, from: 'sheet' });
+    track('wish_publish', { result: r, occasion: wishOcc, from: 'sheet', star: wishStar ? (LUTSStars.get(wishStar) || {}).cat : '' });
+    let starSaid = '';
+    if (r === 'ok' && wishStar && window.LUTSStars && wishesIndia()) {
+      const st = LUTSStars.get(wishStar), c = await LUTSStars.bump(wishStar);
+      track('star_wish', { result: c, cat: st && st.cat });
+      starSaid = starResult(st, c);
+      clearStar(true);
+    }
     syncWishSheet(r === 'today' && !premium.active ? PUB_SAY.todayFree : PUB_SAY[r] || PUB_SAY.offline, r === 'ok' || r === 'today');
+    if (starSaid) $('#wStatus').textContent += ' ' + starSaid;
     if (r === 'ok') { paintWishTile(); paintWishMine(); $('#wTo').value = ''; wishSignPts = []; paintWishSign(); paintWishSky(); if (!premium.active && LUTSWishes.publishedToday(false)) $('#wStatus').textContent += ' ' + inLang(PUB_SAY.todayFree); else wishOffer($('#btnWPremium')); }
   });
   $('#btnWTakeBack').addEventListener('click', async () => {
@@ -12384,8 +12730,8 @@
   function shareWish(w, occ) {
     track('wish_share', { occasion: w.o });
     const where = w.p ? inLang(`from ${w.p}`) : inLang(`from ${w.f}`);
-    const blob = shareCard({ art: 'assets/menu/welcome.webp', kicker: 'Wishes of India', title: `For ${w.t}`, line: `${where} · ${inLang(wishLine(w, occ))}` });
-    return shareThing({ title: 'Wishes of India', text: `🎆 ${w.f} → ${w.t}, ${where}: ${inLang(occ.head)}! ${inLang(wishLine(w, occ))}`, url: '', blob, name: 'wishes-of-india.png', src: 'wish' });
+    const blob = shareCard({ art: 'assets/menu/welcome.webp', kicker: wishesName(), title: `For ${w.t}`, line: `${where} · ${inLang(wishLine(w, occ))}` });
+    return shareThing({ title: wishesName(), text: `🎆 ${w.f} → ${w.t}, ${where}: ${inLang(occ.head)}! ${inLang(wishLine(w, occ))}`, url: '', blob, name: wishesIndia() ? 'wishes-of-india.png' : 'wishes-of-the-world.png', src: 'wish' });
   }
   function gratefulNames() {
     const first = skyFor(), seen = new Set([first.toLowerCase()]), out = [first.slice(0, 18)];
@@ -12846,7 +13192,7 @@
             LUTSWishes.report(w.id); track('wish_report', {}); hideCaption();
             toast(inLang('Thanks. This wish won’t show for you again, and after a few reports it’s hidden for everyone.'), 4200);
           } } : null);
-        if (w.mine && window.LUTSTimeline) LUTSTimeline.add({ kind: 'wish', icon: '🎆', line: 'Your wish for {0} lit up Wishes of India', args: [w.t], key: `wish:${LUTSWishes.day()}` });
+        if (w.mine && window.LUTSTimeline) LUTSTimeline.add({ kind: 'wish', icon: '🎆', line: wishesIndia() ? 'Your wish for {0} lit up Wishes of India' : 'Your wish for {0} lit up Wishes of the World', args: [w.t], key: `wish:${LUTSWishes.day()}` });
       }, 'director');
       // A sparkler signs the name, then "from {place}", then the wish in the clear sky; its readable caption sits below.
       // The dancer waits until that pen has lifted and the lines have held.
@@ -16766,7 +17112,7 @@
       : (intent.diwali || (intent.moment && festToday())) && festSeason().id === 'holiday' ? ['Celebrate the holidays with Premium', 'Every cracker free, every Live Sky show and 1,000 levels in each puzzle game, all through the holidays.']
       : intent.diwali || (intent.moment && festToday()) ? ['Celebrate with Premium', 'Every cracker free and 1,000 levels in each puzzle game, all through the festival.']
       : intent.live ? ['Every light show, all night', 'All 36 Live Sky shows with no time limit, 23 star-mine crackers free, and no mark on wallpapers.']
-      : intent.wishes ? ['Light up more names tonight', 'Publish up to 10 wishes a day in Wishes of India, with every cracker free.']
+      : intent.wishes ? ['Light up more names tonight', wishesIndia() ? 'Publish up to 10 wishes a day in Wishes of India, with every cracker free.' : 'Publish up to 10 wishes a day in Wishes of the World, with every cracker free.']
       : intent.moment ? ['Loved that show?', 'Premium makes every cracker free and opens every puzzle level with unlimited hints.']
       : intent.hints ? ['Unlimited hints with Premium', 'Never get stuck in Diya Path or Rocket Rush, with every cracker free.']
       : intent.levels ? ['Unlock 1,000 levels each in Diya Path and Rocket Rush', 'Every chapter of both puzzle games opens now, with every cracker free.']
@@ -16774,8 +17120,8 @@
         : intent.view3d ? ['India’s landmarks in 3D', 'Walk the forecourt of all 15 landmarks in 3D and look around as the fireworks burst.']
         : intent.countdown ? ['Every landmark and a drone finale with both names', 'Every cracker free, clean photos and videos, 3D landmarks, AR and 1,000 levels in each puzzle game.']
         : intent.reasons ? ['Ten reasons on every card', 'Premium cards hold up to 10 reasons that turn through after the show.']
-        : intent.scenes ? ['Sacred backgrounds for Diya Path', 'Play before Lakshmi, Ganesha, Balaji, the Golden Temple and more.']
-        : intent.styles ? ['Golden diyas and royal boards', 'Premium dresses Diya Path in gold, with palace, river ghat and temple boards.']
+        : intent.scenes ? ['Sacred backgrounds for Diya Path', abroad() ? 'Play before glowing sacred backgrounds, temples and shrines.' : 'Play before Lakshmi, Ganesha, Balaji, the Golden Temple and more.']
+        : intent.styles ? [abroad() ? 'Golden lamps and royal boards' : 'Golden diyas and royal boards', 'Premium dresses Diya Path in gold, with palace, river ghat and temple boards.']
         : intent.archive ? ['Play every past daily puzzle', 'Missed a day? Premium opens every past Daily Diya and Daily Rocket.']
           : wanted ? [`Light the ${wanted} with Premium`, 'Unlock this cracker and every other Premium cracker whenever you like.']
           : intent.gems ? ['Every cracker free with Premium', 'Finales, cakes and rocket combos need no gems, with unlimited puzzle hints.']
@@ -16879,7 +17225,7 @@
       { id: 'clean', ico: '✨', b: 'No mark, anywhere', s: 'Your photos, videos, Live Sky and live wallpapers stay clean, without our mark.' },
       { id: 'levels', ico: '🧩', b: '1,000 levels each, all open', s: `Diya Path and Rocket Rush: 300 more levels each, every chapter now, and unlimited hints (${gem(PUZZLE_HINT_GEMS)} each without Premium).` },
       { id: 'worlds', ico: '🏛️', b: 'India in 3D, and in your room', s: tv ? 'All 15 landmarks in 3D, and the sacred Diya Path backgrounds.' : 'All 15 landmarks in 3D, AR fireworks, and the sacred Diya Path backgrounds.' },
-      { id: 'wishes', ico: '🎆', b: '10 Public Wishes a day', s: 'Wishes of India writes your loved ones’ names over the whole country: 2 a day free, up to 10 with Premium.' },
+      { id: 'wishes', ico: '🎆', b: '10 Public Wishes a day', s: wishesIndia() ? 'Wishes of India writes your loved ones’ names over the whole country: 2 a day free, up to 10 with Premium.' : 'Wishes of the World writes your loved ones’ names in the sky for players everywhere: 2 a day free, up to 10 with Premium.' },
       { id: 'spirals', ico: '🌀', b: 'Magic Spirals, every gear and pen', s: 'Every ring, bar and big rolling gear, the rainbow pen and 5 signature slots. Without Premium they cost gems.' },
       { id: 'streak', ico: '🔥', b: 'A safer streak', s: 'Miss a day twice a week and keep your streak and its bigger gifts.' },
     ].filter((r) => !(tv && r.tv === false));
@@ -16908,7 +17254,7 @@
     proof.hidden = tried.size < 3;
     if (!proof.hidden) proof.textContent = `You’ve lit ${tried.size} kinds of crackers so far. With Premium, all ${ITEM_ORDER.length} are free.`;
     // Honest urgency: only the real date of Diwali this year (or that it is Diwali week now).
-    const soon = $('#premiumSoon'), dw = festDays(), diwali = dw.find((d) => d.name === 'Diwali');
+    const soon = $('#premiumSoon'), dw = diwaliHere() ? festDays() : [], diwali = dw.find((d) => d.name === 'Diwali');
     const days = diwali ? Math.round((new Date(`${diwali.key}T00:00`) - new Date(`${dayKey()}T00:00`)) / 864e5) : -1;
     const dwNow = festToday() && festSeason().id === 'diwali';
     soon.hidden = !(dwNow || (days > 0 && days <= 21));
@@ -17402,17 +17748,148 @@
     fxLights.length = glowQ.length = 0;
   }
   const diwaliReveal = $('#diwaliReveal');
-  // The sky sign of the chosen festival; a sign that can't load falls back to Diwali's, which is always bundled.
+  // The sky sign of the chosen festival, drawn as neon (no pictures): the greeting in the player's language, a small mark
+  // above it and a swoosh below (New Year adds the coming year). It is drawn once per festival and language onto a
+  // 1600x900 canvas and handed to the reveal's <img>, so the reveal animation, the screen blend and the photo copy
+  // (drawDiwaliReveal) work as they did with the pictures.
+  const SIGN_W = 1600, SIGN_H = 900;
+  let signURL = '', signKey = '', signJob = 0;
+  // Latin greetings (English, German, Spanish, Portuguese, Indonesian) take the script font; other scripts a sans.
+  const signFont = (txt, px) => (/^[\u0000-ɏ\s’!]+$/.test(txt) ? `${px}px "Great Vibes", "Snell Roundhand", cursive` : `600 ${Math.round(px * 0.72)}px Outfit, "Noto Sans", sans-serif`);
+  // One glowing tube: a wide coloured halo, a narrower bright body and a white-hot core, like bent glass.
+  function neonTube(g, col, w, draw) {
+    g.save(); g.lineJoin = g.lineCap = 'round';
+    for (const [lw, blur, stroke, alpha] of [[w * 2.6, w * 5, col, 0.35], [w * 1.3, w * 2.2, col, 0.9], [w * 0.45, w, '#fffaf0', 1]]) {
+      g.globalAlpha = alpha; g.lineWidth = lw; g.strokeStyle = stroke; g.shadowColor = col; g.shadowBlur = blur;
+      draw(); g.stroke();
+    }
+    g.restore();
+  }
+  function neonMark(g, n, cx, cy, s) {
+    const tube = (draw, col = n.b, w = 7) => neonTube(g, col, w, () => { g.beginPath(); draw(); });
+    if (n.mark === 'star' || n.mark === 'moon') { // five-point star (Christmas; Eid's beside its crescent)
+      const sx = n.mark === 'moon' ? cx + s * 0.55 : cx, sy = n.mark === 'moon' ? cy - s * 0.25 : cy, r = n.mark === 'moon' ? s * 0.28 : s * 0.75;
+      tube(() => { for (let i = 0; i <= 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.42 : r; g[i ? 'lineTo' : 'moveTo'](sx + Math.cos(a) * rr, sy + Math.sin(a) * rr); } g.closePath(); }, n.mark === 'moon' ? n.b : n.a);
+    }
+    if (n.mark === 'moon') tube(() => { g.arc(cx - s * 0.1, cy, s * 0.7, Math.PI * 0.32, Math.PI * 1.68); g.arc(cx + s * 0.18, cy - s * 0.05, s * 0.55, Math.PI * 1.55, Math.PI * 0.45, true); g.closePath(); }, n.a);
+    if (n.mark === 'burst') for (const [ox, k] of [[-1, 1], [1, 0.8]]) { // two little firework bursts
+      const bx = cx + ox * s * 1.4, by = cy + (ox < 0 ? 0 : s * 0.25), r = s * 0.62 * k;
+      tube(() => { for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; g.moveTo(bx + Math.cos(a) * r * 0.35, by + Math.sin(a) * r * 0.35); g.lineTo(bx + Math.cos(a) * r, by + Math.sin(a) * r); } }, ox < 0 ? n.b : n.a, 6);
+    }
+    if (n.mark === 'diya') { // an oil lamp and its flame
+      tube(() => { g.moveTo(cx - s * 0.9, cy + s * 0.2); g.quadraticCurveTo(cx, cy + s * 1.05, cx + s * 0.9, cy + s * 0.2); g.closePath(); }, n.b);
+      tube(() => { g.moveTo(cx, cy - s * 0.85); g.quadraticCurveTo(cx + s * 0.38, cy - s * 0.2, cx, cy + s * 0.08); g.quadraticCurveTo(cx - s * 0.38, cy - s * 0.2, cx, cy - s * 0.85); }, n.a, 6);
+    }
+    if (n.mark === 'dots') { // splashes of colour
+      const cols = [n.a, n.b, '#ffe14d', '#9b6bff', '#4dff9a'];
+      cols.forEach((col, i) => { const a = -Math.PI * 0.9 + i * Math.PI * 0.2, r = s * (0.22 + (i % 2) * 0.08); tube(() => g.arc(cx + Math.cos(a) * s * 1.3, cy + Math.sin(a) * s * 0.5 + s * 0.4, r, 0, Math.PI * 2), col, 6); });
+    }
+    if (n.mark === 'lantern') { // a paper lantern with caps and a tassel
+      tube(() => g.ellipse(cx, cy + s * 0.1, s * 0.62, s * 0.5, 0, 0, Math.PI * 2), n.a);
+      tube(() => { g.moveTo(cx - s * 0.3, cy - s * 0.48); g.lineTo(cx + s * 0.3, cy - s * 0.48); g.moveTo(cx - s * 0.3, cy + s * 0.68); g.lineTo(cx + s * 0.3, cy + s * 0.68); g.moveTo(cx, cy - s * 0.48); g.lineTo(cx, cy - s * 0.8); g.moveTo(cx, cy + s * 0.68); g.lineTo(cx, cy + s * 1.05); }, n.b, 5);
+    }
+    if (n.mark === 'heart') { // a big heart and a small one (Valentine's Day, anniversaries)
+      const heart = (hx, hy, r) => { g.moveTo(hx, hy + r * 0.9); g.bezierCurveTo(hx - r * 1.5, hy - r * 0.1, hx - r * 0.7, hy - r * 1.2, hx, hy - r * 0.45); g.bezierCurveTo(hx + r * 0.7, hy - r * 1.2, hx + r * 1.5, hy - r * 0.1, hx, hy + r * 0.9); };
+      tube(() => heart(cx - s * 0.15, cy + s * 0.1, s * 0.7), n.a);
+      tube(() => heart(cx + s * 0.75, cy - s * 0.35, s * 0.32), n.b, 5);
+    }
+    if (n.mark === 'cake') { // a two-tier cake with a candle
+      tube(() => { g.rect(cx - s * 0.8, cy + s * 0.1, s * 1.6, s * 0.65); g.rect(cx - s * 0.5, cy - s * 0.4, s, s * 0.5); }, n.a);
+      tube(() => { g.moveTo(cx, cy - s * 0.4); g.lineTo(cx, cy - s * 0.75); }, n.b, 5);
+      tube(() => { g.moveTo(cx, cy - s * 1.15); g.quadraticCurveTo(cx + s * 0.2, cy - s * 0.9, cx, cy - s * 0.8); g.quadraticCurveTo(cx - s * 0.2, cy - s * 0.9, cx, cy - s * 1.15); }, '#ffd76b', 5);
+    }
+    if (n.mark === 'kite') { // a kite with its cross sticks and a wavy tail (Makar Sankranti)
+      tube(() => { g.moveTo(cx, cy - s * 0.85); g.lineTo(cx + s * 0.6, cy); g.lineTo(cx, cy + s * 0.85); g.lineTo(cx - s * 0.6, cy); g.closePath(); }, n.a);
+      tube(() => { g.moveTo(cx, cy - s * 0.85); g.lineTo(cx, cy + s * 0.85); g.moveTo(cx - s * 0.6, cy); g.lineTo(cx + s * 0.6, cy); }, n.a, 4);
+      tube(() => { g.moveTo(cx, cy + s * 0.85); g.bezierCurveTo(cx + s * 0.5, cy + s * 1.1, cx - s * 0.5, cy + s * 1.3, cx + s * 0.3, cy + s * 1.55); }, n.b, 5);
+    }
+    if (n.mark === 'flower') { // six petals round a centre (Onam, Ganesh Chaturthi, Raksha Bandhan)
+      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; tube(() => g.ellipse(cx + Math.cos(a) * s * 0.45, cy + Math.sin(a) * s * 0.45, s * 0.32, s * 0.18, a, 0, Math.PI * 2), n.a, 5); }
+      tube(() => g.arc(cx, cy, s * 0.17, 0, Math.PI * 2), n.b, 5);
+    }
+    if (n.mark === 'pot') { // the Pongal pot boiling over
+      tube(() => { g.moveTo(cx - s * 0.45, cy - s * 0.1); g.bezierCurveTo(cx - s * 1.0, cy + s * 0.5, cx - s * 0.5, cy + s * 0.95, cx, cy + s * 0.95); g.bezierCurveTo(cx + s * 0.5, cy + s * 0.95, cx + s * 1.0, cy + s * 0.5, cx + s * 0.45, cy - s * 0.1); g.closePath(); }, n.b);
+      tube(() => { for (const [ox, r] of [[-0.35, 0.22], [0, 0.3], [0.35, 0.22]]) { g.moveTo(cx + s * (ox + r), cy - s * 0.25); g.arc(cx + s * ox, cy - s * 0.25, s * r, 0, Math.PI, true); } }, n.a, 5);
+    }
+    if (n.mark === 'flag') { // a waving tricolour with its wheel (Republic Day, Independence Day); National Day's own stripes have no wheel
+      const wave = (y) => { g.moveTo(cx - s, cy + y); g.bezierCurveTo(cx - s * 0.4, cy + y - s * 0.25, cx + s * 0.3, cy + y + s * 0.25, cx + s, cy + y - s * 0.05); };
+      const [top, mid, low] = n.stripes || ['#ff9a3c', '#ffffff', '#3ddc84'];
+      tube(() => wave(-s * 0.4), top, 7); tube(() => wave(0), mid, 6); tube(() => wave(s * 0.4), low, 7);
+      if (!n.stripes) tube(() => g.arc(cx, cy, s * 0.13, 0, Math.PI * 2), '#6b8cff', 3);
+      else tube(() => { g.moveTo(cx - s * 1.08, cy - s * 0.7); g.lineTo(cx - s * 1.08, cy + s * 1.05); }, mid, 4); // its pole
+    }
+    if (n.mark === 'menorah') { // Hanukkah: nine branches in nested arcs, the middle candle higher, and nine flames
+      const top = cy - s * 0.45;
+      tube(() => { for (let k = 1; k <= 4; k++) { const r = s * 0.24 * k; g.moveTo(cx + r, top); g.arc(cx, top, r, 0, Math.PI); } g.moveTo(cx, top - s * 0.22); g.lineTo(cx, cy + s * 0.85); g.moveTo(cx - s * 0.5, cy + s * 0.85); g.lineTo(cx + s * 0.5, cy + s * 0.85); }, n.a, 5);
+      tube(() => { for (let k = -4; k <= 4; k++) { const fx = cx + k * s * 0.24, fy = (k ? top : top - s * 0.22) - s * 0.08; g.moveTo(fx, fy - s * 0.24); g.quadraticCurveTo(fx + s * 0.1, fy - s * 0.06, fx, fy); g.quadraticCurveTo(fx - s * 0.1, fy - s * 0.06, fx, fy - s * 0.24); } }, n.b, 4);
+    }
+    if (n.mark === 'fire') { // a bonfire: two flames over crossed logs (Lohri)
+      tube(() => { g.moveTo(cx - s * 0.7, cy + s * 0.9); g.lineTo(cx + s * 0.7, cy + s * 0.55); g.moveTo(cx + s * 0.7, cy + s * 0.9); g.lineTo(cx - s * 0.7, cy + s * 0.55); }, n.b, 6);
+      tube(() => { g.moveTo(cx, cy - s * 0.9); g.quadraticCurveTo(cx + s * 0.6, cy - s * 0.1, cx, cy + s * 0.5); g.quadraticCurveTo(cx - s * 0.6, cy - s * 0.1, cx, cy - s * 0.9); }, n.a);
+      tube(() => { g.moveTo(cx, cy - s * 0.3); g.quadraticCurveTo(cx + s * 0.28, cy + s * 0.1, cx, cy + s * 0.42); g.quadraticCurveTo(cx - s * 0.28, cy + s * 0.1, cx, cy - s * 0.3); }, '#ffe14d', 5);
+    }
+  }
+  // Draws the sign for f; resolves to an object URL of a transparent PNG.
+  async function drawNeonSign(f) {
+    const n = f.neon, greet = window.LUTSLang ? LUTSLang.t(f.greet) : f.greet;
+    const c = document.createElement('canvas'); c.width = SIGN_W; c.height = SIGN_H;
+    // drawn on the CPU: a GPU canvas in some Android WebViews lost a sign's letters between drawing and toBlob
+    const g = c.getContext('2d', { willReadFrequently: true });
+    // the greeting on one line, or split at the middle space when it does not fit
+    let px = 230, lines = [greet];
+    // the script font's space is a hairline, so its words get a wider gap (measured the same way they are drawn)
+    const setFont = (p) => { g.font = signFont(greet, p); if ('wordSpacing' in g) g.wordSpacing = /Great Vibes/.test(g.font) ? `${Math.round(p * 0.28)}px` : '0px'; };
+    const fits = (ls, p) => { setFont(p); return ls.every((l) => g.measureText(l).width <= SIGN_W * 0.86); };
+    while (px > 160 && !fits(lines, px)) px -= 10; // one line while it can stay large
+    if (!fits(lines, px)) {
+      const words = greet.split(' ');
+      if (words.length > 1) { const mid = Math.ceil(words.length / 2); lines = [words.slice(0, mid).join(' '), words.slice(mid).join(' ')]; px = 190; }
+      while (px > 60 && !fits(lines, px)) px -= 10;
+    }
+    setFont(px); g.textAlign = 'center'; g.textBaseline = 'middle';
+    const lineH = px * (lines.length > 1 ? 0.95 : 1), top = SIGN_H * 0.5 - (lines.length - 1) * lineH / 2 + 30;
+    neonMark(g, n, SIGN_W / 2, top - lineH * 0.5 - 175, 95);
+    lines.forEach((l, i) => neonTube(g, n.a, Math.max(3, px / 34), () => { g.beginPath(); g.strokeText(l, SIGN_W / 2, top + i * lineH); g.beginPath(); }));
+    // strokeText draws while each pass is set up (neonTube strokes an empty path afterwards); a soft fill warms the glass
+    g.save(); g.globalAlpha = 0.25; g.fillStyle = n.a; lines.forEach((l, i) => g.fillText(l, SIGN_W / 2, top + i * lineH)); g.restore();
+    const baseY = top + (lines.length - 1) * lineH + lineH * 0.62;
+    if (n.year) { // the coming year (from October, next year's)
+      const d = new Date(), yr = d.getFullYear() + (d.getMonth() >= 9 ? 1 : 0);
+      g.font = '700 120px Cinzel, Georgia, serif'; if ('wordSpacing' in g) g.wordSpacing = '0px';
+      neonTube(g, n.b, 4, () => { g.beginPath(); g.strokeText(String(yr), SIGN_W / 2, Math.min(SIGN_H - 80, baseY + 70)); g.beginPath(); });
+    } else {
+      neonTube(g, n.b, 5, () => { g.beginPath(); g.moveTo(SIGN_W * 0.3, baseY + 40); g.quadraticCurveTo(SIGN_W * 0.5, baseY + 90, SIGN_W * 0.7, baseY + 30); });
+    }
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    return blob ? URL.createObjectURL(blob) : c.toDataURL('image/png');
+  }
   function setRevealSign() {
-    const img = diwaliReveal && diwaliReveal.querySelector('img'), src = festivalNow().sign;
-    if (!img || img.getAttribute('src') === src) return;
-    img.onerror = () => { img.onerror = null; img.src = FESTIVALS.diwali.sign; };
-    img.src = src;
+    const img = diwaliReveal && diwaliReveal.querySelector('img');
+    const key = `${settings.festival}|${settings.festivalText}|${document.documentElement.lang}`;
+    if (!img || key === signKey) return;
+    signKey = key; const job = ++signJob, f = festivalNow();
+    // the script and sans fonts must be in before the canvas draws with them
+    const FONTS = ['230px "Great Vibes"', '600 140px Outfit', '700 120px Cinzel'];
+    const loading = document.fonts && document.fonts.load ? Promise.all(FONTS.map((x) => document.fonts.load(x))) : Promise.resolve();
+    const ready = Promise.race([loading, new Promise((r) => setTimeout(r, 2500))]);
+    ready.catch(() => {}).then(() => drawNeonSign(f)).then((url) => {
+      if (job !== signJob) { if (url.startsWith('blob:')) URL.revokeObjectURL(url); return; }
+      if (signURL.startsWith('blob:')) URL.revokeObjectURL(signURL);
+      signURL = url; img.src = url; img.dataset.festival = settings.festival;
+      // drawn before slow fonts arrived (the website on a slow line): draw it again once they are in
+      if (document.fonts && !FONTS.every((x) => document.fonts.check(x))) loading.then(() => { if (job === signJob) { signKey = ''; setRevealSign(); } }).catch(() => {});
+    }).catch(() => {
+      // a sign that could not be drawn must not leave the previous festival's greeting showing
+      if (job !== signJob) return;
+      signKey = ''; img.removeAttribute('src'); delete img.dataset.festival;
+      if (signURL.startsWith('blob:')) URL.revokeObjectURL(signURL); signURL = '';
+    });
   }
   setRevealSign();
   // Returns how long the reveal takes, in seconds, so the launch can wait for it.
+  // The sign stays up long enough to read (4.8 s), and the camera holds in the sky for most of it (see RETURNING).
   function showDiwaliReveal() {
-    const dur = reduceMotion() ? 2.2 : 3.4;
+    const dur = reduceMotion() ? 3.4 : 4.8;
     diwaliReveal.hidden = true;
     diwaliReveal.classList.remove('play');
     diwaliReveal.style.setProperty('--reveal-dur', `${dur}s`);
@@ -17517,11 +17994,12 @@
     const spent = !picture && !shells.length && gameTime >= directorUntil && (stars.length + sparks.length < 25 || s.since >= 1.6);
     if (launch.state === 'FADING' && (s.skip || (spent && s.since >= 0.3))) {
       s.returnFrom = { ...camera };
-      // Sky crackers end on Happy Diwali; the camera holds a moment while it shows, then glides back down.
+      // Sky crackers end on the festival's sign; the camera holds in the sky while it is read, then glides back down
+      // as it fades (a tap skips it).
       // A country picture skips that card: it sits in the same sky as the bird and hides the wings.
       if (!s.ground && !s.writing && mode === 'play' && !rush.on) {
         if (s.pictureUntil) s.hold = s.skip ? 0 : 0.45;
-        else { showDiwaliReveal(); s.hold = s.skip ? 0 : 0.8; }
+        else { const d = showDiwaliReveal(); s.hold = s.skip ? 0 : d * 0.78; }
       }
       // 8-bit destination-out stalls at 1-2/255 and leaves a ghost of the show: wipe it once the sky is empty.
       if (!stars.length && !sparks.length) ctx.clearRect(0, 0, W, H);

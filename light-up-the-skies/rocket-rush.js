@@ -9,6 +9,8 @@
 // same way from the day's seed. The rules and the generator have no DOM, so the tests and the tool load this file in Node.
 (function (root) {
   'use strict';
+  // Numbers in the player's own style (1,00,000 in India, 100,000 elsewhere): country.js in the game; India's otherwise.
+  const numFmt = (n) => (root && root.LUTSCountry ? root.LUTSCountry.num(n) : Number(n).toLocaleString('en-IN'));
   // Directions: up, right, down, left.
   const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
   const ARROWS = 'URDL';
@@ -546,8 +548,8 @@
     if (!D || !run || !current) return;
     const name = D.savedName(), score = run.score;
     const link = D.link(`rrvs=${D.encode({ n: name, id: current.id, d: current.daily ? current.day : '', s: score })}`);
-    const text = `🚀 I scored ${score.toLocaleString('en-IN')} on ${levelName(current)} in Rocket Rush. Can you beat it? Same board:`;
-    const blob = D.card({ art: 'assets/menu/rocket-rush.png', kicker: name ? `${name} challenges you` : 'Rocket Rush challenge', title: levelName(current), big: score.toLocaleString('en-IN'), line: 'Rocket Rush · same board' });
+    const text = `🚀 I scored ${numFmt(score)} on ${levelName(current)} in Rocket Rush. Can you beat it? Same board:`;
+    const blob = D.card({ art: 'assets/menu/rocket-rush.png', kicker: name ? `${name} challenges you` : 'Rocket Rush challenge', title: levelName(current), big: numFmt(score), line: 'Rocket Rush · same board' });
     D.share({ title: 'Rocket Rush challenge', text, url: link, blob, name: 'rocket-rush-challenge.png', src: 'rrvs' });
   }
   function readVs() {
@@ -589,7 +591,7 @@
     el.root.classList.remove('showing');
     el.play.hidden = false;
     $('#rrLevelName').textContent = levelName(lv);
-    const dare = vs && vs.id === lv.id ? `Beat ${vs.n || 'your friend'}: ${vs.s.toLocaleString('en-IN')} points` : ''; // (a friend's challenge)
+    const dare = vs && vs.id === lv.id ? `Beat ${vs.n || 'your friend'}: ${numFmt(vs.s)} points` : ''; // (a friend's challenge)
     const tip = dare || (!lv.daily && lv.world === 0 && lv.index < TUTORIAL.length ? TUTORIAL[lv.index] : '');
     $('#rrTip').textContent = tip;
     $('#rrTip').hidden = !tip;
@@ -622,7 +624,7 @@
   function changed() {
     const r = run;
     $('#rrWave').textContent = r.waves > 1 ? `Wave ${r.waveNo + 1}/${r.waves}` : '';
-    $('#rrScore').textContent = `Score ${r.score.toLocaleString('en-IN')}`;
+    $('#rrScore').textContent = `Score ${numFmt(r.score)}`;
     $('#rrPar').textContent = `Par ${current.par} s`;
     showClock(true);
     $('#rrHints').textContent = isPremium() ? '∞' : prog.hints > 0 ? String(prog.hints) : `💎${game() ? game().hintCost() : 10}`; // past the free ones, a hint costs gems
@@ -805,7 +807,7 @@
       $('#rrResTitle').textContent = stars === 3 ? 'Perfect sky!' : stars === 2 ? 'Flawless launch!' : 'Sky cleared!';
       $('#rrResStars').textContent = starText(stars);
       $('#rrResLine').textContent = stars === 1 ? 'Clear it with no mistakes for 2 stars'
-        : stars === 2 ? `No mistakes in under ${current.par} s for 3 stars` : newBest ? `New best: ${r.score.toLocaleString('en-IN')}`
+        : stars === 2 ? `No mistakes in under ${current.par} s for 3 stars` : newBest ? `New best: ${numFmt(r.score)}`
         : r.bestChain > 1 ? `Cleared in ${Math.round(secs)} s · best chain ×${r.bestChain}` : `Cleared in ${Math.round(secs)} s`;
       $('#rrResGain').textContent = gain ? `💎 +${gain}` : '';
       const g = game();
@@ -818,7 +820,7 @@
       $('#rrAgain').textContent = 'Play again';
       if (vs && vs.id === current.id) { // against a friend's score
         const d = r.score - vs.s;
-        $('#rrResLine').textContent = d > 0 ? `You beat ${vs.n || 'your friend'} by ${d.toLocaleString('en-IN')} points!` : d === 0 ? `A tie with ${vs.n || 'your friend'}!` : `${vs.n || 'Your friend'} scored ${(-d).toLocaleString('en-IN')} more. Try again!`;
+        $('#rrResLine').textContent = d > 0 ? `You beat ${vs.n || 'your friend'} by ${numFmt(d)} points!` : d === 0 ? `A tie with ${vs.n || 'your friend'}!` : `${vs.n || 'Your friend'} scored ${numFmt(-d)} more. Try again!`;
       }
     }
     $('#rrChallenge').hidden = !!a.fail;
@@ -1240,7 +1242,7 @@
     if (g) { g.resume(); g.enter(); }
     el.root.hidden = false;
     document.body.classList.add('rr-open');
-    for (const x of el.root.querySelectorAll('[data-gems]')) x.textContent = g ? g.gems().toLocaleString('en-IN') : '';
+    for (const x of el.root.querySelectorAll('[data-gems]')) x.textContent = g ? numFmt(g.gems()) : '';
     if (isDaily) play(daily()); else showMap();
     if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
   }

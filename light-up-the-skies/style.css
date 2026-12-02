@@ -1789,7 +1789,7 @@ button.bcal-cell:hover { background: rgba(255, 210, 122, .1); }
 .bcal-day[hidden] { display: none; }
 .bcal-day-box {
   width: min(520px, 100%); max-height: 78%; overflow: auto; display: flex; flex-direction: column; gap: 12px;
-  padding: 16px 16px max(18px, env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0;
+  padding: 16px 16px max(18px, var(--safe-b)); border-radius: 22px 22px 0 0;
   background: linear-gradient(170deg, rgba(48, 32, 70, .97), rgba(16, 11, 34, .98)); border: 1px solid rgba(255, 210, 122, .3); border-bottom: 0;
   box-shadow: 0 -12px 40px rgba(0, 0, 0, .45); animation: bcal-rise .22s ease-out;
 }
@@ -3304,7 +3304,7 @@ body.chor #modeTabs, body.chor #worldStrip, body.chor #sceneBar, body.chor #shap
 .chor-hud { position: fixed; inset: 0; z-index: 30; pointer-events: none; font-family: Outfit, sans-serif; color: #fff4dc; }
 .chor-hud[hidden] { display: none; }
 .chor-hud button { pointer-events: auto; font: inherit; color: inherit; cursor: pointer; }
-.chor-top { position: absolute; top: calc(env(safe-area-inset-top) + 64px); left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: baseline;
+.chor-top { position: absolute; top: calc(var(--safe-t) + 64px); left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: baseline;
   padding: 6px 14px; border-radius: 999px; background: rgba(20, 12, 34, 0.72); border: 1px solid rgba(255, 196, 110, 0.35); white-space: nowrap; font-size: 13px; }
 .chor-top b { color: #ffc46e; font-size: 15px; }
 .chor-hud.loading .chor-top::after { content: '· the street is loading'; opacity: 0.7; }
@@ -3324,9 +3324,9 @@ body.chor #modeTabs, body.chor #worldStrip, body.chor #sceneBar, body.chor #shap
 .chor-stash.rare::after { content: '💎'; }
 .chor-stash.far { opacity: 0.45; animation: none; }
 @keyframes chor-glow { to { box-shadow: 0 0 30px rgba(255, 190, 90, 1); } }
-.chor-bottom { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 86px); display: flex; flex-direction: column; gap: 8px; align-items: center; padding: 0 16px; }
+.chor-bottom { position: absolute; left: 0; right: 0; bottom: calc(var(--safe-b) + 86px); display: flex; flex-direction: column; gap: 8px; align-items: center; padding: 0 16px; }
 .chor-bag, .chor-views { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
-.chor-views { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 100px); padding: 0 16px; }
+.chor-views { position: absolute; left: 0; right: 0; top: calc(var(--safe-t) + 100px); padding: 0 16px; }
 .chor-slot { min-width: 84px; padding: 8px 10px; border-radius: 12px; text-align: center; font-size: 12px; background: rgba(20, 12, 34, 0.6); border: 1px dashed rgba(255, 244, 220, 0.3); opacity: 0.7; pointer-events: auto; }
 .chor-slot.full { border: 1px solid #ffc46e; background: rgba(120, 50, 10, 0.8); opacity: 1; font-weight: 600; }
 .chor-views button { padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(255, 244, 220, 0.3); background: rgba(20, 12, 34, 0.72); font-size: 13px; }
@@ -3359,7 +3359,7 @@ body.chor #modeTabs, body.chor #worldStrip, body.chor #sceneBar, body.chor #shap
 @keyframes chor-hot { to { opacity: 0.55; } }
 .chor-hud.caught::before { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 120px rgba(255, 40, 40, 0.7); animation: chor-soot 1.8s ease-out forwards; }
 .chor-walk { font-weight: 700; border-color: #7fd3ff !important; }
-.chor-stick { position: absolute; left: 6px; width: 168px; height: 168px; bottom: calc(env(safe-area-inset-bottom) + 150px); pointer-events: auto; touch-action: none; } /* only its corner: the rest of the screen looks around and taps crackers */
+.chor-stick { position: absolute; left: 6px; width: 168px; height: 168px; bottom: calc(var(--safe-b) + 150px); pointer-events: auto; touch-action: none; } /* only its corner: the rest of the screen looks around and taps crackers */
 .chor-stick[hidden] { display: none; }
 .chor-stick i { position: absolute; left: 0; top: 0; border-radius: 50%; opacity: 0; transition: opacity 0.15s; }
 .chor-stick .base { width: 112px; height: 112px; border: 2px solid rgba(255, 244, 220, 0.45); background: rgba(20, 12, 34, 0.35); }
@@ -3389,7 +3389,7 @@ body.chor #modeTabs, body.chor #worldStrip, body.chor #sceneBar, body.chor #shap
    right, above the bag. */
 body.chor #dock { padding: 0; min-height: 0; background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; pointer-events: none; }
 body.chor #dock > :not(#lighterHolder) { display: none !important; }
-body.chor #lighterHolder { position: fixed; z-index: 31; right: 14px; bottom: calc(env(safe-area-inset-bottom) + 150px); pointer-events: auto; }
+body.chor #lighterHolder { position: fixed; z-index: 31; right: 14px; bottom: calc(var(--safe-b) + 150px); pointer-events: auto; }
 .chor-stash em { position: absolute; right: -8px; top: -9px; padding: 1px 5px; border-radius: 99px; font: 700 10px/1.4 Outfit, sans-serif; font-style: normal;
   background: #2a1640; color: #ffe08a; border: 1px solid rgba(255, 210, 122, 0.6); white-space: nowrap; }
 .chor-stash.heist { width: 54px; height: 54px; border-color: #ff8a3c; box-shadow: 0 0 22px rgba(255, 120, 40, 0.9); }
@@ -3406,7 +3406,7 @@ body.chor #lighterHolder { position: fixed; z-index: 31; right: 14px; bottom: ca
 
 /* ---------- Pataka Chor on a phone: a HUD in the corners, the street in the middle ---------- */
 body.chor #btnAR { display: none !important; } /* no AR on the bazaar street */
-.chor-hud { --g: 12px; --top: calc(env(safe-area-inset-top) + 66px); }
+.chor-hud { --g: 12px; --top: calc(var(--safe-t) + 66px); }
 .chor-top { left: var(--g); right: var(--g); transform: none; top: var(--top); display: flex; justify-content: space-between; align-items: flex-start;
   gap: 8px; padding: 0; background: none; border: 0; white-space: normal; }
 .chor-stat { display: grid; grid-template-columns: auto auto; column-gap: 8px; row-gap: 4px; align-items: center; padding: 8px 12px; border-radius: 16px;
@@ -3430,7 +3430,7 @@ body.chor #btnAR { display: none !important; } /* no AR on the bazaar street */
 .chor-views button { flex: none; scroll-snap-align: start; padding: 7px 12px; font-size: 12px; white-space: nowrap; }
 .chor-sep { flex: none; width: 1px; align-self: stretch; margin: 4px 2px; background: rgba(255, 244, 220, 0.2); }
 /* The bag: picture slots in a row at the bottom; empty ones a quiet outline. */
-.chor-bottom { bottom: calc(env(safe-area-inset-bottom) + 84px); gap: 6px; padding: 0 var(--g); }
+.chor-bottom { bottom: calc(var(--safe-b) + 84px); gap: 6px; padding: 0 var(--g); }
 .chor-bag { flex-wrap: nowrap !important; gap: 8px !important; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding: 2px; }
 .chor-slot { flex: none; min-width: 0; width: 62px; height: 64px; padding: 4px; display: grid; grid-template-rows: 1fr auto; place-items: center; border-radius: 16px;
   background: rgba(16, 9, 28, 0.55); border: 1.5px dashed rgba(255, 244, 220, 0.22); opacity: 1; }
@@ -3442,13 +3442,13 @@ body.chor #btnAR { display: none !important; } /* no AR on the bazaar street */
 .chor-tip { font-size: 11px; padding: 4px 10px; border-radius: 99px; background: rgba(16, 9, 28, 0.6); transition: opacity 0.6s; }
 .chor-hud.tip-gone .chor-tip { opacity: 0; }
 /* The sparkler waits at the right edge, clear above the bag. */
-body.chor #lighterHolder { bottom: calc(env(safe-area-inset-bottom) + 182px) !important; right: var(--g, 12px) !important; transform: scale(0.9); transform-origin: bottom right; }
+body.chor #lighterHolder { bottom: calc(var(--safe-b) + 182px) !important; right: var(--g, 12px) !important; transform: scale(0.9); transform-origin: bottom right; }
 /* Centred only when the row fits: a centred row that overflows hides its first buttons past the left edge. */
 @media (min-width: 700px) and (min-height: 541px) { .chor-views { justify-content: center !important; } }
 body.chor #btnFire.chor-idle { opacity: 0.55; }
-.chor-hud { --top: calc(env(safe-area-inset-top) + 80px); }
+.chor-hud { --top: calc(var(--safe-t) + 80px); }
 /* Messages sit just above the bag here, clear of the status and the viewpoints at the top. */
-body.chor #toast { top: auto !important; bottom: calc(env(safe-area-inset-bottom) + 236px) !important; }
+body.chor #toast { top: auto !important; bottom: calc(var(--safe-b) + 236px) !important; }
 
 .chor-slot.tool i { font-style: normal; font-size: 20px; }
 .chor-slot.tool em { position: absolute; top: -6px; right: -6px; min-width: 18px; padding: 0 4px; border-radius: 99px; font: 700 10px/18px Outfit, sans-serif; font-style: normal; background: #7fd3ff; color: #08203a; }
@@ -3488,7 +3488,7 @@ body.chor .hud .actions { margin-right: 54px; }
    a round Fire button in the bottom corner with the sparkler just above it. Top centre: the viewpoints, in one row
    between the two corners. Bottom centre: the bag, and messages just above it. Nothing in the middle third. */
 @media (orientation: landscape) and (max-height: 540px) {
-  .chor-hud { --g: 12px; --top: calc(env(safe-area-inset-top) + 62px); --side: calc(var(--g) + env(safe-area-inset-left)); --rside: calc(var(--g) + env(safe-area-inset-right)); }
+  .chor-hud { --g: 12px; --top: calc(var(--safe-t) + 62px); --side: calc(var(--g) + env(safe-area-inset-left)); --rside: calc(var(--g) + env(safe-area-inset-right)); }
   .chor-top { left: var(--side); right: var(--rside); top: var(--top); }
   .chor-stat { flex: none; width: 176px; padding: 6px 10px; }
   .chor-stat .chor-score { font-size: 19px; }
@@ -3499,17 +3499,17 @@ body.chor .hud .actions { margin-right: 54px; }
     mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 24px), transparent 100%); -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 24px), transparent 100%); }
   .chor-views button { padding: 6px 11px; font-size: 11.5px; }
   /* The bag along the bottom middle; its how-to is the slots themselves here. */
-  .chor-bottom { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 10px); padding: 0; width: max-content; max-width: 46vw; }
+  .chor-bottom { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(var(--safe-b) + 10px); padding: 0; width: max-content; max-width: 46vw; }
   .chor-tip { display: none; }
   .chor-slot { width: 56px; height: 58px; border-radius: 14px; }
   .chor-slot img { width: 30px; height: 30px; }
   /* The joystick's pad: the lower left, under the score card. */
   .chor-stick { left: 0; width: 34%; top: calc(var(--top) + 76px); bottom: 0; }
   /* Fire: a round button in the bottom-right corner, the sparkler waiting just above it. */
-  body.chor #btnFire { position: fixed; right: calc(var(--g, 12px) + env(safe-area-inset-right) + 4px); bottom: calc(env(safe-area-inset-bottom) + 12px); left: auto; width: 96px; height: 96px;
+  body.chor #btnFire { position: fixed; right: calc(var(--g, 12px) + env(safe-area-inset-right) + 4px); bottom: calc(var(--safe-b) + 12px); left: auto; width: 96px; height: 96px;
     min-height: 0; padding: 10px; border-radius: 50%; font-size: 13px; line-height: 1.15; white-space: normal; text-align: center; z-index: 32; box-shadow: 0 10px 30px rgba(255, 120, 60, 0.35); }
-  body.chor #lighterHolder { right: calc(12px + env(safe-area-inset-right) + 22px) !important; bottom: calc(env(safe-area-inset-bottom) + 118px) !important; transform: scale(0.85); }
-  body.chor #toast { bottom: calc(env(safe-area-inset-bottom) + 84px) !important; max-width: min(420px, 46vw); }
+  body.chor #lighterHolder { right: calc(12px + env(safe-area-inset-right) + 22px) !important; bottom: calc(var(--safe-b) + 118px) !important; transform: scale(0.85); }
+  body.chor #toast { bottom: calc(var(--safe-b) + 84px) !important; max-width: min(420px, 46vw); }
   /* Cards: a little shorter, so they fit the short screen. */
   .chor-sheet .chor-card, .chor-result .chor-card { max-height: calc(var(--app-h, 100vh) - 76px); width: min(440px, 100%); }
 }
@@ -4030,7 +4030,7 @@ html:not(.tv) .chor-marks .chor-stash.live { touch-action: none; z-index: 5; bor
 /* The markers' full-resolution layer (chor.js drawMarks): over the 3D view, under the buttons */
 .chor-mcv { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
 /* Pataka Chor's street race, in the home screen's jewel-night style: the running clock, and the result sheet */
-.chor-race { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 204px); /* under the top bar and the scrolling bar */ transform: translateX(-50%); z-index: 4; padding: 7px 16px; border-radius: 999px;
+.chor-race { position: absolute; left: 50%; top: calc(var(--safe-t) + 204px); /* under the top bar and the scrolling bar */ transform: translateX(-50%); z-index: 4; padding: 7px 16px; border-radius: 999px;
   background: var(--jn-case); border: 1px solid var(--jn-rim-2); box-shadow: var(--jn-shine), 0 0 22px -6px rgba(255, 176, 70, .9); color: #ffe6a8; font: 700 15px/1.2 Outfit, sans-serif; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* The clue line wraps inside the screen (Tamil's 'Clue 1/3 · light the dark patch' ran 24px off both edges at 360px) */
 .chor-race { width: max-content; max-width: calc(100vw - 24px); white-space: normal !important; text-align: center; box-sizing: border-box; }
@@ -4771,7 +4771,7 @@ body.premium .rec-mark { display: none !important; }
 /* The painted badge jewels keep their own look over the gold pill above */
 #intro .home-tile .tile-badge.tile-gem { padding: 0; background: none; box-shadow: none !important; top: 6px; right: 6px; }
 /* Nataraja Rescue: the hero cue on the run, and the stars on the result card. */
-.chor-hero-cue { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 250px); transform: translateX(-50%); z-index: 5; padding: 8px 16px; border-radius: 12px; font-weight: 900; color: #fff3c4; background: rgba(120, 30, 10, .88); border: 1px solid #ff9a3c; box-shadow: 0 0 24px rgba(255, 140, 40, .8); max-width: calc(100vw - 32px); white-space: normal; text-align: center; animation: chor-hero-cue 2.2s ease-out forwards; pointer-events: none; }
+.chor-hero-cue { position: absolute; left: 50%; top: calc(var(--safe-t) + 250px); transform: translateX(-50%); z-index: 5; padding: 8px 16px; border-radius: 12px; font-weight: 900; color: #fff3c4; background: rgba(120, 30, 10, .88); border: 1px solid #ff9a3c; box-shadow: 0 0 24px rgba(255, 140, 40, .8); max-width: calc(100vw - 32px); white-space: normal; text-align: center; animation: chor-hero-cue 2.2s ease-out forwards; pointer-events: none; }
 @keyframes chor-hero-cue { 0% { opacity: 0; transform: translateX(-50%) scale(1.3); } 12% { opacity: 1; transform: translateX(-50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
 .chor-stars { margin: 4px 0; font-size: 1.9rem; letter-spacing: 4px; color: #ffd27a; text-shadow: 0 0 12px rgba(255, 160, 40, .8); text-align: center; }
 .chor-stars-why { margin: 0 0 8px; padding: 0; list-style: none; font-size: .82rem; color: #ffd9b0; text-align: center; }
@@ -4796,7 +4796,7 @@ body.premium .rec-mark { display: none !important; }
 .chor-hud.story .chor-stat .chor-count { font-size: 12px; color: #ffe08a; font-weight: 700; }
 @media (orientation: portrait) {
   /* chor.js placeHint measures the pill, the powers column, the joystick and the bag: the hint fits between them. */
-  body.chor.chor-story #toast { top: var(--chor-hint-top, calc(env(safe-area-inset-top) + 246px)) !important; bottom: auto !important; left: 12px; right: var(--chor-hint-right, 76px);
+  body.chor.chor-story #toast { top: var(--chor-hint-top, calc(var(--safe-t) + 246px)) !important; bottom: auto !important; left: 12px; right: var(--chor-hint-right, 76px);
     transform: none !important; max-width: none; width: auto; max-height: var(--chor-hint-maxh, 72px); min-height: 0; padding: 7px 12px; border-radius: 16px;
     font-size: .78rem; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 }
@@ -5346,6 +5346,32 @@ body.gears-open:not(.gears-launch) :is(#sky, #flightClouds, #moon, #fx, #city, #
 .wish-watch { width: 100%; min-height: 56px; font-size: 1.05rem; box-shadow: 0 10px 24px -12px rgba(255, 140, 60, .95); }
 .wish-form { display: grid; gap: 10px; min-width: 0; padding: 14px; border-radius: 16px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line); }
 .wish-own[hidden] { display: none; }
+.wish-stars { display: grid; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.wish-stars[hidden], .wish-star-chosen[hidden], .wish-star-picker[hidden], .wish-board[hidden] { display: none; }
+.wish-star-chosen { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 6px 6px 12px; border-radius: 12px; border: 1px solid #ffe7b0; background: rgba(255, 190, 90, .14); }
+.wish-star-name { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wish-star-x { width: 40px; height: 40px; border: 0; border-radius: 10px; background: rgba(0, 0, 0, .25); color: #ffe7b0; font-size: 1rem; }
+.wish-star-today { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.wish-star-today::-webkit-scrollbar { display: none; }
+.wish-star-picker { display: grid; gap: 8px; }
+#starSearch { min-height: 44px; padding: 8px 12px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(0, 0, 0, .3); color: #fff; font: 600 1rem Outfit, system-ui, sans-serif; }
+.wish-star-cats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.wish-star-cats::-webkit-scrollbar { display: none; }
+.wish-star-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; overscroll-behavior: contain; }
+.wish-star-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 12px; border-radius: 12px; border: 1px solid rgba(255, 214, 140, .22); background: rgba(0, 0, 0, .22); color: #fff; text-align: left; font: inherit; }
+.wish-star-row span { flex: 1; min-width: 0; display: grid; }
+.wish-star-row b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wish-star-row small { color: #ffd7a8; font-size: .75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wish-star-row i { font-style: normal; color: #ffe7b0; font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wish-board { display: grid; gap: 6px; }
+.wish-board .label { margin: 0; }
+.wish-board-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; counter-reset: wb; }
+.wish-board-list li { counter-increment: wb; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; border-radius: 10px; background: rgba(255, 255, 255, .04); }
+.wish-board-list li::before { content: counter(wb); width: 22px; color: #ffcf6b; font-weight: 800; text-align: center; }
+.wish-board-list li b { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wish-board-list li i { font-style: normal; color: #ffe7b0; font-variant-numeric: tabular-nums; }
+.wish-board-list .empty::before { content: ''; width: 0; }
+.wish-star-note { opacity: .75; }
 .wish-own-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .wish-own-head .label { margin: 0; }
 .wish-new { border: 0; background: none; color: #ffe7b0; font: 700 .85rem Outfit, system-ui, sans-serif; min-height: 36px; padding: 4px 2px; }
@@ -5659,8 +5685,18 @@ body.countdown-on #btnShareShow, body.countdown-on #btnRec { display: none; }
 
 /* Midnight Wave (game.js waveTick): the next city's midnight, top centre over Live Sky */
 /* At the bottom, above the brand mark: the top of the sky is where the finale writes the year and the greeting. */
-.wave-box { position: fixed; z-index: 40; bottom: calc(env(safe-area-inset-bottom, 0px) + 120px); left: 50%; transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; background: rgba(10, 12, 34, .72); border: 1px solid rgba(255, 211, 107, .45); color: #fff4e0; font: 600 .92rem/1.2 var(--ui, system-ui); letter-spacing: .01em; white-space: nowrap; pointer-events: none; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); font-variant-numeric: tabular-nums; }
+.wave-box { position: fixed; z-index: 40; bottom: calc(var(--safe-b) + 120px); left: 50%; transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; background: rgba(10, 12, 34, .72); border: 1px solid rgba(255, 211, 107, .45); color: #fff4e0; font: 600 .92rem/1.2 var(--ui, system-ui); letter-spacing: .01em; white-space: nowrap; pointer-events: none; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); font-variant-numeric: tabular-nums; }
 .wave-box[hidden] { display: none; }
+/* Its second line: how many of the wave's time zones are already in the new year (game.js waveTick) */
+.wave-box:has(.wave-count) { border-radius: 18px; text-align: center; }
+.wave-box .wave-count { display: block; margin-top: 2px; font-size: .74rem; font-weight: 500; color: #ffd77e; }
+/* Live Sky's list: New Year's midnight reminder under the countdown and the wave (game.js nyRemindToggle; the app only) */
+.live-remind { position: relative; flex: none; min-height: var(--tap); padding: 10px 12px; border-radius: 16px; border: 1px dashed rgba(255, 210, 122, .45); background: linear-gradient(135deg, rgba(255, 210, 122, .1), rgba(255, 95, 162, .06)), rgba(14, 16, 38, .92); } /* (flex: none: the sheet body never squeezes it under its words) */
+.live-remind[hidden] { display: none; }
+.live-remind input { inset: 0; width: 100%; height: 100%; margin: 0; } /* the whole row is its target */
+.live-remind > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.live-remind b { font-size: .9rem; font-weight: 600; color: #ffd77e; }
+#liveModal .live-remind { grid-column: 1 / -1; }
 
 /* ---------- Event Sky tile: live like Mela Night (a red LIVE badge with a beating dot, a slow light sweep over the art) ---------- */
 #btnEventSky { position: relative; }

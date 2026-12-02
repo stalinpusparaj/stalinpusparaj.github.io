@@ -6,21 +6,48 @@
     ['auto', 'Phone language'], ['en', 'English'], ['hi', 'हिन्दी'], ['bn', 'বাংলা'], ['mr', 'मराठी'], ['te', 'తెలుగు'],
     ['ta', 'தமிழ்'], ['gu', 'ગુજરાતી'], ['kn', 'ಕನ್ನಡ'], ['ml', 'മലയാളം'], ['pa', 'ਪੰਜਾਬੀ'],
     // The game only for now: Event Sky's pages (their own dictionaries in i18n/event/) don't have these yet.
-    ...(window.LUTS_I18N_DIR ? [] : [['es', 'Español'], ['pt', 'Português'], ['id', 'Bahasa Indonesia'], ['de', 'Deutsch']]),
+    ...(window.LUTS_I18N_DIR ? [] : [['es', 'Español'], ['pt', 'Português'], ['id', 'Bahasa Indonesia'], ['de', 'Deutsch'],
+      ['fr', 'Français'], ['it', 'Italiano'], ['tr', 'Türkçe'], ['ru', 'Русский'], ['ar', 'العربية'], ['ja', '日本語'],
+      ['ko', '한국어'], ['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['vi', 'Tiếng Việt'], ['th', 'ไทย']]),
   ];
+  const RTL = ['ar']; // written right to left: the page turns round (i18n/rtl.css keeps the sky and its numbers as they are)
   const KEY = window.LUTS_I18N_KEY || 'luts:lang'; // Event Sky pages keep their own choice (luts:es-lang)
   const codes = LANGS.slice(1).map(([c]) => c);
   // English until you choose: a language you pick (or "Phone language") is stored and kept from then on.
   let saved = 'en';
   try { saved = localStorage.getItem(KEY) || 'en'; } catch (e) { /* storage blocked: English */ }
-  const phone = (navigator.languages || [navigator.language || 'en']).map((l) => String(l).toLowerCase().split('-')[0]).find((l) => codes.includes(l)) || 'en';
+  // A phone tag to one of ours: zh-TW, zh-HK and zh-Hant read Traditional Chinese, other Chinese Simplified.
+  const code = (tag) => {
+    const t = String(tag).toLowerCase().replace(/_/g, '-'), base = t.split('-')[0];
+    if (base === 'zh') return /-(hant|tw|hk|mo)\b/.test(t) ? 'zh-TW' : 'zh-CN';
+    return base;
+  };
+  const phone = (navigator.languages || [navigator.language || 'en']).map(code).find((l) => codes.includes(l)) || 'en';
   const forced = codes.includes(window.LUTS_I18N_LANG) ? window.LUTS_I18N_LANG : ''; // an event page's default (?l=, the game's)
   const lang = codes.includes(saved) ? saved : (forced || phone);
-  window.LUTSLang = { langs: LANGS, chosen: codes.includes(saved) ? saved : 'auto', lang,
+  // The locale numbers and dates are written in, for the page's language l. India keeps its own grouping and date order
+  // ("1,00,000", "31 December 2026") in that language: "<l>-IN". Elsewhere, the country the player picked (country.js
+  // on the game's pages; luts:country, the same origin, on Event Sky's, which don't load it) as the region, else the
+  // phone's own style. Never picked anywhere: an Indian time zone still means India.
+  function locale(l = lang) {
+    const base = /^[a-z]{2,3}/i.test(l || '') ? String(l).slice(0, 2).toLowerCase() : 'en';
+    let c = '';
+    try { c = window.LUTSCountry ? LUTSCountry.code() : localStorage.getItem('luts:country') || ''; } catch (e) { /* storage blocked */ }
+    if (!c) { try { if (/^Asia\/(Kolkata|Calcutta)$/.test(Intl.DateTimeFormat().resolvedOptions().timeZone || '')) c = 'IN'; } catch (e) { /* old browser */ } }
+    if (c === 'IN') return /^[a-z]{2}$/.test(l || '') ? `${l}-IN` : 'en-IN'; // (as it always was)
+    if (/^[A-Z]{2}$/.test(c) && c !== 'XX') return `${base}-${c}`;
+    const phone = (navigator.languages && navigator.languages[0]) || navigator.language || 'en-US';
+    return base === 'en' || phone.slice(0, 2).toLowerCase() === base ? phone : base;
+  }
+  window.LUTSLang = { langs: LANGS, chosen: codes.includes(saved) ? saved : 'auto', lang, locale,
     choose(code) { try { localStorage.setItem(KEY, code); } catch (e) { /* not saved */ } location.reload(); },
     t: (s) => s };
   document.documentElement.lang = lang;
   if (lang === 'en') return;
+  if (RTL.includes(lang)) {
+    document.documentElement.dir = 'rtl';
+    document.write(`<link rel="stylesheet" href="${window.LUTS_I18N_DIR || 'i18n/'}rtl.css">`);
+  }
   // Synchronous, so the dictionary is there before game.js runs and the page is first drawn.
   document.write(`<script src="${window.LUTS_I18N_DIR || 'i18n/'}${lang}.js"><\/script><script>LUTSLang._start()<\/script>`);
 

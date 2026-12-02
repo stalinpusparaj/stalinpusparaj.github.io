@@ -73,7 +73,7 @@
       el.classList.remove('risk');
       el.innerHTML = '';
       const b = document.createElement('b'); b.textContent = '🪔 Who will you light up tonight?';
-      const s = document.createElement('small'); s.textContent = joyN ? `🔥 ${joyN}-day streak · keep it going` : 'Write someone you love across the sky and keep your diya burning';
+      const s = document.createElement('small'); s.textContent = joyN ? `🔥 ${joyN}-day streak · keep it going` : (window.LUTSCountry && !LUTSCountry.india() ? 'Write someone you love across the sky and keep your streak glowing' : 'Write someone you love across the sky and keep your diya burning'); // (abroad: no diya)
       el.append(b, s); el.hidden = false;
       return;
     }

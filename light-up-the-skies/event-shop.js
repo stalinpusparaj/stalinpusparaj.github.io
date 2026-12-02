@@ -122,7 +122,12 @@ Close
   function rupees(paise) {
     const p = Math.max(0, Math.round(+paise || 0));
     const whole = p % 100 === 0;
-    return `₹${(p / 100).toLocaleString('en-IN', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 })}`;
+    // (Grouped in the buyer's own style: 1,00,000 in India, 100,000 elsewhere; i18n.js locale().)
+    // India keeps Latin digits with lakh grouping in every language (₹1,00,000), as prices always looked there.
+    const raw = window.LUTSLang && LUTSLang.locale ? LUTSLang.locale() : 'en-IN', loc = /-IN$/.test(raw) ? 'en-IN' : raw;
+    try { return `₹${(p / 100).toLocaleString(loc, { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 })}`; } catch (e) {
+      return `₹${(p / 100).toLocaleString('en-IN', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 })}`;
+    }
   }
   function price(pr, size) { const v = pr && pr[size]; return Number.isInteger(v) && v > 0 ? v : 0; }
   function amount(pr, size, qty, n) {
