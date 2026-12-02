@@ -1,6 +1,6 @@
 // Cloud save: the game's progress kept in the player's Google Play Games account (Saved Games), so a new phone or a
 // reinstall gets it back. Only in the Android app, once Play Games has signed the player in.
-//  - What's saved: the progress keys below (puzzles, trophies, gems, streaks, cards, birthdays, gratitude, goals,
+//  - What's saved: the progress keys below (puzzles, trophies, gems, streaks, cards, birthdays, gratitude (and the 30 Days of Gratitude Challenge), goals,
 //    settings). Not saved: device things (ads, recording, contacts, photos) and Premium (Google Play restores it).
 //  - When: a few seconds after start (to restore), then whenever the app goes to the background, at most every 2 minutes.
 //  - Restore: a phone with no progress of its own takes the cloud copy at once. A phone that has its own progress is
@@ -9,7 +9,7 @@
 (() => {
   const KEYS = ['luts:diya', 'luts:rocket', 'luts:chor', 'luts:gems', 'luts:joy', 'luts:cards', 'luts:birthdays', 'luts:goals', 'luts:ach',
     'luts:game', 'luts:rush', 'luts:streakPrizes', 'luts:puzzles-done', 'luts:fest', 'luts:duel', 'luts:mela', 'luts:draw', 'luts:settings',
-    'luts:me', 'luts:from', 'luts:lights', 'luts:finales', 'luts:tried', 'luts:tries', 'luts:world', 'luts:welcomed', 'luts:lang', 'luts:rate', 'luts:prompts', 'luts:pass', 'luts:rack'];
+    'luts:me', 'luts:from', 'luts:lights', 'luts:finales', 'luts:tried', 'luts:tries', 'luts:world', 'luts:welcomed', 'luts:lang', 'luts:rate', 'luts:prompts', 'luts:pass', 'luts:rack', 'luts:gratitude'];
   const META = 'luts:cloud', GAP = 120e3;
   const native = () => (window.LUTSNative && typeof window.LUTSNative.service === 'function' ? window.LUTSNative : null);
   const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };

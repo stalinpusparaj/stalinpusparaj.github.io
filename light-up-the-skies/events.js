@@ -1,5 +1,6 @@
 // Events and the Store: the home screen's bottom bar (index.html #homeBar; its Cards button opens the card maker).
-//  - Events: four goals a day (two of them gratitude: light someone up, a love card, a card sent back), each paying
+//  - Events: four goals a day (two of them gratitude: light someone up, a love card, a card sent back, three thank-yous
+//    in 30 Days of Gratitude), each paying
 //    gems, and a bonus chest once all four are done. The game calls LUTSGoals.tick(kind) as things happen.
 //  - Store: the Lucky Draw (one free spin a day plus bundle spins), Premium, and gem packs.
 (() => {
@@ -16,6 +17,7 @@
     ['joy', 'joy', 1, 15, 'Light up someone you’re grateful for'],
     ['back', 'back', 1, 20, 'Send a card back to someone who lit yours'],
     ['card', 'card', 1, 20, 'Play a love card show for someone'],
+    ['thanks', 'thanks', 3, 20, 'Say thank you 3 times in 30 Days of Gratitude'],
   ];
   const PLAY = [
     ['launch', 'launch', 20, 10, 'Light 20 crackers'],
@@ -27,7 +29,7 @@
   ];
   const BONUS = 25, GKEY = 'luts:goals';
   // Where each goal is done: a tap on the goal goes there (the button the home screen has for it)
-  const GO = { joy: '#btnJoy', back: '#btnCard', card: '#btnCard', launch: '#btnStart', puzzle: '#btnDiya', race: '#btnChRace', rush: '#btnDailySky', share: '#btnStart', mela: '#btnMela' };
+  const GO = { thanks: '#btnGrat', joy: '#btnJoy', back: '#btnCard', card: '#btnCard', launch: '#btnStart', puzzle: '#btnDiya', race: '#btnChRace', rush: '#btnDailySky', share: '#btnStart', mela: '#btnMela' };
   const hash = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
   function pickFor(day) {
     const h = hash(day), g = [...GRATITUDE], p = [...PLAY], out = [];

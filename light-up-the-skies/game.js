@@ -221,6 +221,7 @@
     ocean: ['#4dc3ff', '#5ff0ff', '#4a7dff', '#b0f0ff', '#8f7bff'],
     festive: ['#3dff8a', '#ff4040', '#ffd36b', '#e8fff2'],
     lantern: ['#ff3b3b', '#ffd36b', '#ff7a3d', '#fff1c9', '#ff5a5a'], // red and gold, as lanterns at Lunar New Year
+    grat: ['#ffd36b', '#ff8fb8', '#fff1c9', '#ffb347', '#ff5fa2'], // warm gold and rose: the Gratitude Challenge's sky (25 thank-yous)
   };
   const THEME_LABELS = { classic: 'Classic', gold: 'Golden', rainbow: 'Rainbow', rose: 'Rose', ocean: 'Ocean', festive: 'Festive', lantern: 'Lantern', tricolor: 'Tricolour' };
   let palette = PALETTES[settings.theme] || PALETTES.classic;
@@ -2042,7 +2043,7 @@
   // The line is painted fresh each frame (the sky fades underneath it) up to where the pen has reached.
   function drawSparklerSig() {
     const g = sparklerSig;
-    if (!g || !live.on) return;
+    if (!g || !sigOn(g)) return;
     const t = gameTime - g.t0, u = t >= g.write ? 1 : Math.max(0, t / g.write), dist = u * g.span;
     const fade = t <= g.hold ? 1 : 1 - (t - g.hold) / 0.6;
     if (fade <= 0) return;
@@ -2086,10 +2087,12 @@
     }
     ctx.restore();
   }
+  // A signature lives in Live Sky, or in the card show that wrote it (a Gratitude Challenge thank-you, playThanks)
+  const sigOn = (g) => live.on || (g.card && mode === 'card');
   function stepSparklerSig() {
     const g = sparklerSig;
     if (!g) return;
-    if (!live.on) { sparklerSig = null; try { Sound.sparklerStop(); } catch (e) { /* already quiet */ } return; }
+    if (!sigOn(g)) { sparklerSig = null; try { Sound.sparklerStop(); } catch (e) { /* already quiet */ } return; }
     const t = gameTime - g.t0;
     if (t > g.hold + 0.6) { sparklerSig = null; return; }
     if (t < 0 || t > g.write) return;
@@ -2186,7 +2189,7 @@
     if (!path) { sparklerDots(x, y, s); return; }
     const write = reduceMotion() ? 0.2 : path.span;
     // The shell arrives on the name. The place and the wish are already laid out below that baseline.
-    sparklerSig = { x, y, px: path.px, py: path.py, hop: path.hop, cum: path.cum, n: path.n, span: path.span, t0: gameTime, write, hold: write + 2.6, lit: 1 };
+    sparklerSig = { x, y, px: path.px, py: path.py, hop: path.hop, cum: path.cum, n: path.n, span: path.span, t0: gameTime, write, hold: write + 2.6, lit: 1, card: !live.on && mode === 'card' };
     try { Sound.sparklerStart(); } catch (e) { /* sound is optional */ }
     after(write + 0.2, () => { try { Sound.sparklerStop(); } catch (e) { /* already stopped */ } }, 'director');
   }
@@ -4476,6 +4479,7 @@
   }
   function cardCaption(c) {
     const link = appLink(), name = (c.t || '').trim();
+    if (c.kind === 'grat' && window.LUTSGratitude) return LUTSGratitude.caption();
     const get = getApp(c.kind === 'joy' ? 'dedication' : 'card');
     if (c.o === 'birthday') return `🎂 Happy Birthday${name ? `, ${name}` : ''}! A fireworks wish from Light Up the Skies 🎆\nMake your own: ${link}${get}`;
     return `✨ ${c.h || 'A fireworks greeting'}${name ? ` for ${name}` : ''}, made with Light Up the Skies 🎆\nMake your own: ${link}${get}`;
@@ -7229,13 +7233,14 @@
     currentCard = c;
     mode = 'card';
     freeShowResources(false);
-    if (window.LUTSGoals) LUTSGoals.tick('card'); achieve('card');
+    if (c.kind !== 'grat') { if (window.LUTSGoals) LUTSGoals.tick('card'); achieve('card'); } // (a thank-you isn't a love card)
     document.body.classList.add('card-mode');
     $('#greeting').hidden = true;
     clearTimers('card');
     palette = PALETTES[c.p] || PALETTES.rainbow;
     showCardWorld(c);
     if (c.own && music.url) playMusic(music.start); else stopMusic(0.4);
+    if (c.kind === 'grat') return playThanks(c);
     const T = 'card';
     // The occasion's own shells: gold willows for Diwali, colourful peonies for Holi, hearts for love and weddings.
     const [left, right, mid, occEnd] = (OCC_BY_ID[c.o] && OCC_BY_ID[c.o].show) || SHOW_DEFAULT, end = c.s || occEnd; // your finale, else the occasion's
@@ -7257,6 +7262,42 @@
     after(tGreet, () => showGreeting(c), T);
     return tGreet;
   }
+  // A thank-you from the 30 Days of Gratitude Challenge (gratitude.js): a short show, "Thank you" then the name. What it
+  // looks like grows with the milestones reached (c.lv): 1 the name signed in sparkler light, 2 the gold-and-rose sky
+  // (its palette, set by the caller), 3 heart crackers, 4 golden willows to close. c.names (the 100th): every name
+  // thanked, one after another, then the grand finale.
+  function playThanks(c) {
+    const T = 'card', lv = c.lv || 0;
+    const nameY = world.img && world.rect ? clamp(world.rect.roof - H * 0.1, H * 0.2, H * 0.42) : H * 0.42;
+    const side = lv >= 3 ? 'heart' : 'chrysanthemum', end = lv >= 4 ? 'willow' : 'kamuro';
+    cardShells = [];
+    const shell = (o) => { cardShells.push(o.type); launchShell(o); };
+    after(0.2, () => shell({ x: W * 0.24, y: H * 0.3, type: side }), T);
+    after(0.5, () => shell({ x: W * 0.76, y: H * 0.3, type: side }), T);
+    after(0.9, () => shell({ x: W * 0.5, y: H * 0.2, type: 'kamuro' }), T);
+    after(1.5, () => launchText(c.h || 'Thank you', H * 0.24, 0.12, 2.6), T);
+    let t = 3.6;
+    const names = Array.isArray(c.names) ? c.names.filter((n) => n !== c.t).slice(-10) : []; // (the newest name closes the show)
+    if (names.length) t += 1.4; // ("Thank you" clears first)
+    names.forEach((n, i) => {
+      after(t, () => launchText(n, H * (i % 2 ? 0.34 : 0.2), 0.085, 1), T);
+      if (i % 3 === 2) after(t + 0.3, () => shell({ x: W * (i % 2 ? 0.2 : 0.8), y: H * 0.2, type: side }), T);
+      t += 1.6;
+    });
+    if (lv >= 1) launchSparkName(c.t, nameY, t); else after(t, () => launchText(c.t, nameY, 0.2, 3.4), T);
+    t += lv >= 1 ? 3.6 : 0.4;
+    after(t, () => {
+      shell({ x: W * 0.15, y: H * 0.22, type: end });
+      shell({ x: W * 0.85, y: H * 0.22, type: end });
+      if (names.length) { shell({ x: W * 0.5, y: H * 0.16, type: end }); shell({ x: W * 0.35, y: H * 0.26, type: side }); shell({ x: W * 0.65, y: H * 0.26, type: side }); }
+    }, T);
+    const tGreet = t + (names.length ? 3.4 : 2.4);
+    after(tGreet, () => showGreeting(c), T);
+    return tGreet;
+  }
+  function launchSparkName(text, y, at) {
+    after(at, () => launchShell({ x: W / 2, y, type: 'text', text, textH: Math.min(H * 0.13, W * 0.26), hold: 3.6, straight: true, size: 1, sparkler: true }), 'card');
+  }
   function launchText(text, y, hFrac, hold) {
     launchShell({ x: W / 2, y, type: 'text', text, textH: Math.min(H * hFrac, W * 0.22), hold, straight: true, size: 1 });
   }
@@ -7265,12 +7306,13 @@
     launchShell({ x: W / 2, y, type: 'photo', img: photoImage(b64), r, hold, straight: true, size: 1 });
   }
   function showGreeting(c) {
-    const joy = c.kind === 'joy';
+    const joy = c.kind === 'joy' || c.kind === 'grat'; // (a thank-you from the Gratitude Challenge shows like a dedication)
     $('#gTo').textContent = c.t;
     whoLine($('#gWho'), c);
     $('#gDear').hidden = joy;
     $('#gJoyHead').hidden = !joy;
-    if (joy) $('#gJoyHead').textContent = `${c.r ? REASON_BY_ID[c.r]?.icon || '🪔' : MOODS[c.mood - 1][0]} Day ${c.day} of lighting someone up`;
+    if (c.kind === 'grat') $('#gJoyHead').textContent = `🙏 Thank-you ${c.n} of 100`;
+    else if (joy) $('#gJoyHead').textContent = `${c.r ? REASON_BY_ID[c.r]?.icon || '🪔' : MOODS[c.mood - 1][0]} Day ${c.day} of lighting someone up`;
     $('#gMsg').textContent = c.m;
     $('#gFrom').textContent = joy ? niceDate(c.date) : c.f ? `— ${c.f}` : '';
     setImg($('#gPhoto'), showPhoto(c));
@@ -7923,7 +7965,7 @@
   // website's own Play links follow the link it was opened from, so an install from a shared card counts under it);
   // content, an occasion id. Only fixed words from this code, never a name. o: { medium, campaign, content }.
   const incomingTag = (() => { try { const q = new URLSearchParams(location.search); return { campaign: q.get('utm_campaign') || '', content: q.get('utm_content') || '' }; } catch (e) { return { campaign: '', content: '' }; } })();
-  const LINK_CAMPAIGNS = new Set(['card', 'countdown', 'dedication', 'daily', 'challenge', 'duel', 'rocket', 'diya', 'heist', 'room']);
+  const LINK_CAMPAIGNS = new Set(['card', 'countdown', 'dedication', 'daily', 'challenge', 'duel', 'rocket', 'diya', 'heist', 'room', 'gratitude']);
   const playLink = (src, o = {}) => {
     const web = !window.LUTSNative, medium = o.medium || (web ? 'web' : 'share');
     const campaign = o.campaign || (web && LINK_CAMPAIGNS.has(incomingTag.campaign) ? incomingTag.campaign : src);
@@ -7982,7 +8024,7 @@
 
   // ----- Sheets (the two screens) -----
   const sheets = [$('#loadModal'), $('#bdayModal'), $('#joyModal'), $('#feedbackModal'), $('#welcomeModal'), $('#achModal'), $('#gemModal'), $('#giftModal'), $('#boardModal'), $('#cardsModal'), $('#festModal'), $('#tryModal'), $('#wallModal'), $('#liveModal'), $('#timeModal'), $('#wishModal'), $('#bizModal')].filter(Boolean);
-  const SHEET_SCREENS = { loadModal: 'cracker_loader', bdayModal: 'birthdays', joyModal: 'light_someone_up', feedbackModal: 'feedback', welcomeModal: 'welcome', achModal: 'achievements', gemModal: 'gems', giftModal: 'gift', boardModal: 'leaderboard', cardsModal: 'my_cards', festModal: 'festival', tryModal: 'free_try', wallModal: 'wallpapers', liveModal: 'live_sky_shows', timeModal: 'my_sky', wishModal: 'public_wishes', bizModal: 'for_business' };
+  const SHEET_SCREENS = { loadModal: 'cracker_loader', bdayModal: 'birthdays', joyModal: 'light_someone_up', feedbackModal: 'feedback', welcomeModal: 'welcome', achModal: 'achievements', gemModal: 'gems', giftModal: 'gift', boardModal: 'leaderboard', cardsModal: 'my_cards', festModal: 'festival', tryModal: 'free_try', wallModal: 'wallpapers', liveModal: 'live_sky_shows', timeModal: 'my_sky', wishModal: 'public_wishes', bizModal: 'for_business', gratModal: 'gratitude_challenge' };
   // My sky (timeline.js): a moment of the player's day, kept where it happens; nothing breaks without the timeline.
   function moment(o) { if (window.LUTSTimeline) window.LUTSTimeline.add(o); } // (hoisted: achieve() can run before this line)
   function openSheet(el) {
@@ -9755,6 +9797,7 @@
       const n = joyStreak();
       moment({ kind: 'joy', icon: reasonOf(j).icon, line: 'Lit up {0}', args: [j.t], thumb: worldThumb(j.w, 'assets/menu/daily-joy.webp'), ref: `${j.d}:${j.t}`, key: `joy:${j.d}:${j.t}` });
       if (window.LUTSGoals) LUTSGoals.tick('joy'); achieve('joy1');
+      if (window.LUTSGratitude) LUTSGratitude.count({ t: j.t, m: j.m, src: 'joy' }); // every dedication is a thank-you in the challenge
       festPoints('joy', 40);
       gratitudeLit();
       postScores(joyScores());
@@ -9807,7 +9850,10 @@
       countLight();
     } catch (e) { /* cancelled */ }
   }
-  $('#btnShareJoy').addEventListener('click', () => { if (currentCard && currentCard.kind === 'joy') shareJoy(currentCard, currentCard.day); });
+  $('#btnShareJoy').addEventListener('click', () => {
+    if (currentCard && currentCard.kind === 'joy') shareJoy(currentCard, currentCard.day);
+    else if (currentCard && currentCard.kind === 'grat' && window.LUTSGratitude) LUTSGratitude.share();
+  });
 
   // ----- Home tiles: the next birthday and today's joy, at a glance -----
   function updateHomeTiles() {
@@ -9820,6 +9866,7 @@
     $('#tileJoy').textContent = done ? `🪔 ${n} ${n === 1 ? 'day' : 'days'} · lit today` : n ? `🪔 ${n}-day streak · light someone up` : 'Who are you grateful for?';
     syncRushTiles();
     renderFest();
+    if (window.LUTSGratitude) LUTSGratitude.tile();
   }
 
   // The contextual coach teaches the first action; the longer tips stay available on demand.
@@ -16072,6 +16119,12 @@
     ['daily7', '📅', 'Week of skies', 'Play the Daily Sky 7 days in a row'],
     ['rival', '🥇', 'Champion', 'Beat a friend’s challenge'],
     ['bringer', '🌌', 'Sky Master', 'Reach the Sky Master light-bringer rank'],
+    // The 30 Days of Gratitude Challenge's milestones (gratitude.js)
+    ['grat10', '🙏', 'Thankful Ten', 'Say thank you 10 times in the Gratitude Challenge'],
+    ['grat25', '💛', 'Grateful Glow', 'Say thank you 25 times in the Gratitude Challenge'],
+    ['grat50', '💞', 'Heart of Thanks', 'Say thank you 50 times in the Gratitude Challenge'],
+    ['grat75', '🌠', 'Golden Gratitude', 'Say thank you 75 times in the Gratitude Challenge'],
+    ['grat100', '🏆', 'Gratitude Champion', 'Say thank you 100 times in 30 days'],
   ];
   let achieved = {};
   try { achieved = JSON.parse(localStorage.getItem('luts:ach') || '{}') || {}; } catch (e) { achieved = {}; }
@@ -19019,6 +19072,29 @@
     joyToday: () => !!todayJoy(), joyStreak: () => joyStreak(),
     // True once today's Daily Sky, Diya or Rocket is played (the streak is safe for today).
     playedToday() { const st = loadRush(), k = dayKey(); return (st.days || {})[k] !== undefined || !!(st.diya || {})[k] || !!(st.rocket || {})[k]; },
+    // For the 30 Days of Gratitude Challenge (gratitude.js): its thank-you show, badges, share card and links.
+    grat: {
+      play(c) {
+        closeSheets(); hideOverlay($('#intro'));
+        const place = todayLandmark();
+        playAndKeep({ kind: 'grat', o: 'thanks', h: 'Thank you', f: '', img: '', own: true, w: place ? place.id : '', date: dayKey(), ...c,
+          t: clean(c.t || '', 20) || 'You', m: cleanMsg(c.m || '', 120), p: (c.lv || 0) >= 2 ? 'grat' : 'gold' });
+      },
+      lightUp(name, note) { // the full Light someone up show, as a thank-you (it counts through the hook above)
+        hideOverlay($('#intro')); renderJoy();
+        joyReason = 'thanks'; renderMoods();
+        $('#joyText').value = clean(name || '', 20); $('#joyNote').value = cleanMsg(note || '', 120); syncJoyButton();
+        $('#btnJoyGo').click();
+      },
+      achieve: (id) => achieve(id),
+      shareCard: (o) => shareCard(o),
+      shareThing: (o) => shareThing(o),
+      link: (hash) => tagLink(`${linkBase()}#${hash}`, 'gratitude'),
+      premium: () => !!premium.active,
+      web: () => webViewer,
+      toApp: () => toApp('gratitude'),
+      closeSheets: () => closeSheets(),
+    },
   };
   window.dispatchEvent(new Event('luts:game'));
 

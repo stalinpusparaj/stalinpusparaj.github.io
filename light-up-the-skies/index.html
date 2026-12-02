@@ -400,6 +400,12 @@
           <span class="tile-text"><b>Diwali week</b><small id="tileFest"></small></span>
           <span class="tile-badge" id="badgeFest">Today</span>
         </button>
+        <!-- 30 Days of Gratitude (gratitude.js): say thank you 100 times in 30 days, each one a little fireworks show -->
+        <button class="home-tile wide grat-tile" id="btnGrat" type="button">
+          <span class="tile-ico tile-art" aria-hidden="true"><img src="assets/menu/glyphs/thanks.webp" alt="" width="40" height="40" decoding="async"></span>
+          <span class="tile-text"><b>30 Days of Gratitude</b><small id="tileGrat">Say thank you 100 times in 30 days</small></span>
+          <em class="tile-badge" id="badgeGrat" aria-hidden="true">NEW</em>
+        </button>
         <button class="home-tile" id="btnJoy" type="button">
           <picture class="tile-ico tile-art" aria-hidden="true"><source type="image/webp" srcset="assets/menu/daily-joy.webp"><img src="assets/menu/daily-joy.png" alt="" width="40" height="40" decoding="async"></picture>
           <span class="tile-text"><b>Light someone up</b><small id="tileJoy">Who are you grateful for?</small></span>
@@ -1111,6 +1117,7 @@
         <div class="goal-links">
           <button type="button" class="btn ghost" id="goalJoy">✨ Light someone up</button>
           <button type="button" class="btn ghost" id="goalCard">💌 Make a card</button>
+          <button type="button" class="btn ghost" id="goalGrat">🙏 30 Days of Gratitude</button>
         </div>
         <p class="goal-note">New goals every day at midnight.</p>
       </div>
@@ -1667,6 +1674,76 @@
       </div>
     </div>
   </div>
+  <!-- 30 Days of Gratitude Challenge (gratitude.js): 100 thank-yous in 30 days, milestones, prompts and a team link -->
+  <div class="modal sheet-modal" id="gratModal" hidden>
+    <div class="modal-box card-sheet" role="dialog" aria-modal="true" aria-labelledby="gratTitle">
+      <header class="modal-head card-head">
+        <button type="button" class="nav-back" data-close="gratModal" aria-label="Back to home">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Home
+        </button>
+        <div>
+          <h2 id="gratTitle">30 Days of Gratitude</h2>
+          <p class="grat-tagline">Celebrate your people by heart, every day. Deliver happiness daily. The feeling is the secret.</p>
+        </div>
+      </header>
+      <div class="modal-body sheet-body">
+        <p class="grat-intro">Say thank you 100 times in 30 days, and train your mind to notice the good.</p>
+        <p class="grat-team" id="gratTeam" hidden></p>
+        <ul class="grat-benefits" aria-label="Why gratitude">
+          <li><span aria-hidden="true">😊</span>Boosts happiness</li>
+          <li><span aria-hidden="true">🤝</span>Improves relationships</li>
+          <li><span aria-hidden="true">🧘</span>Increases mindfulness</li>
+        </ul>
+        <div class="grat-progress" id="gratProgress">
+          <div class="grat-ring" id="gratRing" role="img"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="grat-ring-bg" cx="60" cy="60" r="52"/><circle class="grat-ring-fg" id="gratRingFg" cx="60" cy="60" r="52"/></svg><span><b id="gratCount">0</b><small>of 100</small></span></div>
+          <div class="grat-stats">
+            <b id="gratDay"></b>
+            <small id="gratStreak"></small>
+            <small class="grat-pace" id="gratPace"></small>
+          </div>
+        </div>
+        <ol class="grat-miles" id="gratMiles" aria-label="Milestones"></ol>
+        <div class="grat-prompt" id="gratPrompt"><small id="gratTheme"></small><b id="gratPromptText"></b></div>
+        <form class="joy-form grat-form" id="gratForm" autocomplete="off" novalidate>
+          <div class="field">
+            <span class="label">Who are you thanking?</span>
+            <div class="grat-chips" id="gratChips" role="radiogroup" aria-label="Who are you thanking?"></div>
+          </div>
+          <label class="field">
+            <span class="label">Their name <em>*</em></span>
+            <input id="gratName" maxlength="20" placeholder="e.g. Priya, my team, myself" enterkeyhint="done">
+            <small class="err">Write a name, it goes up in the sky</small>
+          </label>
+          <label class="field">
+            <span class="label">What for? <small>optional</small></span>
+            <textarea id="gratNote" maxlength="120" rows="2" placeholder="Thank you for…"></textarea>
+          </label>
+          <div class="grat-actions">
+            <button type="button" class="btn primary" id="btnGratSay"><span class="btn-ico firework-glyph" aria-hidden="true"></span>Say thank you</button>
+            <button type="button" class="btn ghost" id="btnGratFull">Light them up in a full show</button>
+          </div>
+          <p class="grat-cap" id="gratCap" hidden>That’s 10 today. Come back tomorrow, gratitude grows day by day.</p>
+        </form>
+        <div class="field grat-history" id="gratHistoryWrap" hidden>
+          <span class="label">Your thank-yous</span>
+          <ul class="sheet-list" id="gratHistory"></ul>
+        </div>
+        <div class="grat-share">
+          <button type="button" class="btn ghost" id="btnGratShare"><span class="btn-ico share-glyph" aria-hidden="true"></span>Share my progress</button>
+          <button type="button" class="btn ghost" id="btnGratTeam">💼 Invite my team</button>
+        </div>
+        <div class="grat-team-form" id="gratTeamForm" hidden>
+          <label class="field">
+            <span class="label">Team or office name</span>
+            <input id="gratTeamName" maxlength="30" placeholder="e.g. Marketing team" enterkeyhint="send">
+          </label>
+          <button type="button" class="btn primary" id="btnGratTeamSend">Send the invite</button>
+        </div>
+        <button type="button" class="btn ghost grat-again" id="btnGratAgain" hidden>Start a new 30 days</button>
+        <p class="goal-note">A gentle challenge: miss a day and just catch up. Short at day 30? You get 5 more days.</p>
+      </div>
+    </div>
+  </div>
   <div class="modal sheet-modal" id="joyModal" hidden>
     <div class="modal-box card-sheet" role="dialog" aria-modal="true" aria-labelledby="joyTitle">
       <header class="modal-head card-head">
@@ -1680,6 +1757,7 @@
       </header>
       <div class="modal-body sheet-body">
         <div class="streak-card" id="joyStreak"></div>
+        <button type="button" class="grat-link" id="joyGrat"><span aria-hidden="true">🙏</span><span><b>30 Days of Gratitude</b><small id="joyGratLine">Every person you light up counts as a thank-you</small></span></button>
         <!-- The gratitude calendar: a little firework on each day someone was lit up, an empty day to fill today -->
         <div class="joy-cal" id="joyCal">
           <div class="joy-cal-head">
@@ -1796,6 +1874,7 @@
   <script src="wishes.js"></script>
   <script src="stars.js"></script>
   <script src="events.js"></script>
+  <script src="gratitude.js"></script>
   <script src="rooms.js"></script>
   <script src="cloudsave.js"></script>
   <script src="tv.js"></script>
