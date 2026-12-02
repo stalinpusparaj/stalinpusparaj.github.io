@@ -138,7 +138,6 @@ Big party
 Up to 30 guests · 10 wishes and a short video each · 3 photos each · 14-day gallery · no mark
 Up to 50 guests · 10 wishes and a short video each · 3 photos each · 14-day gallery · no mark
 Up to 100 guests · 10 wishes and a short video each · 4 photos each · photographer uploads · 30-day gallery · no mark
-Use your {0} pack ({1} left)
 Your plan allows up to {0} guests
 No videos
 1 video
@@ -147,26 +146,35 @@ Event Pass
 Up to 300 guests · 4 photos each · 30 short videos · photographer uploads · 30-day gallery · no mark · ZIP, photo book and best-of video
 Shaadi Pass
 Up to 500 guests across up to 8 functions · RSVP with headcounts · 4 photos and a 15-second video each · voice guestbook · your logo · selfie search · 90-day gallery
-Planner 10-pack
-10 Event Passes to use any time
 Corporate
 Full-size photos are kept for 14 days; after that your 300 highlights stay full size and the rest stay as small previews.
+How many guests?
+How many events?
+Used
+1 event
+10 events (save 20%)
+1 event left · {0} guests
+{0} events left · {1} guests
+Up to {0} guests · 10 wishes and a short video each · {1} photos each · {2}-day gallery · no mark
+More than 100 guests?
+Tell us about your event and we will reply by email.
+Email us
+Pay with Google Play first to use this package.
+You've used your free event. Pick a package to create another.
+You've used your free event. Email us to arrange another.
+You have made 3 events today. Try again tomorrow.
+Purchase details are still loading, try again.
 Have an activation code?
 Use code
 This code gives {0} ({1} uses left).
 That code has been used.
 That code has expired.
 That isn't a valid code.
-Use an Event Pass credit ({0} left)
-Use a Shaadi Pass credit ({0} left)
-Planner credits: {0} left
 Pay {0} with Google Play
 Passes aren't available right now.
 Payment processing: your pass arrives automatically.
 Purchase cancelled
 Purchased ✓
-For companies and planners: ask us for a code.
-For companies: ask us for a code
 Bought a pass on an earlier install? Write to us with the order number and we'll move it.
 Only the first {0} functions are kept on this plan.
 The gallery is kept for {0} days on this plan.
@@ -475,7 +483,7 @@ Done
     app: false, tv: false, timers: [], packer: null, keyB64: '', galleryUrl: '',
   };
   const ROLE_NAME = { h: 'Host', c: 'co-host', m: 'moderator', p: 'photographer', w: 'screen' };
-  const PLAN_NAME = { free: 'Free', small: 'Small party', party: 'Party', big: 'Big party', event: 'Event Pass', shaadi: 'Shaadi Pass', corp: 'Corporate' };
+  const PLAN_NAME = { free: 'Free', g10: '10 guests', g25: '25 guests', g50: '50 guests', g100: '100 guests', g200: '200 guests', small: 'Small party', party: 'Party', big: 'Big party', event: 'Event Pass', shaadi: 'Shaadi Pass', corp: 'Corporate' };
   const LANG_NAMES = { en: 'English', hi: 'हिन्दी', bn: 'বাংলা', mr: 'मराठी', te: 'తెలుగు', ta: 'தமிழ்', gu: 'ગુજરાતી', kn: 'ಕನ್ನಡ', ml: 'മലയാളം', pa: 'ਪੰਜਾਬੀ' };
   const TABS = ['photos', 'live', 'team', 'screens', 'share', 'gallery', 'downloads', 'guests', 'rsvp', 'book', 'stats', 'shop', 'settings'];
   const TAB_OF_ROLE = {
@@ -516,7 +524,8 @@ Done
     'A contact for photo removal is required on paid plans', 'The opening time is fixed once the event has opened', 'Logo too large',
     'Write the announcement first', 'Name the challenge first', 'Event Sky is paused for a moment', 'Event Sky is full right now',
     'Could not reserve an event code. Try again.', 'Fully booked for new free events today', 'Fully booked for new passes today', 'No connection',
-    'Sign-in needs a connection', 'You have made 3 events today. Try again tomorrow, or use an activation code.']);
+    'Sign-in needs a connection', 'You have made 3 events today. Try again tomorrow, or use an activation code.', 'You have made 3 events today. Try again tomorrow.',
+    'Purchase details are still loading, try again.', 'Pay with Google Play first to use this package.']);
   function errText(e) {
     const c = e && e.code, m = String((e && e.message) || '');
     if (ES_COPY.has(m)) return m;
@@ -524,6 +533,7 @@ Done
       case 'OFFLINE': return 'No connection. Try again when you\'re back online.';
       case 'QUOTA': return 'Paused for a moment — we\'ll be right back';
       case 'PAUSED': return 'Event Sky is paused for a moment. Please try again later.';
+      case 'FREE_USED': return freeUsedMsg();
       case 'CODE_USED': return 'That code has been used.';
       case 'CODE_EXPIRED': return 'That code has expired.';
       case 'CODE_BAD': return "That isn't a valid code.";
@@ -716,13 +726,16 @@ Done
   }
 
   // ================================================================================================== passes ===
-  // Play passes arrive on their own native channel (luts:eventsky); activation codes work everywhere.
-  const P = { products: [], credits: [], status: '', info: new Map(), buying: '', msg: '', listeners: new Set(), loaded: false };
-  const playOn = () => !!(window.LUTSNative && S.cfg && S.cfg.play);
+  // Play passes arrive on their own native channel (luts:eventsky); activation codes are typed on the website only.
+  const P = { products: [], credits: [], status: '', info: new Map(), buying: '', msg: '', listeners: new Set(), loaded: false, rcUser: '', rcTried: new Set() };
+  const playOn = () => !!(window.LUTSNative && S.cfg && S.cfg.play); // cfg.play comes from RTDB es_cfg.gp (event-sky.js mergeCfg)
+  // RevenueCat's app user id (anonymous, per install): written on each pass so the verifier finds the order by itself.
+  const RC_RE = /^[A-Za-z0-9$:._-]{1,100}$/;
   function passState(detail) {
     if (!detail || typeof detail !== 'object') return;
     P.status = String(detail.status || '');
     P.unsupported = detail.message === 'store-unsupported'; // (Galaxy, Indus, iOS: no Play billing, so no Wish Reel to sell)
+    if (typeof detail.rcUser === 'string' && RC_RE.test(detail.rcUser)) P.rcUser = detail.rcUser;
     if (Array.isArray(detail.products)) P.products = detail.products.filter((p) => p && p.id && p.price);
     if (Array.isArray(detail.credits)) P.credits = detail.credits.filter((c) => c && c.tx);
     reelCredits(detail);
@@ -742,8 +755,18 @@ Done
       if (notPass(c.product)) continue; // a Wish Reel (or For business concept) is no pass: it never goes in the passes ledger (see the Wish Reel below)
       if (!fresh && P.info.has(c.tx) && P.info.get(c.tx).left <= 0) continue;
       let d = null;
-      try { d = await ES.passes.get(c.tx); if (!d) d = await ES.passes.record(c.tx, c.product); } catch (e) { d = null; }
-      if (d) P.info.set(c.tx, { plan: d.pl, n: d.n, left: Math.max(0, (+d.n || 0) - (d.used || []).length), sku: d.sku || c.product });
+      try {
+        d = await ES.passes.get(c.tx);
+        // a new order is recorded only with the RevenueCat user (rules require rc): until the app has sent it, wait for
+        // the next pass state rather than try
+        if (!d && P.rcUser) d = await ES.passes.record(c.tx, c.product, P.rcUser);
+      } catch (e) { d = null; }
+      // one recorded before rc was required (no rc, still unverified) gets it once; a failed backfill keeps the pass
+      if (d && !d.rc && !d.vf && P.rcUser && !P.rcTried.has(c.tx)) {
+        P.rcTried.add(c.tx);
+        try { d = (await ES.passes.record(c.tx, c.product, P.rcUser)) || d; } catch (e) { /* keep d */ }
+      }
+      if (d) P.info.set(c.tx, { plan: d.pl, n: d.n, left: Math.max(0, (+d.n || 0) - (d.used || []).length), sku: d.sku || c.product, vf: !!d.vf, used: (d.used || []).length });
     }
   }
   function loadPasses() {
@@ -754,6 +777,10 @@ Done
       else window.LUTSNative.premium('es-state');
     } catch (e) { P.msg = 'Passes aren\'t available right now.'; }
   }
+  // Guest packages (sold on Play by guest count, 1 or 10 events): [plan, guests, photos each, gallery days]. g200 and the
+  // legacy plans come only from activation codes made with the admin tool (the website's code box).
+  const GUEST_PLANS = [['g10', 10, 3, 14], ['g25', 25, 3, 14], ['g50', 50, 3, 14], ['g100', 100, 4, 30], ['g200', 200, 4, 30]];
+  const SOLD = ['g10', 'g25', 'g50', 'g100']; // the rows of the picker after Free
   const PLAN_COPY = {
     free: ['Free', 'Up to 5 guests · 3 wishes and a short video each · selfie + 2 photos each · 3-day gallery · photos and videos carry the Light Up the Skies mark'],
     small: ['Small party · 30 guests', 'Up to 30 guests · 10 wishes and a short video each · 3 photos each · 14-day gallery · no mark'],
@@ -761,16 +788,49 @@ Done
     big: ['Big party · 100 guests', 'Up to 100 guests · 10 wishes and a short video each · 4 photos each · photographer uploads · 30-day gallery · no mark'],
     event: ['Event Pass', 'Up to 300 guests · 4 photos each · 30 short videos · photographer uploads · 30-day gallery · no mark · ZIP, photo book and best-of video'],
     shaadi: ['Shaadi Pass', 'Up to 500 guests across up to 8 functions · RSVP with headcounts · 4 photos and a 15-second video each · voice guestbook · your logo · selfie search · 90-day gallery'],
-    es_planner_10: ['Planner 10-pack', '10 Event Passes to use any time'],
   };
-  // The plan picker, shared by the wizard (mode 'create') and Settings (mode 'upgrade').
-  // sel: {plan, proof:{kind:'none'|'code'|'play', code?, tx?, sku?}}.
+  for (const [plan, lim, pg, gd] of GUEST_PLANS) {
+    PLAN_COPY[plan] = [F('{0} guests', lim), F('Up to {0} guests · 10 wishes and a short video each · {1} photos each · {2}-day gallery · no mark', lim, pg, gd)];
+  }
+  const planGuests = (plan) => (plan === 'free' ? 5 : ((GUEST_PLANS.find((g) => g[0] === plan) || [])[1] || ((window.ES && ES.caps(plan, true)) || {}).lim || 0));
+  const skuOf = (plan, qty) => `es_${plan}_${qty === 10 ? 10 : 1}`;
+  const productOf = (sku) => P.products.find((p) => p.id === sku || String(p.id).startsWith(sku + ':')) || null;
+  // Large events (more than 100 guests) are arranged by email; the app shows no price for them.
+  const LARGE_MAIL = `mailto:gemmyapps@gmail.com?subject=${encodeURIComponent('Event Sky – large event (100+ guests)')}&body=${encodeURIComponent(
+    'Hello,\n\nI would like to host a large event with Event Sky.\n\nOccasion:\nDate:\nNumber of guests:\nCity:\nYour name and phone:\n')}`;
+  const FREE_USED_MSG = 'You\'ve used your free event. Pick a package to create another.';
+  // nothing on sale (Play off, or a store without Play billing) and no code box in the app: the way on is by email
+  const FREE_USED_MAIL = 'You\'ve used your free event. Email us to arrange another.';
+  const sellingNow = () => playOn() && !P.unsupported;
+  const freeUsedMsg = () => (sellingNow() || !window.LUTSNative ? FREE_USED_MSG : FREE_USED_MAIL);
+  // The plan picker, shared by the wizard (mode 'create') and Settings (mode 'upgrade'): "How many guests?" rows (Free,
+  // then the Play packages with their store prices, 1 or 10 events), one Pay button, the credits already bought, an
+  // email card for more than 100 guests, and (website only) the activation-code box.
+  // sel: {plan, proof:{kind:'none'|'buy'|'code'|'play', sku?, code?, tx?, rc?}}. 'buy' is a package picked but not paid
+  // yet: the wizard and Settings refuse to go on with it.
   function planPicker(box, o) {
-    const st = { sel: o.sel || { plan: 'free', proof: { kind: 'none' } }, code: null };
-    const pick = (sel) => { st.sel = sel; render(); if (o.onChange) o.onChange(sel); };
+    // auto: the selection was made for the host (Free spent), so a better one may replace it when the credits arrive
+    const st = { sel: o.sel || { plan: 'free', proof: { kind: 'none' } }, code: null, qty: 1, freeUsed: false, auto: false };
+    const pick = (sel) => { st.sel = sel; st.auto = false; render(); if (o.onChange) o.onChange(sel); };
     const cur = o.current || '';
     const eligible = (plan) => (o.mode === 'upgrade' ? ES.rank(plan) > ES.rank(cur) : true);
     const isSel = (k, v) => st.sel.proof.kind === k && (k === 'none' || st.sel.proof[k === 'code' ? 'code' : 'tx'] === v);
+    const pickRow = (plan) => (plan === 'free' ? pick({ plan: 'free', proof: { kind: 'none' } }) : pick({ plan, proof: { kind: 'buy', sku: skuOf(plan, st.qty) } }));
+    const selling = sellingNow;
+    const creditSel = (c, inf) => ({ plan: inf.plan, proof: Object.assign({ kind: 'play', tx: c.tx, sku: inf.sku }, P.rcUser ? { rc: P.rcUser } : {}) });
+    // Free spent: a credit already bought that can be used now (events left; an unverified pack only before its first
+    // event) comes first, else the smallest package when Play is selling. Returns true when the selection changed.
+    function autoPick() {
+      if (!st.freeUsed || !(st.sel.proof.kind === 'none' || st.auto)) return false;
+      const own = P.credits.find((c) => { const inf = P.info.get(c.tx); return inf && inf.left > 0 && (inf.vf || !inf.used) && eligible(inf.plan); });
+      // (nothing left to pick, e.g. the store turned out not to sell: back to the spent Free row, whose refusal says what to do)
+      const sel = own ? creditSel(own, P.info.get(own.tx)) : selling() ? { plan: 'g10', proof: { kind: 'buy', sku: skuOf('g10', st.qty) } }
+        : st.auto ? { plan: 'free', proof: { kind: 'none' } } : null;
+      if (!sel || (sel.plan === st.sel.plan && sel.proof.kind === st.sel.proof.kind && sel.proof.tx === st.sel.proof.tx && sel.proof.sku === st.sel.proof.sku)) return false;
+      st.sel = sel; st.auto = true;
+      if (o.onChange) o.onChange(sel);
+      return true;
+    }
     function card(title, desc, selected, onclick, price, extra) {
       return h('button', { type: 'button', class: 'eh-plan', role: 'radio', 'aria-checked': String(!!selected), onclick },
         price ? h('span', { class: 'eh-price' }, price) : null, h('b', null, title), desc ? h('small', null, desc) : null, extra || null);
@@ -778,53 +838,74 @@ Done
     function render() {
       box.textContent = '';
       const list = h('div', { class: 'eh-plans', role: 'radiogroup', 'aria-label': 'Plan' });
-      if (o.mode === 'create') list.append(card(PLAN_COPY.free[0], PLAN_COPY.free[1], isSel('none'), () => pick({ plan: 'free', proof: { kind: 'none' } })));
-      // credits already bought (planner packs and unused passes)
-      let plannerLeft = 0;
+      // credits already bought: one card per order with events left
       for (const c of P.credits) {
         const inf = P.info.get(c.tx);
         if (!inf || inf.left <= 0 || !eligible(inf.plan)) continue;
-        if (String(c.product).startsWith('es_planner_10')) plannerLeft += inf.left;
-        const label = inf.plan === 'shaadi' ? F('Use a Shaadi Pass credit ({0} left)', inf.left)
-          : inf.plan === 'event' ? F('Use an Event Pass credit ({0} left)', inf.left) : F('Use your {0} pack ({1} left)', T(PLAN_NAME[inf.plan] || inf.plan), inf.left);
-        list.append(card(label, PLAN_COPY[inf.plan] ? PLAN_COPY[inf.plan][1] : '', isSel('play', c.tx), () => pick({ plan: inf.plan, proof: { kind: 'play', tx: c.tx, sku: inf.sku } })));
+        const g = planGuests(inf.plan);
+        const label = inf.left === 1 ? F('1 event left · {0} guests', g) : F('{0} events left · {1} guests', inf.left, g);
+        list.append(card(label, PLAN_COPY[inf.plan] ? PLAN_COPY[inf.plan][1] : '', isSel('play', c.tx), () => pick(creditSel(c, inf))));
       }
-      if (plannerLeft) list.prepend(h('p', { class: 'eh-muted' }, F('Planner credits: {0} left', plannerLeft)));
-      // Play products (in the app, when switched on)
-      if (playOn() && P.products.some((p) => !notPass(p.id))) {
-        for (const p of P.products) {
-          if (notPass(p.id)) continue;
-          const plan = p.plan || ({ es_shaadi_pass: 'shaadi', es_guests_30: 'small', es_guests_50: 'party', es_guests_100: 'big' }[p.id.split(':')[0]] || 'event');
-          if (!eligible(plan)) continue;
-          const copyKey = p.id.startsWith('es_planner_10') ? 'es_planner_10' : plan;
-          const c = PLAN_COPY[copyKey] || [PLAN_NAME[plan], ''];
-          const pay = h('button', { type: 'button', class: 'es-btn', onclick: () => buy(p.id) }, F('Pay {0} with Google Play', p.price));
-          list.append(h('div', { class: 'eh-plan', role: 'group' }, h('span', { class: 'eh-price', 'data-no-i18n': '' }, p.price), h('b', null, c[0]), h('small', null, c[1]), pay));
+      // How many guests? Free (create only), then the packages sold on Play
+      const rows = SOLD.filter(eligible);
+      const sell = selling() && rows.length;
+      if (o.mode === 'create' || sell) list.append(h('p', { class: 'eh-q' }, 'How many guests?'));
+      if (o.mode === 'create') {
+        const f = card(F('{0} guests', 5), PLAN_COPY.free[1], isSel('none') && !st.freeUsed, () => { if (!st.freeUsed) pickRow('free'); }, st.freeUsed ? 'Used' : 'Free');
+        if (st.freeUsed) { f.disabled = true; f.setAttribute('aria-disabled', 'true'); f.classList.add('eh-used'); }
+        list.append(f);
+      }
+      if (sell) {
+        const seg = h('div', { class: 'eh-seg', role: 'radiogroup', 'aria-label': 'How many events?' });
+        for (const [q, label] of [[1, '1 event'], [10, '10 events (save 20%)']]) {
+          seg.append(h('button', { type: 'button', role: 'radio', 'aria-checked': String(st.qty === q), onclick: () => {
+            if (st.qty === q) return;
+            st.qty = q;
+            if (st.sel.proof.kind === 'buy') pickRow(st.sel.plan); else render();
+          } }, label));
+        }
+        list.append(seg);
+        for (const plan of rows) {
+          const p = productOf(skuOf(plan, st.qty));
+          const row = card(PLAN_COPY[plan][0], PLAN_COPY[plan][1], st.sel.proof.kind === 'buy' && st.sel.plan === plan, () => pickRow(plan), p ? p.price : '—');
+          row.querySelector('.eh-price').setAttribute('data-no-i18n', '');
+          list.append(row);
+        }
+        if (st.sel.proof.kind === 'buy') {
+          const sku = skuOf(st.sel.plan, st.qty), p = productOf(sku);
+          list.append(h('button', { type: 'button', class: 'es-btn eh-pay', disabled: !p || !!P.buying, onclick: () => buy(p ? p.id : sku) },
+            F('Pay {0} with Google Play', p ? p.price : '—')));
         }
       }
-      // activation code: works everywhere
-      const inp = h('input', { type: 'text', maxlength: '40', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'Have an activation code?' });
-      if (st.sel.proof.kind === 'code') inp.value = st.sel.proof.code;
-      const msg = h('p', { class: 'eh-live', role: 'status' });
-      if (st.code) msg.textContent = st.code;
-      const use = h('button', { type: 'button', class: 'eh-btn' }, 'Use code');
-      use.addEventListener('click', () => act(use, async () => {
-        msg.textContent = '';
-        await ES.staff.token();
-        const r = await ES.events.checkCode(inp.value);
-        if (!r) { st.code = "That isn't a valid code."; msg.textContent = st.code; return; }
-        if (r.ex && r.ex <= now()) { st.code = 'That code has expired.'; msg.textContent = st.code; return; }
-        if (r.left <= 0) { st.code = 'That code has been used.'; msg.textContent = st.code; return; }
-        if (!eligible(r.plan)) { st.code = 'That is not an upgrade for this event'; msg.textContent = st.code; return; }
-        st.code = F('This code gives {0} ({1} uses left).', PLAN_NAME[r.plan] || r.plan, r.left);
-        pick({ plan: r.plan, proof: { kind: 'code', code: inp.value } });
-      }));
-      list.append(h('div', { class: 'eh-plan', role: 'group', 'aria-checked': String(st.sel.proof.kind === 'code') },
-        h('b', null, 'Have an activation code?'), h('div', { class: 'eh-row' }, inp, use), msg));
+      // more than 100 guests: by email (no price in the app)
+      if (o.mode === 'create' || ES.rank(cur) < ES.rank('g200')) {
+        list.append(h('div', { class: 'eh-plan eh-large', role: 'group' }, h('b', null, 'More than 100 guests?'),
+          h('small', null, 'Tell us about your event and we will reply by email.'),
+          h('a', { class: 'es-btn eh-mail', href: LARGE_MAIL }, 'Email us')));
+      }
+      // activation code: the website only (codes are made with the admin tool; the app never asks for one)
+      if (!window.LUTSNative) {
+        const inp = h('input', { type: 'text', maxlength: '40', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'Have an activation code?' });
+        if (st.sel.proof.kind === 'code') inp.value = st.sel.proof.code;
+        const msg = h('p', { class: 'eh-live', role: 'status' });
+        if (st.code) msg.textContent = st.code;
+        const use = h('button', { type: 'button', class: 'eh-btn' }, 'Use code');
+        use.addEventListener('click', () => act(use, async () => {
+          msg.textContent = '';
+          await ES.staff.token();
+          const r = await ES.events.checkCode(inp.value);
+          if (!r) { st.code = "That isn't a valid code."; msg.textContent = st.code; return; }
+          if (r.ex && r.ex <= now()) { st.code = 'That code has expired.'; msg.textContent = st.code; return; }
+          if (r.left <= 0) { st.code = 'That code has been used.'; msg.textContent = st.code; return; }
+          if (!eligible(r.plan)) { st.code = 'That is not an upgrade for this event'; msg.textContent = st.code; return; }
+          st.code = F('This code gives {0} ({1} uses left).', PLAN_NAME[r.plan] || r.plan, r.left);
+          pick({ plan: r.plan, proof: { kind: 'code', code: inp.value } });
+        }));
+        list.append(h('div', { class: 'eh-plan', role: 'group', 'aria-checked': String(st.sel.proof.kind === 'code') },
+          h('b', null, 'Have an activation code?'), h('div', { class: 'eh-row' }, inp, use), msg));
+      }
       box.append(list);
       if (P.msg) box.append(h('p', { class: 'eh-live', role: 'status' }, P.msg));
-      if (!playOn() || !P.products.some((p) => !notPass(p.id))) box.append(h('p', { class: 'eh-muted' }, 'For companies and planners: ask us for a code.'));
-      else box.append(h('p', { class: 'eh-muted' }, 'For companies: ask us for a code'));
       if (playOn()) box.append(h('p', { class: 'eh-muted eh-small' }, 'Bought a pass on an earlier install? Write to us with the order number and we\'ll move it.'));
       // Only plans whose full-size period is shorter than the gallery (the passes); on Free both are 3 days.
       const selCap = ES.caps(st.sel && st.sel.plan, true);
@@ -833,20 +914,33 @@ Done
     }
     function buy(id) {
       P.buying = id; P.msg = '';
-      try { window.LUTSNative.premium('es-buy', id); } catch (e) { P.msg = 'Passes aren\'t available right now.'; render(); }
+      try { window.LUTSNative.premium('es-buy', id); } catch (e) { P.buying = ''; P.msg = 'Passes aren\'t available right now.'; }
+      render();
     }
     const onPasses = (d) => {
       if (d && d.event === 'purchased' && P.buying) { // pick the pass just bought
         const fresh = P.credits.filter((c) => (c.product === P.buying || String(c.product).startsWith(P.buying + ':')) && (P.info.get(c.tx) || {}).left > 0).sort((a, b) => b.at - a.at)[0];
         P.buying = '';
-        if (fresh) { const inf = P.info.get(fresh.tx); st.sel = { plan: inf.plan, proof: { kind: 'play', tx: fresh.tx, sku: inf.sku } }; if (o.onChange) o.onChange(st.sel); }
-      }
+        if (fresh) { st.sel = creditSel(fresh, P.info.get(fresh.tx)); st.auto = false; if (o.onChange) o.onChange(st.sel); }
+      } else if (d && (d.event === 'cancelled' || d.event === 'pending' || d.status === 'error')) P.buying = '';
+      // the credits (or the store) arrived after Free was found spent; with Free still selected the refusal under it
+      // depends on what is on sale (a package to pick, or email us), so it is checked again
+      if (!autoPick() && st.freeUsed && st.sel.proof.kind === 'none' && o.onChange) o.onChange(st.sel);
       if (box.isConnected) render();
     };
     P.listeners.clear(); P.listeners.add(onPasses);
     loadPasses();
+    // Free is one event per account: once it is spent the row says Used and a credit already bought, or else the
+    // smallest package, is picked instead (autoPick).
+    if (o.mode === 'create' && window.ES && ES.events && typeof ES.events.freeUsed === 'function') {
+      ES.staff.token().then(() => ES.events.freeUsed()).then((used) => {
+        st.freeUsed = !!used;
+        autoPick();
+        if (box.isConnected) render();
+      }).catch(() => { /* unknown: Free stays offered; create refuses it (FREE_USED) if it was spent */ });
+    }
     render();
-    return { get sel() { return st.sel; }, render };
+    return { get sel() { return st.sel; }, get freeUsed() { return st.freeUsed; }, render };
   }
 
   // ================================================================================================= wizard ===
@@ -934,6 +1028,8 @@ Done
       if (t.opensAt > Date.now() + 199 * DAY) { toast('Check-in opens within 200 days'); return false; }
     }
     if (step === 4) {
+      if (W.sel.proof.kind === 'buy') { toast('Pay with Google Play first to use this package.'); return false; }
+      if (W.sel.proof.kind === 'none' && W.picker && W.picker.freeUsed) { toast(freeUsedMsg()); return false; }
       if (!W.dateOk) { toast($('wDate').textContent || 'Checking your date…'); return false; }
       const cp = ES.caps(W.sel.plan, W.sel.proof.kind !== 'play') || ES.caps('free', true);
       const t = wizTimes();
@@ -968,9 +1064,10 @@ Done
   }
   const windowText = (wd) => (+wd === 1 ? 'This plan allows events up to 24 hours long. Change the times or pick another plan.' : F('This plan allows events up to {0} days long. Change the times or pick another plan.', wd));
   function dateRefusal(reason, at) {
+    if (reason === 'FREE_USED') return freeUsedMsg();
     if (reason === 'FREE_FULL') return 'Fully booked for new free events today. Try again after 5:30 AM.';
     if (reason === 'PAUSED') return 'Event Sky is paused for a moment. Please try again later.';
-    if (reason === 'DAY_MAX') return 'You have made 3 events today. Try again tomorrow, or use an activation code.';
+    if (reason === 'DAY_MAX') return window.LUTSNative ? 'You have made 3 events today. Try again tomorrow.' : 'You have made 3 events today. Try again tomorrow, or use an activation code.';
     return F('Our free cloud is fully booked on {0}. Pick another date or a smaller plan.', fmtDate(at));
   }
   function enterPrivacy() {
@@ -1597,6 +1694,35 @@ Done
 
   // ================================================================================================== Screens ===
   let scrRole = 'main';
+  // Big screen → Arena: one of event-stage.js's game-show arenas held on the wall (live.wall.ar), or '' (take turns).
+  let arenaSel = '';
+  function setArena(f) {
+    arenaSel = window.EStage && EStage.lookOfPic && EStage.lookOfPic(f) ? f : '';
+    const box = $('wAr'); if (!box) return;
+    if (!box.childElementCount) {
+      const tile = (f, label, img) => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'eh-arena'; b.dataset.ar = f; b.setAttribute('role', 'radio');
+        if (img) { const im = document.createElement('img'); im.src = img; im.alt = ''; im.loading = 'lazy'; im.decoding = 'async'; im.width = 120; im.height = 108; b.append(im); }
+        else { const r = document.createElement('i'); r.className = 'eh-arena-rot'; r.textContent = '↻'; r.setAttribute('aria-hidden', 'true'); b.append(r); }
+        const n = document.createElement('span'); n.textContent = label; b.append(n);
+        b.addEventListener('click', () => {
+          setArena(f);
+          if (f) $('wSg').value = EStage.lookOfPic(f); // the arena's own look (its fireworks' colours)
+        });
+        return b;
+      };
+      box.append(tile('', T('Take turns')));
+      for (const a of (window.EStage && EStage.ARENAS) || []) box.append(tile(a.f, a.name, `assets/stages/thumb/${a.f}.webp`));
+      // another stage chosen by hand lets go of an arena of a different look, and the row moves to that stage's arenas
+      $('wSg').addEventListener('change', () => { if (arenaSel && EStage.lookOfPic(arenaSel) !== $('wSg').value) setArena(''); else setArena(arenaSel); });
+    }
+    for (const b of box.children) b.setAttribute('aria-checked', String(b.dataset.ar === arenaSel));
+    // the row shows with a stage (not with the night sky) and scrolls to the chosen arena, or to the stage's own three
+    const sg = $('wSg').value, field = box.closest('.eh-field');
+    if (field) field.hidden = sg === 'sky';
+    const to = box.querySelector(`[data-ar="${arenaSel}"]`) && arenaSel ? box.querySelector(`[data-ar="${arenaSel}"]`) : box.querySelector(`[data-ar^="${sg}-"]`);
+    if (to && !field.hidden) setTimeout(() => { const d = to.getBoundingClientRect().left - box.getBoundingClientRect().left; if (box.clientWidth) box.scrollBy({ left: d - 8, behavior: 'smooth' }); }, 60);
+  }
   function renderScreens() {
     if (S.pairCode && !$('pairPin').value) $('pairPin').value = ES.pair.format ? ES.pair.format(S.pairCode) : S.pairCode;
     $('scrHere').href = `event-wall.html?e=${S.code}${S.tv ? '&tv=1' : ''}`;
@@ -1607,6 +1733,7 @@ Done
     $('wQp').value = w.qp || 'br';
     $('wFl').value = w.fl || 'dim';
     $('wSg').value = w.sg || 'auto';
+    setArena(w.ar || '');
     $('wSnd').checked = !!w.snd;
     $('wQh').textContent = w.qh ? 'Show QR' : 'Hide QR';
   }
@@ -2348,10 +2475,11 @@ Done
       let pk = null;
       const go = h('button', { type: 'button', class: 'es-btn', disabled: true }, 'Save');
       const sub = h('div');
-      pk = planPicker(sub, { mode: 'upgrade', current: e.plan, sel: { plan: e.plan, proof: { kind: 'none' } }, onChange: () => { go.disabled = false; } });
+      const paid = (sel) => sel.proof.kind === 'code' || sel.proof.kind === 'play';
+      pk = planPicker(sub, { mode: 'upgrade', current: e.plan, sel: { plan: e.plan, proof: { kind: 'none' } }, onChange: (sel) => { go.disabled = !paid(sel); } });
       go.addEventListener('click', () => act(go, async () => {
         const sel = pk.sel;
-        if (sel.proof.kind === 'none') return;
+        if (!paid(sel)) { if (sel.proof.kind === 'buy') toast('Pay with Google Play first to use this package.'); return; }
         await ES.events.upgrade(S.code, sel.proof, sel.plan);
         await reloadEvent(); renderSettings();
         toast('Saved ✓');
@@ -2520,7 +2648,7 @@ Done
     $('hwPhoto').addEventListener('change', async () => { const f = $('hwPhoto').files && $('hwPhoto').files[0]; if (f) { hwPhoto = f; $('hwMsg').textContent = T('Photo chosen'); } });
     $('hwSave').addEventListener('click', () => act($('hwSave'), saveOwnWishes));
     $('wSave').addEventListener('click', () => act($('wSave'), async () => {
-      await ES.live.set(S.code, { wall: { md: $('wMode').value, sl: clamp(Math.round(+$('wSl').value || 6), 3, 15) * 1000, qs: $('wQs').value, qp: $('wQp').value, fl: $('wFl').value, sg: $('wSg').value, snd: $('wSnd').checked } });
+      await ES.live.set(S.code, { wall: { md: $('wMode').value, sl: clamp(Math.round(+$('wSl').value || 6), 3, 15) * 1000, qs: $('wQs').value, qp: $('wQp').value, fl: $('wFl').value, sg: $('wSg').value, ar: arenaSel || null, snd: $('wSnd').checked } });
       S.live = await ES.live.get(S.code).catch(() => S.live); toast('Saved ✓');
     }));
     $('wQh').addEventListener('click', () => act($('wQh'), async () => {

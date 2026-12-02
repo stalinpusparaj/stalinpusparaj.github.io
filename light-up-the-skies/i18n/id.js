@@ -3759,4 +3759,9 @@ window.LUTS_I18N = {
   "The concept isn’t available right now. Try again later.": "Konsep belum tersedia saat ini. Coba lagi nanti.",
   "More games for your business": "Game lain untuk bisnismu",
   "Couldn’t open this page. Check your connection and try again.": "Halaman ini tidak bisa dibuka. Periksa koneksimu dan coba lagi.",
+  "The wish written in your sky": "Ucapan yang tertulis di langitmu",
+  "Lunar New Year": "Tahun Baru Imlek",
+  "Your first firework! Eid Mubarak 🌙": "Kembang api pertamamu! Eid Mubarak 🌙",
+  "Your first firework! Happy Holi 🎨": "Kembang api pertamamu! Selamat Holi 🎨",
+  "Your first firework! Happy Lunar New Year 🏮": "Kembang api pertamamu! Selamat Tahun Baru Imlek 🏮",
 };

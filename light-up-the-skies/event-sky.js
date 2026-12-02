@@ -28,6 +28,9 @@
  *
  * STRINGS:
  * You have made 3 events today. Try again tomorrow, or use an activation code.
+ * You have made 3 events today. Try again tomorrow.
+ * Purchase details are still loading, try again.
+ * Pay with Google Play first to use this package.
  * Anniversary
  * Couple's names
  * An anniversary wish (optional)
@@ -314,6 +317,19 @@
   const C = (lim, pg, vg, vt, pc, gd, fd, wd, fm, mk, sx, vo, rs, lg) => Object.freeze({ lim, pg, vg, vt, pc, gd, fd, wd, fm, mk, sx, vo, rs, lg });
   const PLANS = Object.freeze({
     free: Object.freeze({ true: C(5, 2, 1, 5, 10, 3, 3, 1, 1, true, false, false, false, false) }),
+    // Guest packages (2026-12-01), sold by guest count: 10, 25, 50 and 100 on Play (1 or 10 events), 200 by activation
+    // code only. A Play purchase opens its first event fully at once, so the provisional row equals the verified one
+    // (only a pack's other credits wait for the verifier: passOrThrow). g200 is never sold on Play, so verified only.
+    g10: Object.freeze({ true: C(10, 3, 1, 10, 20, 14, 7, 1, 1, false, false, false, false, false),
+      false: C(10, 3, 1, 10, 20, 14, 7, 1, 1, false, false, false, false, false) }),
+    g25: Object.freeze({ true: C(25, 3, 1, 25, 50, 14, 7, 1, 1, false, false, false, false, false),
+      false: C(25, 3, 1, 25, 50, 14, 7, 1, 1, false, false, false, false, false) }),
+    g50: Object.freeze({ true: C(50, 3, 1, 30, 100, 14, 7, 2, 1, false, false, false, false, false),
+      false: C(50, 3, 1, 30, 100, 14, 7, 2, 1, false, false, false, false, false) }),
+    g100: Object.freeze({ true: C(100, 4, 1, 30, 200, 30, 14, 2, 1, false, false, false, false, false),
+      false: C(100, 4, 1, 30, 200, 30, 14, 2, 1, false, false, false, false, false) }),
+    g200: Object.freeze({ true: C(200, 4, 1, 30, 300, 30, 14, 2, 1, false, false, false, false, false) }),
+    // Legacy plans: still valid for events and codes made earlier, never sold in the app again.
     // Guest packs (2026-11-29): Small 30, Party 50 and Big 100 guests, between Free and the Event Pass.
     small: Object.freeze({ true: C(30, 3, 1, 30, 60, 14, 7, 1, 1, false, false, false, false, false),
       false: C(30, 1, 0, 0, 0, 14, 3, 1, 1, false, false, false, false, false) }),
@@ -328,10 +344,11 @@
     corp: Object.freeze({ true: C(1000, 2, 1, 30, 500, 30, 14, 3, 4, false, true, false, true, true) }),
   });
   const caps = (plan, vf) => (PLANS[plan] && PLANS[plan][!!vf]) || null;
-  const RANK = Object.freeze({ free: 0, small: 1, party: 2, big: 3, event: 4, shaadi: 5, corp: 5 });
-  const rank = (p) => (RANK[p] != null ? RANK[p] : 5);
-  // Wishes a guest may write (the check-in's own plus wx): 3 on Free (10 guests or fewer, today 5), 10 on every pack and pass.
-  const wishMax = (cap) => ((cap && cap.lim) <= 10 ? 3 : 10);
+  const RANK = Object.freeze({ free: 0, g10: 1, g25: 2, small: 2, g50: 3, party: 3, g100: 4, big: 4, g200: 5, event: 6, shaadi: 7, corp: 7 });
+  const rank = (p) => (RANK[p] != null ? RANK[p] : 7);
+  // Wishes a guest may write (the check-in's own plus wx): 3 on Free (5 guests), 10 on every paid plan (10 guests and up).
+  // 3 wishes a guest on Free (cap.mk: the brand mark, Free only, whatever its guest count), 10 on every paid plan
+  const wishMax = (cap) => (cap && cap.mk ? 3 : 10);
   // What this event allows each guest, from an event or its pub mirror: the host's ft limits within the plan's caps.
   function limitsOf(x) {
     const cp = (x && x.cap) || {}, ft = (x && x.ft) || {}, lim = +cp.lim || 0, vg = +cp.vg || 0;
@@ -340,7 +357,8 @@
   }
   // Governor reservations per event (§1.4e): reads a day, egress MB, stored MB; scaled by max(0.3, guests / lim).
   // (with guest videos: Free about +10 MB stored and +15 MB egress an event, the Event Pass +25 MB and +60 MB)
-  const EXPECT = Object.freeze({ free: { rd: 520, eg: 45, st: 18 }, small: { rd: 900, eg: 90, st: 30 },
+  const EXPECT = Object.freeze({ free: { rd: 520, eg: 45, st: 18 }, g10: { rd: 620, eg: 60, st: 22 }, g25: { rd: 820, eg: 80, st: 28 },
+    g50: { rd: 1400, eg: 140, st: 45 }, g100: { rd: 2200, eg: 240, st: 65 }, g200: { rd: 3000, eg: 330, st: 82 }, small: { rd: 900, eg: 90, st: 30 },
     party: { rd: 1400, eg: 140, st: 45 }, big: { rd: 2200, eg: 240, st: 65 }, event: { rd: 3600, eg: 410, st: 95 },
     shaadi: { rd: 12000, eg: 1200, st: 250 }, corp: { rd: 15000, eg: 900, st: 200 } });
   const WORLDS = Object.freeze(['golden-manor', 'mysore-palace', 'gateway-of-india', 'india-gate', 'taj-mahal', 'hawa-mahal',
@@ -770,11 +788,13 @@
   const CFG_KEY = 'luts:es-cfg';
   let cfgLast = null, cfgLastAt = -1;
   // `at` is when the values were fetched: an older copy (a cache read racing a fresh fetch) never wins.
+  // Selling the guest packages is RTDB es_cfg.gp (not .play): apps up to 1.10.1 read .play and would sell the old passes,
+  // which the rules no longer accept, so .play stays off for good.
   function mergeCfg(v, at = Date.now()) {
     if (cfgLast && at < cfgLastAt) return cfgLast;
     const base = CFG(); v = v || {};
     const out = Object.assign({}, base, {
-      pause: !!v.pause, play: !!v.play, face: !!v.face, shop: !!(v.shop || base.shop), worker: String(v.worker || base.worker || ''),
+      pause: !!v.pause, play: !!v.gp, face: !!v.face, shop: !!(v.shop || base.shop), worker: String(v.worker || base.worker || ''),
       r2: !!(v.r2 || base.r2), msg: String(v.msg || ''), reel: v.reel !== false && base.reel !== false, b: Object.assign({}, base.budgets || {}, v.b || {}),
     });
     cfgLast = out; cfgLastAt = at; gov.pause = out.pause; setGovLevel();
@@ -1076,6 +1096,7 @@
     if (c.pause) return { ok: false, reason: 'PAUSED' };
     const plan = PLANS[o.plan] ? o.plan : 'free';
     const now = clock.now();
+    if (plan === 'free' && freeUsedHere(staffUid())) return { ok: false, reason: 'FREE_USED' };
     if (plan === 'free' && lsGet('luts:es-free-full') === utcDay(now)) return { ok: false, reason: 'FREE_FULL' };
     // this account's 3 free events a day (es_day_u): said at the date check, not only when the event is made
     if (plan === 'free') { const mine = lsGet(DAYU_KEY, null); if (mine && mine.u === staffUid() && mine.d === utcDay(now) && mine.n >= DAYU_MAX) return { ok: false, reason: 'DAY_MAX' }; }
@@ -1281,19 +1302,38 @@
     if (c.left <= 0) throw err('CODE_USED', 0, 'That code has been used.');
     return c;
   }
-  const SKU_PLAN = { es_guests_30: ['small', 1], es_guests_50: ['party', 1], es_guests_100: ['big', 1], es_event_pass: ['event', 1], es_shaadi_pass: ['shaadi', 1], es_planner_10: ['event', 10] };
+  // Play products: sku → [plan, events]. Must equal the rules passes map, EventPasses.PRODUCTS and worker lib.js SKUS.
+  const SKU_PLAN = Object.freeze({ es_g10_1: ['g10', 1], es_g10_10: ['g10', 10], es_g25_1: ['g25', 1], es_g25_10: ['g25', 10],
+    es_g50_1: ['g50', 1], es_g50_10: ['g50', 10], es_g100_1: ['g100', 1], es_g100_10: ['g100', 10] });
+  // RevenueCat app user id (anonymous ids look like $RCAnonymousID:<hex>): lets the verifier find the order by itself.
+  const RC_RE = /^[A-Za-z0-9$:._-]{1,100}$/;
   const TX_RE = /^(GPA\.[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{5}(\.\.[0-9]{1,3})?|pt_[0-9a-f]{40})$/;
   const passes = {
     // passes/{tx}: the Play order ledger. Created once per order (credits fixed by sku); vf only by a verifier.
-    async record(tx, sku) {
+    // rc (required): the RevenueCat app user id that made the purchase. A pass recorded before rc was required gets it
+    // added while it is still unverified (rules: the owner's rc-only update), so the janitor can verify it unattended.
+    async record(tx, sku, rc) {
       const uid = await ensureStaff();
       if (!TX_RE.test(String(tx))) throw err('DENIED', 0, 'Not a Play order id');
-      const sp = SKU_PLAN[String(sku).split(':')[0]];
+      const id = String(sku).split(':')[0], sp = SKU_PLAN[id];
       if (!sp) throw err('DENIED', 0, 'Unknown product');
+      // rules: a new pass needs rc (the order must name a customer the verifier can look up); the app sends it with
+      // every pass state, so a missing one means it has not arrived yet
+      if (!(typeof rc === 'string' && RC_RE.test(rc))) throw err('DENIED', 0, 'Purchase details are still loading, try again.');
+      const doc = { u: uid, sku: id, pl: sp[0], n: sp[1], used: [], vf: false, rc };
+      let made = false;
       try {
-        await fs.commit([fs.w.create(`passes/${tx}`, { u: uid, sku: String(sku).split(':')[0], pl: sp[0], n: sp[1], used: [], vf: false }, { serverTime: ['at'] })], { auth: true });
+        await fs.commit([fs.w.create(`passes/${tx}`, doc, { serverTime: ['at'] })], { auth: true });
+        made = true;
       } catch (e) { if (e.code !== 'TAKEN' && e.code !== 'DENIED') throw e; }
-      return passes.get(tx);
+      const p = await passes.get(tx);
+      if (!made && p && p.u === uid && !p.vf && !p.rc) {
+        try {
+          await fs.commit([fs.w.update(`passes/${tx}`, { rc }, { mask: ['rc'] })], { auth: true });
+          p.rc = rc;
+        } catch (e) { if (e.code !== 'DENIED' && e.code !== 'NOT_FOUND') throw e; }
+      }
+      return p;
     },
     async get(tx) {
       try { return await fs.get(`passes/${tx}`, { auth: true }); } catch (e) { if (e.code === 'DENIED' || e.code === 'NOT_FOUND') return null; throw e; }
@@ -1302,7 +1342,7 @@
   // Until the verifier confirms an order (vf) it gives one provisional event, whatever the pack size (rules: passes).
   async function passOrThrow(proof) {
     let p = await passes.get(proof.tx);
-    if (!p && proof.sku) p = await passes.record(proof.tx, proof.sku);
+    if (!p && proof.sku) p = await passes.record(proof.tx, proof.sku, proof.rc);
     if (!p) throw err('CODE_BAD', 0, 'No such pass on this account');
     if ((p.used || []).length >= p.n) throw err('CODE_USED', 0, 'This pass has been used.');
     if (!p.vf && (p.used || []).length >= 1) throw err('PENDING', 0, 'Your purchase is still being confirmed. The other events of this pack open up once it is (usually within a few hours).');
@@ -1377,14 +1417,17 @@
   // Try the commit once per daily slot (free: 15, provisional Play: 10) in a random order. Each slot also counts on
   // this account's es_day_u/{uid}_{day} (3 a day; the increment makes a create or an update, l names the slot).
   const DAYU_KEY = 'luts:es-dayu', DAYU_MAX = 3;
+  // the app has no code box (codes are typed on the website only), so it does not suggest one
+  const dayMaxMsg = () => (window.LUTSNative ? 'You have made 3 events today. Try again tomorrow.' : 'You have made 3 events today. Try again tomorrow, or use an activation code.');
   function dayCapCheck(uid) {
     const mine = lsGet(DAYU_KEY, null);
-    if (mine && mine.u === uid && mine.d === utcDay(clock.now()) && mine.n >= DAYU_MAX) throw err('FULL', 0, 'You have made 3 events today. Try again tomorrow, or use an activation code.');
+    if (mine && mine.u === uid && mine.d === utcDay(clock.now()) && mine.n >= DAYU_MAX) throw err('FULL', 0, dayMaxMsg());
   }
-  async function commitWithDaySlot(kind, max, uid, code, build) {
+  // firstFail(e): asked once, after the first refused try; an error it returns is thrown at once (no more slots tried).
+  async function commitWithDaySlot(kind, max, uid, code, build, firstFail) {
     const day = utcDay(clock.now());
     dayCapCheck(uid);
-    let lastErr = null;
+    let lastErr = null, asked = false;
     for (const n of shuffled(range(max))) {
       const sl = `${kind}_${day}_${n}`;
       const writes = [fs.w.create(`es_day/${sl}`, { c: code, u: uid }, { serverTime: ['at'] }),
@@ -1397,14 +1440,31 @@
       } catch (e) {
         if (e.code !== 'TAKEN' && e.code !== 'DENIED') throw e;
         lastErr = e;
+        if (firstFail && !asked) { asked = true; const stop = await firstFail(e); if (stop) throw stop; }
       }
     }
     if (kind === 'f') lsSet('luts:es-free-full', day);
     throw err('FULL', lastErr ? lastErr.status : 0, kind === 'f' ? 'Fully booked for new free events today' : 'Fully booked for new passes today');
   }
 
+  // One free event per account, for life: es_free/{uid} = {e: code, at} is created in the free event's own commit
+  // (rules: create once, never updated or deleted; the owner may read it). Missing = the free event is still available.
+  const FREE_KEY = 'luts:es-free-used';
+  const freeUsedHere = (uid) => { const m = lsGet(FREE_KEY, null); return !!(m && uid && m.u === uid); };
+  const freeUsedErr = () => err('FREE_USED', 0, "You've used your free event. Pick a package to create another.");
+  async function freeUsed(o = {}) {
+    const uid = await ensureStaff();
+    if (!o.fresh && freeUsedHere(uid)) return true;
+    let d = null;
+    try { d = await fs.get(`es_free/${uid}`, { auth: true }); } catch (e) { if (e.code !== 'DENIED') throw e; } // DENIED: rules without es_free yet
+    if (d) lsSet(FREE_KEY, { u: uid, e: String(d.e || '') });
+    return !!d;
+  }
+
   const events = {
     normCode, fmtKey,
+    // true when this account has already made its one free event (ES.events.freeUsed() for the host's plan picker)
+    freeUsed: () => freeUsed(),
     async create(o = {}) {
       const c = await cfg({ maxAge: MIN });
       if (c.pause) throw err('PAUSED', 0, 'Event Sky is paused for a moment');
@@ -1416,6 +1476,8 @@
         if (!c.play) throw err('DENIED', 0, 'Passes are not on sale yet');
         const p = await passOrThrow(proof); info = { tx: proof.tx }; plan = p.pl; vf = !!p.vf; pv = 'play';
       }
+      else if (proof.kind !== 'none') throw err('DENIED', 0, 'Pay with Google Play first to use this package.'); // e.g. a package picked, not paid ('buy')
+      if (pv === 'none' && await freeUsed()) throw freeUsedErr();
       const cap = caps(plan, vf);
       const now = clock.now();
       const tpl = TEMPLATES[o.tpl] ? o.tpl : 'party', T = TEMPLATES[tpl];
@@ -1442,7 +1504,8 @@
       if (bad) throw err('DENIED', 0, `Event settings out of range: ${bad}`);
       if (plan !== 'free' && !doc.ct) throw err('DENIED', 0, 'A contact for photo removal is required on paid plans');
       const check = await dateCheck({ plan, guests: o.guestsExpected || cap.lim, opensAt, closesAt });
-      if (check.reason === 'DAY_MAX') throw err('FULL', 0, 'You have made 3 events today. Try again tomorrow, or use an activation code.');
+      if (check.reason === 'DAY_MAX') throw err('FULL', 0, dayMaxMsg());
+      if (check.reason === 'FREE_USED') throw freeUsedErr();
       if (!check.ok) throw err(check.reason === 'PAUSED' ? 'PAUSED' : check.reason === 'FREE_FULL' ? 'FULL' : 'BOOKED', 0, check.reason);
       const pubDoc = pubFromEvent(doc, gk); // size checks before anything is written
       if (pv === 'none' || (pv === 'play' && !vf)) dayCapCheck(uid);
@@ -1455,10 +1518,15 @@
           fs.w.create(`es_used/${code}`, { u: uid }, { serverTime: ['at'] }), // the code is never handed out again
           fs.w.create(`events/${code}/private/inv`, { c: '', m: '', p: '', w: '', xp: farXp() }, { serverTime: ['at'] }),
           fs.w.create(`events/${code}/private/key`, { k: gk, xp: farXp() }, { serverTime: ['at'] }),
-        ].concat(proofWrites(code, plan, info, pv));
+        ].concat(proofWrites(code, plan, info, pv),
+          pv === 'none' ? [fs.w.create(`es_free/${uid}`, { e: code }, { serverTime: ['at'] })] : []);
       };
       try {
-        if (pv === 'none') doc.sl = await commitWithDaySlot('f', 15, uid, code, build);
+        // a refused free commit: when the free event turns out spent (another device, cleared storage), say so at once
+        if (pv === 'none') {
+          doc.sl = await commitWithDaySlot('f', 15, uid, code, build, async () => ((await freeUsed({ fresh: true }).catch(() => false)) ? freeUsedErr() : null));
+          lsSet(FREE_KEY, { u: uid, e: code });
+        }
         else if (pv === 'play' && !vf) doc.sl = await commitWithDaySlot('p', 10, uid, code, build);
         else {
           try { await fs.commit(build(''), { auth: true }); } catch (e) {
@@ -3004,6 +3072,7 @@
     ESError, err,
     cfg,
     PLANS, EXPECT, TEMPLATES, TEMPLATE_GROUPS, WORLDS, LANGS, CODE_RE, CODE_CHARS, caps, rank, wishMax, limitsOf,
+    SKU_PLAN, RC_RE,
     staff: { token: () => token(), uid: staffUid },
     fs, db, clock, bell, events, pub, live, roles, pair, passes,
     guest, rsvp, report, media, guests: guestsApi, pro, gallery, tally,

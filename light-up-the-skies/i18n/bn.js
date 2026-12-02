@@ -3761,4 +3761,9 @@ window.LUTS_I18N = {
   "The concept isn’t available right now. Try again later.": "কনসেপ্ট এখন পাওয়া যাচ্ছে না। পরে আবার চেষ্টা করুন।",
   "More games for your business": "আপনার ব্যবসার জন্য আরও গেম",
   "Couldn’t open this page. Check your connection and try again.": "পেজটি খোলা গেল না। আপনার সংযোগ দেখে আবার চেষ্টা করুন।",
+  "The wish written in your sky": "আপনার আকাশে লেখা শুভেচ্ছা",
+  "Lunar New Year": "চান্দ্র নববর্ষ",
+  "Your first firework! Eid Mubarak 🌙": "আপনার প্রথম আতশবাজি! ঈদ মোবারক 🌙",
+  "Your first firework! Happy Holi 🎨": "আপনার প্রথম আতশবাজি! শুভ হোলি 🎨",
+  "Your first firework! Happy Lunar New Year 🏮": "আপনার প্রথম আতশবাজি! চান্দ্র নববর্ষের শুভেচ্ছা 🏮",
 };

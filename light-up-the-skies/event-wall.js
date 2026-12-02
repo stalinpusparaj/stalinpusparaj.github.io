@@ -195,7 +195,7 @@ Something went wrong. Try again.
   const S = {
     code: '', role: ROLES.includes(P.get('screen')) ? P.get('screen') : 'main', tv: P.get('tv') === '1',
     seed: '', staffRole: null, uid: null,
-    pub: null, live: {}, bell: {}, wall: { md: 'mix', qs: 'm', qp: 'br', qh: false, snd: false, t0: 0, sl: 6000, fl: 'dim', sg: 'auto' },
+    pub: null, live: {}, bell: {}, wall: { md: 'mix', qs: 'm', qp: 'br', qh: false, snd: false, t0: 0, sl: 6000, fl: 'dim', sg: 'auto', ar: '' },
     items: new Map(),        // key ('g:<seat>' | 'm:<media id>') -> item metadata
     gone: new Map(),         // key -> {mt, st} of the removal (an older copy never brings it back)
     names: new Map(),        // seat -> guest name (approved selfies only)
@@ -386,15 +386,18 @@ Something went wrong. Try again.
   const AUTO_DEFAULT = ['neon', 'prism', 'gold', 'garden', 'cosmic'];
   // The host's choice (live.wall.sg, set in the console's Screens or with V / Stage on any screen), shared by every screen.
   const lookPref = () => (LOOK_CYCLE.includes(S.wall.sg) ? S.wall.sg : 'auto');
+  // One arena held on the wall (live.wall.ar, picked in the console's Big screen): its look, and only that painting.
+  const arenaPref = () => (window.EStage && window.EStage.lookOfPic && window.EStage.lookOfPic(S.wall.ar) ? S.wall.ar : '');
   function lookAt(T) {
     if (!window.EStage || S.role === 'slides') return 'sky';
+    if (arenaPref()) return window.EStage.lookOfPic(arenaPref());
     if (lookPref() !== 'auto') return lookPref();
     const list = AUTO[(S.pub && S.pub.tp) || ''] || AUTO_DEFAULT;
     return list[Math.floor(Math.max(0, T) / 180000) % list.length];
   }
   function cycleLook() {
     const sg = LOOK_CYCLE[(LOOK_CYCLE.indexOf(lookPref()) + 1) % LOOK_CYCLE.length];
-    setWall({ sg }, tr('Stage: {0}').replace('{0}', tr(LOOK_NAME[sg])));
+    setWall({ sg, ar: null }, tr('Stage: {0}').replace('{0}', tr(LOOK_NAME[sg])));
     if (VID.key) { const it = S.items.get(VID.key); if (it) placeVideo($('wVid'), it); }
   }
   // Where a slide's photo sits: smaller and a little high on a stage, so the set shows round it (EFX slideStyle).
@@ -429,7 +432,7 @@ Something went wrong. Try again.
         if (pic) { const m = clamp(Math.min((t - a.t) / 600, (a.end - t) / 600), 0, 1); if (m >= mix) { photo = pic; mix = m; } }
       } else if (a.type === 'finale' && t >= a.t && t < a.t + 20000) finale = true;
     }
-    stF = { t, w, h, look: lookAt(t), seed: S.seed, boost, finale, hole, photo, mix, reduced, cy: box.y };
+    stF = { t, w, h, look: lookAt(t), pic: arenaPref() || undefined, seed: S.seed, boost, finale, hole, photo, mix, reduced, cy: box.y };
     return stF;
   }
   function stageBack(ctx, w, h, t) {
@@ -1067,7 +1070,9 @@ Something went wrong. Try again.
     if (!p) return;
     $('wHead').hidden = false;
     $('wTitle').textContent = p.t || '';
-    $('wNames').textContent = p.n || ''; $('wNames').hidden = !p.n;
+    // (no names line when the title already says them: "Happy Birthday, Amma" over "Amma")
+    const names = p.n && !String(p.t || '').toLocaleLowerCase().includes(String(p.n).toLocaleLowerCase().trim()) ? p.n : '';
+    $('wNames').textContent = names; $('wNames').hidden = !names;
     document.title = p.t ? `${p.t} – Event Sky` : document.title;
     const world = (window.ES && Array.isArray(ES.WORLDS) && ES.WORLDS.includes(p.w)) ? p.w : 'golden-manor';
     $('wBg').style.backgroundImage = `url("assets/worlds/scenes/${world}.jpg")`;
@@ -1108,6 +1113,8 @@ Something went wrong. Try again.
     if (Number.isFinite(+w.sl) && +w.sl >= 3000 && +w.sl <= 15000) n.sl = +w.sl;
     if (w.fl === 'dim' || w.fl === 'skip') n.fl = w.fl;
     if (LOOK_CYCLE.includes(w.sg)) n.sg = w.sg;
+    if (w.ar === null || w.ar === undefined || w.ar === '') n.ar = ''; // (absent on the server: no arena held)
+    else if (/^[a-z]+-[cde]$/.test(w.ar)) { n.ar = w.ar; if (window.EStage && window.EStage.load) window.EStage.load(w.ar); }
     S.wall = n;
     { const b = $('wBtnStage'); if (b) b.setAttribute('aria-pressed', String(n.sg !== 'sky')); }
     if (prev !== JSON.stringify(n)) { boxMemo = null; if (VID.key) { const it = S.items.get(VID.key); if (it) placeVideo($('wVid'), it); } }
@@ -1886,7 +1893,7 @@ Something went wrong. Try again.
       let queue = 0;
       if (p) for (const [s] of p.bySlot) if (p.t0 + s * L > T) queue++;
       return {
-        mode: effMode(), md: S.wall.md, look: lookAt(now()), sg: lookPref(), role: S.role, slot: a.slot, current: a.current, kind: a.kind, special: a.special, count: p ? p.items.length : 0, queue,
+        mode: effMode(), md: S.wall.md, look: lookAt(now()), sg: lookPref(), ar: arenaPref(), role: S.role, slot: a.slot, current: a.current, kind: a.kind, special: a.special, count: p ? p.items.length : 0, queue,
         qr: { s: S.wall.qs, p: S.wall.qp, h: !!S.wall.qh }, level: S.level, offset: S.leader ? ES.clock.offset() : S.offset, now: T,
         phase: p ? (T - p.t0) - a.slot * L : 0, t0: p ? p.t0 : 0, leader: S.leader, linked: S.linked, running: S.running, staffRole: S.staffRole,
         cached: S.paused || Date.now() < S.quotaUntil, offline: S.offline, paused: S.paused, quotaUntil: S.quotaUntil, sound: S.sound, chimes: S.chimes.slice(),

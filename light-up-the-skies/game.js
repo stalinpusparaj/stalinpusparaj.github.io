@@ -106,6 +106,7 @@
     shell: 'random', size: 3, theme: 'classic', quality: 'low', skyLight: 'normal',
     longExposure: false, skyline: true, sound: true, volume: 0.7,
     item: 'flowerpot', spark: 'gold', view3d: false, signVideos: true, scene3d: false,
+    festival: 'newyear', // the festival the player celebrates (Settings): its sign in the sky, its wish and the drones' words
   };
   const settings = { ...DEFAULTS };
   // This phone has played before (the settings are written on every launch): the cracker loader leaves such a player's bar whole.
@@ -117,6 +118,18 @@
   } catch (e) { /* storage unavailable */ }
   const saveSettings = () => { try { localStorage.setItem('luts:settings', JSON.stringify(settings)); } catch (e) { /* ignore */ } };
   saveSettings(); // Discard legacy auto/finale preferences during migration.
+  // The festival the player celebrates (Settings → Festival; New Year by default): the neon sign that writes itself in
+  // the sky after a show (#diwaliReveal), the wish after "Your first firework!" and the words the drones write.
+  const FESTIVALS = {
+    newyear: { label: 'New Year', sign: 'assets/signs/newyear.webp', wish: 'Happy New Year 🎆', greet: 'Happy New Year' },
+    christmas: { label: 'Christmas', sign: 'assets/signs/christmas.webp', wish: 'Merry Christmas 🎄', greet: 'Merry Christmas' },
+    diwali: { label: 'Diwali', sign: 'assets/diwali/happy-diwali.png', wish: 'Happy Diwali ✨', greet: 'Happy Diwali' },
+    eid: { label: 'Eid', sign: 'assets/signs/eid.webp', wish: 'Eid Mubarak 🌙', greet: 'Eid Mubarak' },
+    holi: { label: 'Holi', sign: 'assets/signs/holi.webp', wish: 'Happy Holi 🎨', greet: 'Happy Holi' },
+    lunarnewyear: { label: 'Lunar New Year', sign: 'assets/signs/lunarnewyear.webp', wish: 'Happy Lunar New Year 🏮', greet: 'Happy New Year' },
+  };
+  if (!FESTIVALS[settings.festival]) settings.festival = DEFAULTS.festival;
+  const festivalNow = () => FESTIVALS[settings.festival] || FESTIVALS.newyear;
 
   // heads: stars drawn with a glowing head sprite (headK scales it); tailN: history points of a long-tail star; smoke:
   // live smoke puffs; glints: sparkler shimmer pops; bloom: low-res bloom octaves; poolCap: recycled particles kept per pool.
@@ -3925,6 +3938,7 @@
     $('#setSize').value = settings.size;
     $('#sizeVal').textContent = ['XS', 'S', 'M', 'L', 'XL', 'XXL'][settings.size - 1];
     $('#setQuality').value = settings.quality;
+    if ($('#setFestival')) $('#setFestival').value = settings.festival;
     $('#setSkyLight').value = settings.skyLight;
     $('#setLong').checked = settings.longExposure;
     $('#set3d').checked = settings.view3d;
@@ -3946,6 +3960,11 @@
   bind('#setShell', 'change', (t) => setShell(t.value)); // its tube too; a locked Premium shell offers its try and stays unpicked
   bind('#setSize', 'input', (t) => { settings.size = +t.value; });
   bind('#setQuality', 'change', (t) => { settings.quality = t.value; resize(); });
+  // Festival: the sign in the sky, the season's wish and the drones' words follow it straight away.
+  if ($('#setFestival')) {
+    for (const [id, f] of Object.entries(FESTIVALS)) $('#setFestival').append(new Option(window.LUTSLang ? LUTSLang.t(f.label) : f.label, id));
+    bind('#setFestival', 'change', (t) => { settings.festival = FESTIVALS[t.value] ? t.value : DEFAULTS.festival; setRevealSign(); track('festival', { festival: settings.festival }); });
+  }
   // Language: each in its own script, so the list never needs translating; choosing one reloads in it.
   if (window.LUTSLang) {
     const sel = $('#setLang');
@@ -8735,12 +8754,8 @@
     }
     renderFest();
   }
-  // A line with the season's wish: Merry Christmas to 25 Dec, Happy New Year to 7 Jan, Happy Diwali in Diwali week.
-  function seasonHello(line, now = new Date()) {
-    const m = now.getMonth(), d = now.getDate();
-    const wish = m === 11 && d <= 25 ? 'Merry Christmas 🎄' : (m === 11 || (m === 0 && d <= 7)) ? 'Happy New Year 🎆' : festSeason(now).id === 'diwali' || !window.LUTSCountry || LUTSCountry.india() ? 'Happy Diwali ✨' : '✨';
-    return `${line} ${wish}`;
-  }
+  // A line with the wish of the festival the player chose in Settings (New Year unless they picked another).
+  function seasonHello(line) { return `${line} ${festivalNow().wish}`; }
   function renderFest() {
     const season = festSeason(), days = season.days, today = dayKey(), tile = $('#btnFest');
     if (season.id) {
@@ -17362,7 +17377,7 @@
     return FLAG_ORDER.slice();
   }
   function droneStart(program) {
-    const words = inLang((live.show && live.show.greet) || 'Happy Celebrations').trim().split(/\s+/), end = words.pop(), list = (program || LUTSDroneShow.PROGRAM).filter((id) => (window.LUTSDroneData || {})[id]);
+    const words = inLang((live.show && live.show.greet) || festivalNow().greet).trim().split(/\s+/), end = words.pop(), list = (program || LUTSDroneShow.PROGRAM).filter((id) => (window.LUTSDroneData || {})[id]);
     drones = LUTSDroneShow.player({ count: live.show && live.show.dense ? (droneWeak() ? 1300 : 2400) : droneWeak() ? 900 : 1300, dpr: Math.min(DPR, 2), ids: list, white: !!(live.show && live.show.white), outline: !!(live.show && live.show.white && !live.show.dense), pictures: live.show && live.show.pictures ? dronePics : null, motion: !!(live.show && live.show.story), greeting: words.length ? [words.join(' '), end] : [end] });
     drones.prepare(droneBox().unit); // every sprite sheet now, none in a frame
     if (Sound.ctx && Sound.out) LUTSDroneShow.hall(Sound.ctx, Sound.out);
@@ -17387,6 +17402,14 @@
     fxLights.length = glowQ.length = 0;
   }
   const diwaliReveal = $('#diwaliReveal');
+  // The sky sign of the chosen festival; a sign that can't load falls back to Diwali's, which is always bundled.
+  function setRevealSign() {
+    const img = diwaliReveal && diwaliReveal.querySelector('img'), src = festivalNow().sign;
+    if (!img || img.getAttribute('src') === src) return;
+    img.onerror = () => { img.onerror = null; img.src = FESTIVALS.diwali.sign; };
+    img.src = src;
+  }
+  setRevealSign();
   // Returns how long the reveal takes, in seconds, so the launch can wait for it.
   function showDiwaliReveal() {
     const dur = reduceMotion() ? 2.2 : 3.4;
@@ -17726,7 +17749,7 @@
       if (typeof url !== 'string' || new URL(url).protocol !== 'https:') throw Error('Invite link is not available.');
       if (channel === 'facebook' && popup) popup.location.href = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
       else if (!(await shareThing({ title: 'Light Up the Skies', text: 'Come celebrate with me. Choose a cracker and light up the sky!', url,
-        blob: shareCard({ art: 'assets/menu/welcome.webp', kicker: 'You’re invited', title: 'Light up the sky', line: 'Fireworks for every celebration, free to play' }), name: 'light-up-the-skies.png', src: 'invite' }))) throw Object.assign(Error('cancelled'), { name: 'AbortError' });
+        blob: shareCard({ art: 'assets/menu/welcome.webp', kicker: 'You’re invited', title: 'Light Up the Skies', line: 'Fireworks for every celebration, free to play' }), name: 'light-up-the-skies.png', src: 'invite' }))) throw Object.assign(Error('cancelled'), { name: 'AbortError' });
       $('#rewardStatus').textContent = provider && provider.fetchRewards ? 'Invite ready. Rewards arrive when a new friend joins.' : 'Invite ready. Invite rewards are not available yet.';
     } catch (error) {
       if (popup) popup.close();

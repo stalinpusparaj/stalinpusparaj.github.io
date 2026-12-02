@@ -214,7 +214,7 @@
 
   // ------------------------------------------------------------------------------------------------------ set ---
   // ------------------------------------------------------------------------------------ painted sets (Flow) ---
-  // Two Google Flow paintings per look (assets/stages, 1280 × 714): the set is drawn from the picture, its dark LED
+  // Google Flow paintings per look (assets/stages, 1280 × 714; the arenas below): the set is drawn from the picture, its dark LED
   // screen (scr: x0, y0, x1, y1 as fractions) comes alive with the LED patterns or the guest's photo, and the beams,
   // lasers and sparks are drawn round its podium (pod). Until a picture has loaded the 3D set below is drawn instead.
   const BASE = (() => { try { const s = document.currentScript && document.currentScript.src; return s ? s.replace(/[^/]*$/, '') : ''; } catch (e) { return ''; } })();
@@ -230,6 +230,93 @@
     winter: [{ f: 'winter-a', scr: [0.344, 0.335, 0.656, 0.665], pod: [0.5, 0.805] }, { f: 'winter-b', scr: [0.344, 0.358, 0.659, 0.698], pod: [0.5, 0.838] }],
     cosmic: [{ f: 'cosmic-a', scr: [0.366, 0.363, 0.634, 0.637], pod: [0.5, 0.777] }, { f: 'cosmic-b', scr: [0.369, 0.324, 0.631, 0.709], pod: [0.5, 0.849] }],
   };
+  // A third painting per look (<look>-c): a game-show arena (Google Flow, after the host's reference), 1280 × 714. Nothing on it is
+  // an LED screen; instead its own rig is animated where the painting has its lights: the halo ring (ring: cx, cy,
+  // rx, ry as fractions) gets chasing bulbs and, where the sky shows through it (sky), small fireworks; the moving
+  // heads (spots) sweep beams over the stage disc (disc); lasers and cold sparks rise from the podiums (pods).
+  const ARENA = {
+    neon: { ring: [0.5, 0.31, 0.13, 0.11], disc: [0.5, 0.735, 0.12, 0.06], pods: [[0.12, 0.68], [0.85, 0.68]], sky: true,
+      spots: [[0.33, 0.02], [0.63, 0.03], [0.03, 0.23], [0.97, 0.23], [0.095, 0.29], [0.905, 0.29], [0.38, 0.42], [0.62, 0.42]] },
+    gold: { ring: [0.5, 0.22, 0.16, 0.15], disc: [0.5, 0.81, 0.2, 0.07], pods: [[0.08, 0.72], [0.9, 0.72]], sky: true,
+      spots: [[0.235, 0.1], [0.765, 0.1], [0.1, 0.34], [0.9, 0.34], [0.335, 0.41], [0.665, 0.41], [0.47, 0.48], [0.55, 0.48]] },
+    laser: { ring: [0.5, 0.18, 0.17, 0.16], disc: [0.5, 0.79, 0.15, 0.05], pods: [[0.07, 0.67], [0.93, 0.67]], sky: true,
+      spots: [[0.06, 0.31], [0.94, 0.31], [0.245, 0.4], [0.76, 0.4], [0.34, 0.42], [0.66, 0.42], [0.45, 0.45], [0.55, 0.45]] },
+    prism: { ring: [0.5, 0.18, 0.15, 0.115], disc: [0.5, 0.81, 0.19, 0.07], pods: [[0.08, 0.68], [0.93, 0.68]], sky: true,
+      spots: [[0.21, 0.04], [0.79, 0.04], [0.035, 0.22], [0.93, 0.27], [0.31, 0.42], [0.69, 0.42], [0.42, 0.46], [0.58, 0.46]] },
+    royal: { ring: [0.5, 0.2, 0.17, 0.12], disc: [0.5, 0.78, 0.18, 0.06], pods: [[0.06, 0.68], [0.93, 0.68]], sky: false,
+      spots: [[0.13, 0.02], [0.87, 0.02], [0.19, 0.13], [0.81, 0.13], [0.275, 0.26], [0.725, 0.26], [0.35, 0.33], [0.65, 0.33]] },
+    garden: { ring: [0.5, 0.2, 0.17, 0.15], disc: [0.5, 0.77, 0.2, 0.07], pods: [[0.1, 0.7], [0.9, 0.7]], sky: true,
+      spots: [[0.08, 0.19], [0.92, 0.2], [0.225, 0.36], [0.7, 0.37], [0.3, 0.38], [0.41, 0.38], [0.6, 0.38]] },
+    edm: { ring: [0.5, 0.2, 0.17, 0.11], disc: [0.5, 0.78, 0.16, 0.06], pods: [[0.12, 0.68], [0.88, 0.68]], sky: false,
+      spots: [[0.025, 0.64], [0.97, 0.64], [0.23, 0.47], [0.77, 0.47], [0.12, 0.29], [0.88, 0.29], [0.43, 0.42], [0.57, 0.42]] },
+    diwali: { ring: [0.5, 0.18, 0.15, 0.12], disc: [0.5, 0.76, 0.18, 0.06], pods: [[0.12, 0.62], [0.88, 0.62]], sky: false,
+      spots: [[0.04, 0.21], [0.95, 0.21], [0.24, 0.39], [0.76, 0.33], [0.345, 0.42], [0.545, 0.41], [0.46, 0.42], [0.66, 0.39]] },
+    winter: { ring: [0.5, 0.17, 0.18, 0.12], disc: [0.5, 0.79, 0.2, 0.07], pods: [[0.1, 0.67], [0.92, 0.67]], sky: true,
+      spots: [[0.17, 0.03], [0.83, 0.03], [0.265, 0.22], [0.735, 0.22], [0.25, 0.39], [0.75, 0.39], [0.435, 0.43], [0.565, 0.43]] },
+    cosmic: { ring: [0.5, 0.29, 0.11, 0.09], disc: [0.5, 0.79, 0.16, 0.065], pods: [[0.1, 0.7], [0.88, 0.7]], sky: true,
+      spots: [[0.225, 0.075], [0.77, 0.065], [0.04, 0.29], [0.96, 0.3], [0.15, 0.375], [0.855, 0.37], [0.37, 0.47], [0.655, 0.475]] },
+  };
+  // Two more arenas per look (<look>-d, <look>-e), each a different take on the theme, with its own rig.
+  const ARENA_MORE = {
+    'neon-d': { ring: [0.5, 0.22, 0.165, 0.155], disc: [0.5, 0.79, 0.14, 0.05], pods: [[0.105, 0.71], [0.885, 0.71]], sky: true,
+      spots: [[0.224, 0.07], [0.77, 0.07], [0.04, 0.3], [0.958, 0.3], [0.219, 0.42], [0.78, 0.42], [0.37, 0.475], [0.583, 0.475]] },
+    'neon-e': { ring: [0.5, 0.21, 0.23, 0.16], disc: [0.5, 0.775, 0.17, 0.055], pods: [[0.135, 0.63], [0.854, 0.63]], sky: true,
+      spots: [[0.08, 0.166], [0.917, 0.166], [0.163, 0.237], [0.839, 0.237], [0.208, 0.287], [0.797, 0.287], [0.339, 0.362], [0.667, 0.362]] },
+    'gold-d': { ring: [0.5, 0.18, 0.195, 0.15], disc: [0.5, 0.78, 0.17, 0.05], pods: [[0.105, 0.67], [0.885, 0.67]], sky: true,
+      spots: [[0.14, 0.075], [0.86, 0.075], [0.214, 0.187], [0.786, 0.187], [0.333, 0.341], [0.667, 0.341], [0.458, 0.379], [0.542, 0.379]] },
+    'gold-e': { ring: [0.5, 0.19, 0.165, 0.145], disc: [0.5, 0.77, 0.175, 0.055], pods: [[0.1, 0.67], [0.896, 0.67]], sky: true,
+      spots: [[0.245, 0.097], [0.752, 0.088], [0.14, 0.315], [0.86, 0.315], [0.335, 0.39], [0.661, 0.39], [0.469, 0.424], [0.547, 0.446]] },
+    'laser-d': { ring: [0.5, 0.21, 0.165, 0.15], disc: [0.5, 0.775, 0.16, 0.045], pods: [[0.135, 0.66], [0.865, 0.66]], sky: true,
+      spots: [[0.047, 0.256], [0.948, 0.256], [0.156, 0.332], [0.844, 0.332], [0.307, 0.407], [0.693, 0.407], [0.45, 0.463], [0.552, 0.463]] },
+    'laser-e': { ring: [0.5, 0.195, 0.195, 0.15], disc: [0.5, 0.81, 0.175, 0.05], pods: [[0.105, 0.69], [0.885, 0.69]], sky: true,
+      spots: [[0.165, 0.045], [0.833, 0.045], [0.255, 0.203], [0.742, 0.203], [0.13, 0.334], [0.868, 0.334], [0.365, 0.381], [0.633, 0.381]] },
+    'prism-d': { ring: [0.5, 0.2, 0.195, 0.15], disc: [0.5, 0.785, 0.2, 0.06], pods: [[0.105, 0.653], [0.885, 0.653]], sky: true,
+      spots: [[0.047, 0.345], [0.953, 0.345], [0.118, 0.379], [0.88, 0.379], [0.182, 0.401], [0.818, 0.401], [0.316, 0.444], [0.684, 0.444]] },
+    'prism-e': { ring: [0.5, 0.175, 0.195, 0.15], disc: [0.5, 0.775, 0.16, 0.045], pods: [[0.105, 0.67], [0.896, 0.67]], sky: true,
+      spots: [[0.198, 0.063], [0.8, 0.063], [0.047, 0.306], [0.953, 0.306], [0.109, 0.287], [0.89, 0.287], [0.326, 0.396], [0.674, 0.396]] },
+    'royal-d': { ring: [0.5, 0.19, 0.21, 0.16], disc: [0.5, 0.82, 0.19, 0.05], pods: [[0.105, 0.634], [0.896, 0.634]], sky: false,
+      spots: [[0.242, 0.267], [0.755, 0.267], [0.31, 0.3], [0.688, 0.3], [0.394, 0.341], [0.615, 0.341], [0.458, 0.368], [0.536, 0.368]] },
+    'royal-e': { ring: [0.5, 0.185, 0.18, 0.15], disc: [0.5, 0.805, 0.17, 0.05], pods: [[0.105, 0.66], [0.89, 0.66]], sky: false,
+      spots: [[0.203, 0.049], [0.797, 0.049], [0.273, 0.368], [0.724, 0.368], [0.323, 0.381], [0.672, 0.381], [0.474, 0.418], [0.534, 0.418]] },
+    'garden-d': { ring: [0.5, 0.24, 0.185, 0.165], disc: [0.5, 0.84, 0.18, 0.05], pods: [[0.198, 0.675], [0.792, 0.675]], sky: true,
+      spots: [[0.179, 0.069], [0.828, 0.069], [0.247, 0.192], [0.757, 0.192], [0.32, 0.392], [0.677, 0.392], [0.367, 0.42], [0.627, 0.42]] },
+    'garden-e': { ring: [0.5, 0.215, 0.16, 0.15], disc: [0.5, 0.8, 0.15, 0.05], pods: [[0.307, 0.651], [0.688, 0.651]], sky: true,
+      spots: [[0.184, 0.035], [0.828, 0.035], [0.247, 0.134], [0.752, 0.134], [0.305, 0.414], [0.667, 0.414], [0.388, 0.418], [0.615, 0.418]] },
+    'edm-d': { ring: [0.5, 0.245, 0.19, 0.17], disc: [0.5, 0.855, 0.16, 0.05], pods: [[0.125, 0.756], [0.875, 0.756]], sky: true,
+      spots: [[0.245, 0.056], [0.755, 0.056], [0.177, 0.332], [0.833, 0.332], [0.385, 0.41], [0.615, 0.41], [0.45, 0.438], [0.55, 0.438]] },
+    'edm-e': { ring: [0.5, 0.21, 0.23, 0.175], disc: [0.5, 0.845, 0.19, 0.055], pods: [[0.099, 0.726], [0.896, 0.726]], sky: true,
+      spots: [[0.172, 0.078], [0.826, 0.078], [0.104, 0.157], [0.896, 0.157], [0.219, 0.315], [0.779, 0.315], [0.435, 0.446], [0.563, 0.446]] },
+    'diwali-d': { ring: [0.5, 0.195, 0.21, 0.165], disc: [0.5, 0.775, 0.13, 0.045], pods: [[0.19, 0.66], [0.81, 0.66]], sky: true,
+      spots: [[0.151, 0.071], [0.849, 0.071], [0.229, 0.192], [0.771, 0.192], [0.318, 0.382], [0.679, 0.382], [0.45, 0.435], [0.552, 0.435]] },
+    'diwali-e': { ring: [0.5, 0.245, 0.195, 0.125], disc: [0.5, 0.795, 0.165, 0.045], pods: [[0.099, 0.623], [0.896, 0.623]], sky: false,
+      spots: [[0.036, 0.284], [0.967, 0.284], [0.156, 0.384], [0.842, 0.384], [0.336, 0.455], [0.665, 0.455], [0.458, 0.48], [0.542, 0.48]] },
+    'winter-d': { ring: [0.5, 0.22, 0.195, 0.175], disc: [0.5, 0.825, 0.18, 0.05], pods: [[0.24, 0.672], [0.75, 0.672]], sky: true,
+      spots: [[0.185, 0.022], [0.818, 0.022], [0.081, 0.252], [0.917, 0.252], [0.169, 0.336], [0.83, 0.336], [0.467, 0.448], [0.533, 0.448]] },
+    'winter-e': { ring: [0.5, 0.2, 0.2, 0.14], disc: [0.5, 0.815, 0.17, 0.05], pods: [[0.208, 0.679], [0.792, 0.679]], sky: true,
+      spots: [[0.203, 0.06], [0.797, 0.06], [0.029, 0.269], [0.969, 0.269], [0.153, 0.347], [0.844, 0.347], [0.37, 0.418], [0.63, 0.418]] },
+    'cosmic-d': { ring: [0.5, 0.18, 0.2, 0.165], disc: [0.5, 0.735, 0.15, 0.04], pods: [[0.1, 0.644], [0.896, 0.644]], sky: true,
+      spots: [[0.021, 0.248], [0.979, 0.248], [0.097, 0.317], [0.903, 0.317], [0.214, 0.392], [0.783, 0.392], [0.323, 0.435], [0.677, 0.435]] },
+    'cosmic-e': { ring: [0.5, 0.19, 0.175, 0.145], disc: [0.5, 0.765, 0.165, 0.055], pods: [[0.125, 0.642], [0.875, 0.642]], sky: true,
+      spots: [[0.063, 0.269], [0.938, 0.269], [0.12, 0.306], [0.88, 0.306], [0.203, 0.356], [0.8, 0.356], [0.313, 0.405], [0.688, 0.405]] },
+  };
+  // The arenas' names, for the pickers (the game's world list, the host console's Big screen).
+  const ARENA_NAMES = {
+    'neon-c': 'Neon Game Show', 'neon-d': 'Synthwave Arena', 'neon-e': 'Neon City Rooftop',
+    'gold-c': 'Red Curtain Show', 'gold-d': 'Art Deco Ballroom', 'gold-e': 'Ruby Showroom',
+    'laser-c': 'Laser Concert', 'laser-d': 'Green Laser Tunnel', 'laser-e': 'Chrome Laser Arena',
+    'prism-c': 'Prism Arena', 'prism-d': 'Crystal Prism Hall', 'prism-e': 'Holographic Arena',
+    'royal-c': 'Royal Chandelier Hall', 'royal-d': 'Palace Wedding', 'royal-e': 'Ivory Ballroom',
+    'garden-c': 'Flower Garden Arena', 'garden-d': 'Cherry Blossom Night', 'garden-e': 'Tropical Jungle',
+    'edm-c': 'EDM Arena', 'edm-d': 'Festival Main Stage', 'edm-e': 'Underground Club',
+    'diwali-c': 'Diwali Arena', 'diwali-d': 'Rangoli Night', 'diwali-e': 'Temple Lamps',
+    'winter-c': 'Winter Wonderland', 'winter-d': 'Ice Palace', 'winter-e': 'Christmas Arena',
+    'cosmic-c': 'Cosmic Arena', 'cosmic-d': 'Space Station', 'cosmic-e': 'Galaxy Observatory',
+  };
+  const arenas = Object.entries(ARENA).map(([look, a]) => [`${look}-c`, a]).concat(Object.entries(ARENA_MORE));
+  for (const [f, a] of arenas) {
+    // placed so the open stage between the halo and the disc sits behind the guest's photo
+    PICS[f.replace(/-[a-z]$/, '')].push({ f, arena: a, scr: [0.3, a.ring[1], 0.7, a.disc[1]], pod: [a.disc[0], a.disc[1]] });
+  }
   const picCache = new Map();
   function pic(name) {
     let p = picCache.get(name);
@@ -245,8 +332,12 @@
   // The look's picture for this moment: a variant per event, swapped every 6 minutes; null while none has loaded.
   function setFor(o, t) {
     if (o.pics === false) return null;
-    const arr = PICS[o.look];
-    if (!arr) return null;
+    const all = PICS[o.look];
+    if (!all) return null;
+    // an arena comes round every other slot, taking turns: [c, a, d, b, e, a]
+    const ars = all.filter((m) => m.arena), plain = all.filter((m) => !m.arena);
+    const arr = ars.length && plain.length ? ars.flatMap((m, i) => [m, plain[i % plain.length]]) : all;
+    if (o.pic) { const m = all.find((x) => x.f === o.pic), p = m && pic(m.f); if (p && p.ok) return { m, img: p.img }; } // one painting (tests, previews)
     const i0 = (hash(`${o.seed || ''}:${o.look}`) + Math.floor(Math.max(0, t) / 360000)) % arr.length;
     for (let j = 0; j < arr.length; j++) { const m = arr[(i0 + j) % arr.length], p = pic(m.f); if (p.ok) return { m, img: p.img }; }
     return null;
@@ -264,6 +355,7 @@
     const q = place(w, h, t, o, set), s = t / 1000;
     g.fillStyle = L.sky[0]; g.fillRect(0, 0, w, h);
     g.drawImage(set.img, q.ox, q.oy, q.iw * q.k, q.ih * q.k);
+    if (set.m.arena) { arenaBack(g, w, h, t, o, L, q, set.m.arena); return; }
     // the LED screen comes alive: patterns, or the guest's photo in LED pixels
     paintLeds(t, o, L, seed);
     const [x0, y0, x1, y1] = q.scr, a = { x: x0, y: y0 }, b = { x: x1, y: y0 }, c = { x: x0, y: y1 };
@@ -283,6 +375,7 @@
   function overPic(g, w, h, t, o, L, set, lvl, boost) {
     const q = place(w, h, t, o, set), s = t / 1000, [px, py] = q.pod, st = STYLE[o.look] || STYLE.neon;
     g.globalCompositeOperation = 'lighter';
+    if (set.m.arena) { arenaOver(g, w, h, t, o, L, q, set.m.arena, lvl, boost, st); g.globalCompositeOperation = 'source-over'; return; }
     lightLayer(g, w, h, s, L, st.light, lvl, q);
     if (st.lpat !== 'fan') { laserPattern(g, w, h, s, L, st.lpat, lvl, q, o); sparksAt(g, w, h, s, px, py, o.finale ? 1 : boost); g.globalCompositeOperation = 'source-over'; return; }
     const sets = (L.lasers || 1) * (o.finale ? 2 : 1), M = Math.min(w, h);
@@ -301,6 +394,110 @@
     }
     sparksAt(g, w, h, s, px, py, o.finale ? 1 : boost);
     g.globalCompositeOperation = 'source-over';
+  }
+  // --------------------------------------------------------------------------------------- the arena's own rig ---
+  // Where the arena painting's parts land on screen (fractions → pixels through place()).
+  function arenaGeo(q, a) {
+    const W = q.iw * q.k, H = q.ih * q.k;
+    return {
+      ring: { x: q.X(a.ring[0]), y: q.Y(a.ring[1]), rx: a.ring[2] * W, ry: a.ring[3] * H },
+      disc: { x: q.X(a.disc[0]), y: q.Y(a.disc[1]), rx: a.disc[2] * W, ry: a.disc[3] * H },
+      pods: a.pods.map(([x, y]) => [q.X(x), q.Y(y)]), spots: a.spots.map(([x, y]) => [q.X(x), q.Y(y)]),
+    };
+  }
+  function glowDot(g, x, y, r, col, a) {
+    if (a < 0.02) return;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r * 3);
+    gr.addColorStop(0, `rgba(255,255,255,${clamp(a, 0, 1).toFixed(3)})`); gr.addColorStop(0.3, rgba(col, 0.6 * a)); gr.addColorStop(1, rgba(col, 0));
+    g.fillStyle = gr; g.fillRect(x - r * 3, y - r * 3, r * 6, r * 6);
+  }
+  // Under the photos: the halo ring's chasing bulbs and neon, fireworks in the sky inside it, the stage disc glowing.
+  function arenaBack(g, w, h, t, o, L, q, a) {
+    const s = t / 1000, M = Math.min(w, h), G = arenaGeo(q, a), R = G.ring, D = G.disc, lvl = o.finale ? 1 : 0.75 + 0.25 * clamp(+o.boost || 0, 0, 1);
+    g.globalCompositeOperation = 'lighter';
+    // fireworks in the sky that shows through the ring (small, behind its bulbs)
+    if (a.sky) {
+      const sh = SHOWS[o.look] || SHOWS.neon;
+      g.save(); g.beginPath(); g.ellipse(R.x, R.y, R.rx * 0.82, R.ry * 0.82, 0, 0, TAU); g.clip();
+      for (let j = 0; j < 3; j++) {
+        const per = 2.4, u = (s + j * 0.81) / per, c = Math.floor(u), ph = u - c;
+        const bx = R.x + (h01(c, j, 1) - 0.5) * R.rx * 1.0, by = R.y + (h01(c, j, 2) - 0.6) * R.ry * 0.9;
+        const hue = sh.hues[(c + j) % sh.hues.length], R0 = Math.min(R.rx, R.ry) * (0.5 + 0.3 * h01(c, j, 3));
+        const fade = Math.pow(1 - ph, 1.4) * lvl, n = 44, e = 1 - Math.pow(1 - ph, 3), e0 = 1 - Math.pow(1 - Math.max(0, ph - 0.06), 3), drop = ph * ph * R.ry * 0.3;
+        g.lineCap = 'round'; g.lineWidth = Math.max(1, M * 0.003);
+        for (let i = 0; i < n; i++) { // a peony: stars at different speeds, each with a short trail
+          const an = (i / n) * TAU + h01(c, j, 4) * TAU, sp = 0.55 + 0.45 * h01(i, c, j), hh = hue + (h01(i, j, c) - 0.5) * 30;
+          const x = bx + Math.cos(an) * R0 * sp * e, y = by + Math.sin(an) * R0 * sp * e + drop, x0 = bx + Math.cos(an) * R0 * sp * e0, y0 = by + Math.sin(an) * R0 * sp * e0 + drop * 0.8;
+          g.strokeStyle = `hsla(${hh | 0},100%,${(60 + 30 * (1 - ph)) | 0}%,${(fade * 0.8).toFixed(3)})`;
+          g.beginPath(); g.moveTo(x0, y0); g.lineTo(x, y); g.stroke();
+          if (h01(i, c, 9) < 0.3 && ph > 0.5 && Math.sin(s * 40 + i) > 0) glowDot(g, x, y, M * 0.004, [255, 240, 220], fade); // glitter
+        }
+        glowDot(g, bx, by, M * 0.015, [255, 230, 200], 0.6 * Math.max(0, 1 - ph * 4) * lvl);
+      }
+      g.restore(); g.globalCompositeOperation = 'lighter';
+    }
+    // the ring's neon breathing and a comet of light chasing round its bulbs
+    g.beginPath(); g.ellipse(R.x, R.y, R.rx, R.ry, 0, 0, TAU);
+    neonStroke(g, L.neon[0], Math.max(1, M * 0.003), (0.12 + 0.08 * Math.sin(s * 1.6)) * lvl);
+    g.globalCompositeOperation = 'lighter';
+    const n = 40, head = (s * 0.3) % 1, col = L.neon[1 % L.neon.length];
+    for (let i = 0; i < n; i++) {
+      const an = (i / n) * TAU, x = R.x + Math.cos(an) * R.rx, y = R.y + Math.sin(an) * R.ry;
+      const d = ((i / n - head) % 1 + 1) % 1, comet = Math.pow(Math.max(0, 1 - d * 5), 2), step = (i + Math.floor(s * 5)) % 4 === 0 ? 0.3 : 0;
+      glowDot(g, x, y, M * 0.008, col, (0.12 + comet * 0.9 + step) * lvl);
+    }
+    // the stage disc: a soft pool that pulses, and a light running round its rim
+    g.save(); g.translate(D.x, D.y); g.scale(1, D.ry / Math.max(1, D.rx));
+    const pg = g.createRadialGradient(0, 0, 0, 0, 0, D.rx * 1.25), pc = L.led[Math.floor(s / 5) % L.led.length], pulse = 0.5 + 0.5 * Math.sin(s * 1.9);
+    pg.addColorStop(0, `rgba(255,255,255,${(0.1 + 0.08 * pulse) * lvl})`); pg.addColorStop(0.7, rgba(pc, (0.12 + 0.1 * pulse) * lvl)); pg.addColorStop(1, rgba(pc, 0));
+    g.fillStyle = pg; g.fillRect(-D.rx * 1.3, -D.rx * 1.3, D.rx * 2.6, D.rx * 2.6);
+    g.restore();
+    for (let k = 0; k < 2; k++) { const an = s * 1.1 + k * Math.PI; glowDot(g, D.x + Math.cos(an) * D.rx, D.y + Math.sin(an) * D.ry, M * 0.012, L.neon[k % L.neon.length], 0.8 * lvl); }
+    g.globalCompositeOperation = 'source-over';
+  }
+  // Over the photos: beams from the painting's own moving heads sweeping the stage, lasers fanning up from the
+  // podiums, cold sparks from the podiums on an entrance and in the finale, and the look's light layer.
+  function arenaOver(g, w, h, t, o, L, q, a, lvl, boost, st) {
+    const s = t / 1000, M = Math.min(w, h), G = arenaGeo(q, a), D = G.disc, sw = o.reduced ? 0 : s;
+    G.spots.forEach(([sx, sy], i) => {
+      const col = L.beam[i % L.beam.length];
+      const tx = D.x + Math.sin(sw * (0.28 + 0.05 * (i % 5)) + i * 1.9) * D.rx * 2.4, ty = D.y + Math.cos(sw * (0.22 + 0.04 * (i % 4)) + i) * D.ry * 1.6;
+      const dx = tx - sx, dy = ty - sy, d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d, we = M * 0.07, w0 = M * 0.006;
+      const bg = g.createLinearGradient(sx, sy, tx, ty);
+      bg.addColorStop(0, rgba(col, 0.34 * lvl)); bg.addColorStop(0.75, rgba(col, 0.08 * lvl)); bg.addColorStop(1, rgba(col, 0));
+      g.fillStyle = bg; g.beginPath(); g.moveTo(sx + nx * w0, sy + ny * w0); g.lineTo(tx + nx * we, ty + ny * we); g.lineTo(tx - nx * we, ty - ny * we); g.lineTo(sx - nx * w0, sy - ny * w0); g.closePath(); g.fill();
+      glowDot(g, sx, sy, M * 0.012, col, (0.7 + 0.3 * Math.sin(s * 2.1 + i)) * lvl);
+      // where it lands on the floor
+      g.save(); g.translate(tx, ty); g.scale(1, 0.32);
+      const fg = g.createRadialGradient(0, 0, 0, 0, 0, we * 1.1); fg.addColorStop(0, rgba(col, 0.22 * lvl)); fg.addColorStop(1, rgba(col, 0));
+      g.fillStyle = fg; g.fillRect(-we * 1.1, -we * 1.1, we * 2.2, we * 2.2); g.restore();
+    });
+    const sets = (L.lasers || 1) * (o.finale ? 2 : 1);
+    G.pods.forEach(([ex, ey], e) => {
+      const side = ex < w / 2 ? 1 : -1, n = 4 + 2 * sets, col = L.laser[e % L.laser.length];
+      const base = side * 0.35 + Math.sin(sw * (0.45 + 0.08 * e) + e * 2.1) * 0.4, spread = 0.7 + 0.35 * Math.sin(sw * 0.6 + e);
+      for (let k = 0; k < n; k++) {
+        const an = base + (k / (n - 1) - 0.5) * spread, fx = ex + Math.sin(an) * h * 1.6, fy = ey - Math.cos(an) * h * 1.6, al = (0.5 + 0.5 * Math.sin(s * 3 + k + e)) * lvl;
+        g.strokeStyle = rgba(col, 0.1 * al); g.lineWidth = Math.max(3, M * 0.006); g.beginPath(); g.moveTo(ex, ey); g.lineTo(fx, fy); g.stroke();
+        g.strokeStyle = rgba(col, 0.7 * al); g.lineWidth = Math.max(1, M * 0.0016); g.stroke();
+      }
+      glowDot(g, ex, ey, M * 0.012, col, lvl);
+    });
+    const k = o.finale ? 1 : boost;
+    if (k > 0) {
+      g.lineCap = 'round';
+      G.pods.forEach(([bx, by], side) => {
+        for (let i = 0; i < 50; i++) {
+          const life = 1.3, u = s / life + i / 50, cyc = Math.floor(u), ph = u - cyc, tt = ph * life, t0 = Math.max(0, tt - 0.05);
+          const vx = (h01(i, side, cyc) - 0.5) * h * 0.22, vy = h * (0.75 + 0.3 * h01(i, 7, cyc)), Gv = h * 1.3;
+          const x = bx + vx * tt, y = by - (vy * tt - Gv * tt * tt), x0 = bx + vx * t0, y0 = by - (vy * t0 - Gv * t0 * t0);
+          if (y > by) continue;
+          g.strokeStyle = `rgba(255,${(225 - 90 * ph) | 0},${(170 - 140 * ph) | 0},${((1 - ph) * k).toFixed(3)})`; g.lineWidth = Math.max(1, M * 0.003);
+          g.beginPath(); g.moveTo(x0, y0); g.lineTo(x, y); g.stroke();
+        }
+      });
+    }
+    if (st.light !== 'beams' && st.light !== 'strobe') lightLayer(g, w, h, s, L, st.light, lvl, q);
   }
   // Cold sparks beside the podium on an entrance and in the finale (screen space).
   function sparksAt(g, w, h, s, px, py, k) {
@@ -686,8 +883,20 @@
     }
   }
 
-  // preload the pictures so the first look is ready
-  for (const arr of Object.values(PICS)) for (const m of arr) pic(m.f);
+  // preload the pictures so the first look is ready (unless a page sets EStageLazy and loads one painting at a time)
+  if (!window.EStageLazy) for (const arr of Object.values(PICS)) for (const m of arr) pic(m.f);
+  // Every arena, in the pickers' order: {f, look, name}. Looks in LOOKS order, each look's three arenas together.
+  const ARENAS = Object.freeze(Object.keys(LOOKS).flatMap((look) => (PICS[look] || []).filter((m) => m.arena).map((m) => Object.freeze({ f: m.f, look, name: ARENA_NAMES[m.f] || m.f }))));
+  const lookOfPic = (f) => (typeof f === 'string' && ARENAS.some((a) => a.f === f) ? f.replace(/-[a-z]$/, '') : null);
+  // Loads one painting; resolves true once it can be drawn (false if it failed or took longer than `ms`).
+  function load(f, ms = 15000) {
+    if (!lookOfPic(f) && !Object.values(PICS).some((arr) => arr.some((m) => m.f === f))) return Promise.resolve(false);
+    const p = pic(f);
+    return new Promise((res) => {
+      const t0 = Date.now(), tick = () => { if (p.ok) res(true); else if (Date.now() - t0 > ms || (p.img && p.img.complete && !p.img.naturalWidth && p.img.src)) res(false); else setTimeout(tick, 80); };
+      tick();
+    });
+  }
   // The occasion's stages, in the order Auto plays them (the big screen's list, event-wall.js AUTO)
   const AUTO = {
     wedding: ['royal', 'gold', 'garden', 'prism'], anniversary: ['royal', 'garden', 'gold', 'prism'], proposal: ['garden', 'royal', 'prism'],
@@ -705,5 +914,5 @@
       tick();
     });
   }
-  window.EStage = Object.freeze({ LOOKS: Object.keys(LOOKS), back, over, camera, PICS, SHOWS, AUTO, autoFor, ready });
+  window.EStage = Object.freeze({ LOOKS: Object.keys(LOOKS), back, over, camera, PICS, SHOWS, AUTO, autoFor, ready, ARENAS, lookOfPic, load });
 })();

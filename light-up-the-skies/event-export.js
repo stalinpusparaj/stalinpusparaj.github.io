@@ -6,7 +6,7 @@
  *     "HHMM_<guest>_<n>.jpg" in the event's time zone; guest selfies in "Guests/"; guestbook.html and voice/ (host and
  *     co-hosts); rsvp.csv (RSVP plans); guests.csv, consent.csv, stats.csv; README.txt (retention and consent).
  *     Free plans: the brand mark is burned into every photo (photographer photos already carry it). Parts ≤ 190 MB.
- *  ESExport.bestOf(code, {aspect:'9:16'|'16:9', seconds=60, reduced, onProgress, signal, prefer, full, music:{kind, file}}) → Blob (MP4, else WebM)
+ *  ESExport.bestOf(code, {aspect:'9:16'|'16:9', seconds=60, reduced, onProgress, signal, prefer, full, music:{kind, file}, style, stage, arena}) → Blob (MP4, else WebM)
  *     full (the Wish Reel): every wish, as long as it needs (30 s to 3 min), 1080×1920 or 1920×1080, 5 Mbps, no mark.
  *     music: 'birthday' | 'tune' | 'file' (+ file) | 'none' (ESExport.music), an AAC track where the browser encodes it.
  *     720×1280 or 1280×720, 30 fps, 3 Mbps, silent unless music is chosen. A 3 s title; then the guests' wishes, each guest's selfie going up
@@ -445,8 +445,11 @@ Get it on Google Play
     }
     progress(o, 0.12);
     // o.stage: one of the big screen's stages (event-stage.js) behind everything instead of the landmark
-    const look = o.stage && window.EStage && EStage.LOOKS.includes(o.stage) ? o.stage : '';
+    // o.arena: one of that stage's game-show arenas held all the way through (EStage.ARENAS; its look wins over o.stage)
+    const arena = o.arena && window.EStage && EStage.lookOfPic ? (EStage.lookOfPic(o.arena) ? o.arena : '') : '';
+    const look = arena ? EStage.lookOfPic(arena) : o.stage && window.EStage && EStage.LOOKS.includes(o.stage) ? o.stage : '';
     if (look) await EStage.ready(look);
+    if (arena && EStage.load) await EStage.load(arena);
     const art = look ? null : await loadImage(`assets/worlds/scenes/${/^[a-z-]{2,40}$/.test(ev.world || '') ? ev.world : 'golden-manor'}.jpg`);
     await EFX.ready().catch(() => {});
     if (free && EM.mark.ready) await Promise.race([EM.mark.ready(), new Promise((r) => setTimeout(r, 4000))]).catch(() => {});
@@ -495,13 +498,33 @@ Get it on Google Play
     const lbPages = faces.map((x) => ({ bmp: x.bmp, nm: x.g.nm || '', wi: x.g.wi || '' }));
     if (lockPage && faces.length < wishers.length) lbPages.push({ locked: true, left: wishers.length - faces.length, names: wishers.slice(faces.length, faces.length + 4).map((g) => g.nm || '') });
     let plan = null; // (the trailer's plan, made once the acts are on the stage: its bursts shake the camera)
+    // On a stage the photos stand framed (slideStyle below): where the one on screen is, fitted into its box.
+    const BOX = H > W ? { bw: 0.8, bh: 0.5, y: 0.47 } : { bw: 0.5, bh: 0.66, y: 0.47 };
+    const holeAt = (t) => {
+      if (!look || t < tPhotos) return null;
+      const i = Math.floor((t - tPhotos) / PHOTO), x = bitmaps[i];
+      if (!x || !x.bmp.width) return null;
+      const k = Math.min((W * BOX.bw) / x.bmp.width, (H * BOX.bh) / x.bmp.height), w = x.bmp.width * k, h = x.bmp.height * k;
+      return { x: (W - w) / 2, y: H * BOX.y - h / 2, w, h };
+    };
     // The trailer is drawn in this one canvas: its lights in the underlay, its camera as the stage's (event-cine.js)
     const stage = EFX.stage(canvas, { seed: `best-of-${code}`, dpr: 1, tier: 'laptop', reduced: !!o.reduced, role: 'main', width: W, height: H, readback: true, bg: sky || '#070b24', overlay,
-      backdrop: look ? (g, w, h, t) => EStage.back(g, w, h, t, { look, seed: code, cy: 0.45, finale: t >= tFinale && t < tFinale + FINALE }) : undefined,
-      underlay: (cine || look) ? (g, w, h, t) => { if (cine && plan) ESCine.under(g, w, h, t, plan); if (look) EStage.over(g, w, h, t, { look, seed: code, cy: 0.45, finale: t >= tFinale && t < tFinale + FINALE, boost: 0.4 }); } : undefined,
-      camera: cine ? (t) => (plan ? ESCine.cameraAt(t, plan, W, H) : null) : undefined });
+      backdrop: look ? (g, w, h, t) => EStage.back(g, w, h, t, { look, pic: arena || undefined, seed: code, cy: 0.45, finale: t >= tFinale && t < tFinale + FINALE }) : undefined,
+      underlay: (cine || look) ? (g, w, h, t) => {
+        // (the lights go round a framed photo, never across it: its rect is cut out of this layer)
+        const hole = holeAt(t);
+        if (hole) { g.save(); g.beginPath(); g.rect(0, 0, w, h); g.rect(hole.x - 8, hole.y - 8, hole.w + 16, hole.h + 16); g.clip('evenodd'); }
+        if (cine && plan) ESCine.under(g, w, h, t, plan);
+        if (look) EStage.over(g, w, h, t, { look, pic: arena || undefined, seed: code, cy: 0.45, finale: t >= tFinale && t < tFinale + FINALE, boost: 0.4 });
+        if (hole) g.restore();
+      } : undefined,
+      camera: cine ? (t) => (plan ? ESCine.cameraAt(t, plan, W, H) : null) : undefined,
+      // on a stage the photos stand framed in the middle, as on the big screen, so the set shows round them
+      slideStyle: look ? () => ({ bare: true, w: BOX.bw, h: BOX.bh, y: BOX.y }) : undefined });
     const add = (a) => stage.add(a);
-    const titleText = [ev.title, ev.names].filter(Boolean).join('\n');
+    // the names under the title, unless the title already says them ("Happy Birthday, Amma" and "Amma")
+    const hasNames = (t, n) => !!n && String(t || '').toLocaleLowerCase().includes(String(n).toLocaleLowerCase().trim());
+    const titleText = [ev.title, hasNames(ev.title, ev.names) ? '' : ev.names].filter(Boolean).join('\n');
     const T0 = cine ? 2300 : 0; // the trailer opens on its line in light first (ESCine), then the title in sparks
     add(EFX.textSparks({ t: T0 + 300, text: titleText, x: 0.5, y: H > W ? 0.4 : 0.42, ms: cine ? 2100 : 2800, size: H > W ? 0.085 : 0.1, id: 'title' }));
     add(EFX.burst({ t: T0 + 600, x: 0.28, y: 0.22, kind: 'peony', hue: 42, rocket: true, id: 'b0' }));
@@ -551,7 +574,7 @@ Get it on Google Play
       const st = stage.stats();
       ESExport.last = { du: Math.round(total), frames, w: W, h: H, photos: bitmaps.length, videos: clips.length, wishes: faces.length, wishesLeft: wishers.length - faces.length, bright: st.bright.slice(), denied: st.denied, markBox, free,
         mime: out && out.mime, path: out && out.path, finaleAt: tFinale, endAt: tEnd, full, audio: !!(out && out.audio), music: !!sound && kind !== 'none' && !mo.failed,
-        stage: look || '', cine, sections: plan ? plan.sections.map((x) => ({ kind: x.kind, at: x.at, ms: x.ms, laser: x.laser, led: x.led })) : null, cues: plan ? ESCine.cues(plan).length : 0 };
+        stage: look || '', arena: arena || '', cine, sections: plan ? plan.sections.map((x) => ({ kind: x.kind, at: x.at, ms: x.ms, laser: x.laser, led: x.led })) : null, cues: plan ? ESCine.cues(plan).length : 0 };
       stage.dispose();
       faces.concat(bitmaps).forEach((x) => { try { x.bmp.close(); } catch (e) { /* closed */ } });
       clips.forEach((c) => { URL.revokeObjectURL(c.url); c.v.removeAttribute('src'); try { c.v.load(); } catch (e) { /* gone */ } });

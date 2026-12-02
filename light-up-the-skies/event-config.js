@@ -16,7 +16,8 @@
     worker: '',
     r2: false,
     shop: false,
-    products: { small: 'es_guests_30', party: 'es_guests_50', big: 'es_guests_100', event: 'es_event_pass', shaadi: 'es_shaadi_pass', planner: 'es_planner_10' },
+    // Play products by plan: [1 event, 10 events] (ES.SKU_PLAN maps them back). 200 guests: activation code only.
+    products: { g10: ['es_g10_1', 'es_g10_10'], g25: ['es_g25_1', 'es_g25_10'], g50: ['es_g50_1', 'es_g50_10'], g100: ['es_g100_1', 'es_g100_10'] },
     // Event Sky's share of the Spark quotas (§1.4): reads/writes/deletes a day, stored MB, egress MB a month,
     // RTDB stored MB, RTDB download MB a month. RTDB es_cfg.b overrides these.
     budgets: { rd: 25000, wr: 10000, dl: 10000, st: 400, eg: 4096, rst: 150, rdl: 2048 },

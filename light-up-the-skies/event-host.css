@@ -18,6 +18,8 @@
 .es-host *, .es-host *::before, .es-host *::after { box-sizing: border-box; }
 .es-host [hidden] { display: none !important; }
 .es-host a { color: var(--eh-gold2); }
+/* a link drawn as a gold button keeps the button's dark text (the rule above outranks .es-btn) */
+.es-host a.es-btn:not(.ghost):not(.quiet):not(.danger):not(.link) { color: #1b1300; }
 .es-host :focus-visible { outline: 3px solid var(--eh-gold2); outline-offset: 2px; }
 .es-host h2, .es-host h3, .es-host h4 { color: var(--eh-gold); margin: 14px 0 8px; line-height: 1.25; }
 .es-host h3 { font-size: 1.08rem; }
@@ -65,6 +67,14 @@
 .eh-btn:disabled, .es-host .es-btn:disabled { opacity: .45; cursor: default; }
 .eh-btn.on, .eh-btn[aria-pressed="true"] { background: var(--eh-gold); color: #1b1300; }
 .eh-field { display: block; margin: 12px 0; }
+/* Big screen → Arena: tiles like the game's world picker */
+.eh-arenas { display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 2px 2px 8px; scroll-snap-type: x proximity; touch-action: pan-x; overscroll-behavior-x: contain; }
+.eh-arena { flex: 0 0 128px; scroll-snap-align: start; display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: 12px; border: 1px solid var(--eh-line); background: rgba(7, 11, 36, .6);
+  color: var(--eh-ink); font: inherit; font-size: .8rem; font-weight: 600; text-align: left; cursor: pointer; min-height: 44px; }
+.eh-arena img { width: 100%; aspect-ratio: 10 / 9; object-fit: cover; border-radius: 8px; display: block; }
+.eh-arena .eh-arena-rot { display: flex; align-items: center; justify-content: center; aspect-ratio: 10 / 9; border-radius: 8px; background: #0b1035; font-size: 1.6rem; }
+.eh-arena[aria-checked="true"] { border-color: var(--eh-gold); box-shadow: 0 0 0 2px var(--eh-gold); }
+.eh-arena span { padding: 0 4px 2px; }
 .eh-field > span { display: block; font-weight: 600; margin-bottom: 6px; }
 .es-host input[type=text], .es-host input[type=number], .es-host input[type=datetime-local], .es-host input[type=password], .es-host select, .es-host textarea {
   width: 100%; min-height: 48px; padding: 10px 12px; font: inherit; border-radius: 12px; border: 1px solid #3b437a; background: #0b1035; color: var(--eh-ink); }
@@ -106,6 +116,16 @@
 .eh-plan small { display: block; color: var(--eh-muted); margin-top: 4px; }
 .eh-plan[aria-checked="true"] { border: 2px solid var(--eh-gold); }
 .eh-plan .eh-price { float: right; color: var(--eh-gold2); font-weight: 700; }
+/* "How many guests?": the rows, the 1 / 10 events toggle, one Pay button, Free once spent, the email card */
+.eh-plans .eh-q { margin: 6px 0 0; color: var(--eh-gold); font-weight: 700; font-size: 1.05rem; }
+.eh-seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--eh-line); border-radius: 12px; overflow: hidden; }
+.eh-seg button { min-height: 44px; padding: 6px 10px; border: 0; background: transparent; color: var(--eh-ink); font: inherit; cursor: pointer; }
+.eh-seg button + button { border-left: 1px solid var(--eh-line); }
+.eh-seg button[aria-checked="true"] { background: var(--eh-gold); color: #1a1200; font-weight: 700; }
+.eh-plan.eh-used { opacity: .55; cursor: default; }
+.eh-plan.eh-used .eh-price { color: var(--eh-muted); }
+.es-host .es-btn.eh-pay { margin-top: 0; }
+.eh-large .es-btn.eh-mail { margin-top: 10px; }
 
 /* ---------- tabs ---------- */
 .eh-tabs { position: sticky; top: 60px; z-index: 15; display: flex; gap: 6px; overflow-x: auto; padding: 8px 0; margin: 0 -12px; padding-left: 12px; padding-right: 12px;

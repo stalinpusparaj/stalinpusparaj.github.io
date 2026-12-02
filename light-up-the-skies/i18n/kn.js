@@ -3761,4 +3761,9 @@ window.LUTS_I18N = {
   "The concept isn’t available right now. Try again later.": "ಕಾನ್ಸೆಪ್ಟ್ ಈಗ ಲಭ್ಯವಿಲ್ಲ. ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
   "More games for your business": "ನಿಮ್ಮ ವ್ಯಾಪಾರಕ್ಕೆ ಇನ್ನಷ್ಟು ಗೇಮ್‌ಗಳು",
   "Couldn’t open this page. Check your connection and try again.": "ಈ ಪುಟ ತೆರೆಯಲಾಗಲಿಲ್ಲ. ನಿಮ್ಮ ಸಂಪರ್ಕ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  "The wish written in your sky": "ನಿಮ್ಮ ಆಕಾಶದಲ್ಲಿ ಬರೆಯುವ ಶುಭಾಶಯ",
+  "Lunar New Year": "ಚಾಂದ್ರ ಹೊಸ ವರ್ಷ",
+  "Your first firework! Eid Mubarak 🌙": "ನಿಮ್ಮ ಮೊದಲ ಪಟಾಕಿ! ಈದ್ ಮುಬಾರಕ್ 🌙",
+  "Your first firework! Happy Holi 🎨": "ನಿಮ್ಮ ಮೊದಲ ಪಟಾಕಿ! ಹೋಳಿ ಶುಭಾಶಯ 🎨",
+  "Your first firework! Happy Lunar New Year 🏮": "ನಿಮ್ಮ ಮೊದಲ ಪಟಾಕಿ! ಚಾಂದ್ರ ಹೊಸ ವರ್ಷದ ಶುಭಾಶಯಗಳು 🏮",
 };
