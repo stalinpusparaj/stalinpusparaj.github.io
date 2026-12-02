@@ -974,4 +974,9 @@ window.LUTS_I18N = {
   "You have made 3 events today. Try again tomorrow.": "ਅੱਜ ਤੁਸੀਂ 3 ਇਵੈਂਟ ਬਣਾ ਚੁੱਕੇ ਹੋ। ਕੱਲ੍ਹ ਫਿਰ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
   "You've used your free event. Email us to arrange another.": "ਤੁਹਾਡਾ ਮੁਫ਼ਤ ਇਵੈਂਟ ਵਰਤਿਆ ਜਾ ਚੁੱਕਾ ਹੈ। ਹੋਰ ਦੇ ਪ੍ਰਬੰਧ ਲਈ ਸਾਨੂੰ ਈਮੇਲ ਕਰੋ।",
   "Purchase details are still loading, try again.": "ਖਰੀਦ ਦੇ ਵੇਰਵੇ ਅਜੇ ਲੋਡ ਹੋ ਰਹੇ ਹਨ, ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
+  "Watch your event wall": "ਆਪਣੇ ਇਵੈਂਟ ਦੀ ਵਾਲ ਦੇਖੋ",
+  "Guests' photos and wishes appear on the wall as they arrive.": "ਮਹਿਮਾਨਾਂ ਦੀਆਂ ਫੋਟੋਆਂ ਅਤੇ ਸ਼ੁਭਕਾਮਨਾਵਾਂ ਆਉਂਦੇ ਹੀ ਵਾਲ 'ਤੇ ਦਿਖਦੀਆਂ ਹਨ।",
+  "Watch on this phone": "ਇਸੇ ਫ਼ੋਨ 'ਤੇ ਦੇਖੋ",
+  "Open in browser": "ਬ੍ਰਾਊਜ਼ਰ ਵਿੱਚ ਖੋਲ੍ਹੋ",
+  "Link copied. Paste it in your browser to watch the wall.": "ਲਿੰਕ ਕਾਪੀ ਹੋ ਗਿਆ। ਵਾਲ ਦੇਖਣ ਲਈ ਇਸਨੂੰ ਆਪਣੇ ਬ੍ਰਾਊਜ਼ਰ ਵਿੱਚ ਪੇਸਟ ਕਰੋ।",
 };

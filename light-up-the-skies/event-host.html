@@ -128,6 +128,14 @@
           <button class="es-btn" id="wKeySaved" type="button">I've saved it</button>
         </div>
       </div>
+      <div class="eh-card">
+        <h3>Watch your event wall</h3>
+        <p>Guests' photos and wishes appear on the wall as they arrive.</p>
+        <div class="eh-row wrap">
+          <button class="es-btn" id="wWallHere" type="button">Watch on this phone</button>
+          <button class="es-btn ghost" id="wWallOut" type="button">Open in browser</button>
+        </div>
+      </div>
     </div>
 
     <div class="eh-row eh-wiznav" id="wizNav">
@@ -285,7 +293,10 @@
     <!-- ---------- Screens ---------- -->
     <div class="eh-panel" id="pScreens" role="tabpanel" aria-labelledby="t-screens" hidden>
       <section class="eh-card">
-        <a class="es-btn" id="scrHere" href="#">Open the wall on this device</a>
+        <div class="eh-row wrap">
+          <a class="es-btn" id="scrHere" href="#">Open the wall on this device</a>
+          <button class="es-btn ghost" id="scrOut" type="button">Open in browser</button>
+        </div>
         <h3>Open on another screen</h3>
         <div class="eh-chips" id="scrRoles" role="radiogroup" aria-label="Screen">
           <button class="eh-chipbtn" type="button" role="radio" data-s="main" aria-checked="true">Main</button>

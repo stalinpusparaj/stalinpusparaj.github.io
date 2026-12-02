@@ -434,6 +434,7 @@ That event code is already in use. Try again.
 Busy. Try again in a moment.
 Close
 Done
+Link copied. Paste it in your browser to watch the wall.
 */
 (function () {
   'use strict';
@@ -1169,7 +1170,7 @@ Done
     $('invC').hidden = !isHost();
     document.querySelector('[data-inv="p"]').hidden = !isHost();
     $('pairBox').hidden = !isHost();
-    $('scrLink').hidden = !isCohost(); $('scrBox').hidden = true;
+    $('scrLink').hidden = !isCohost(); $('scrBox').hidden = true; $('scrOut').hidden = !isCohost() && !!window.LUTSNative;
     $('setKey').hidden = !isHost(); $('setPlan').hidden = !isHost(); $('setDelete').hidden = !isHost();
     $('setLeave').hidden = isHost();
     $('setForm').hidden = !isCohost(); $('setOpen').hidden = !isCohost();
@@ -1726,7 +1727,7 @@ Done
   }
   function renderScreens() {
     if (S.pairCode && !$('pairPin').value) $('pairPin').value = ES.pair.format ? ES.pair.format(S.pairCode) : S.pairCode;
-    $('scrHere').href = `event-wall.html?e=${S.code}${S.tv ? '&tv=1' : ''}`;
+    $('scrHere').href = wallHere(S.code);
     const w = (S.live && S.live.wall) || {};
     $('wMode').value = w.md || (['proposal', 'anniversary', 'valentine'].includes(S.ev.tpl) ? 'book' : 'mix');
     $('wSl').value = String(Math.round((w.sl || 6000) / 1000));
@@ -1737,6 +1738,19 @@ Done
     setArena(w.ar || '');
     $('wSnd').checked = !!w.snd;
     $('wQh').textContent = w.qh ? 'Show QR' : 'Hide QR';
+  }
+  // The wall in this app or tab; Back on the wall returns to this event's dashboard (event-wall.js leave()).
+  const wallHere = (code) => `event-wall.html?e=${code}${S.tv ? '&tv=1' : ''}&back=host`;
+  // The wall in the phone's browser: the app opens the website's wall with a wall invite (the browser has no host
+  // sign-in); on the website a new tab of this site opens it, signed in as the host already.
+  async function wallBrowser(code) {
+    const n = window.LUTSNative;
+    if (!n) { window.open(`event-wall.html?e=${code}`, '_blank', 'noopener'); return; }
+    const { secret } = await inviteUrl(code, 'w');
+    const url = ES.urls.wall(code, { join: `w.${secret}` });
+    let ok = false;
+    try { ok = typeof n.service === 'function' && String(await n.service('browser', url)) === 'true'; } catch (e) { /* no browser service */ }
+    if (!ok) { await copy(url); toast(T('Link copied. Paste it in your browser to watch the wall.'), { ms: 5000 }); }
   }
   async function screenLink() {
     const { secret } = await inviteUrl(S.code, 'w');
@@ -2550,6 +2564,8 @@ Done
     $('wFnAdd').addEventListener('click', () => { if (W.fns.length < 8) { W.fns.push({ n: '', at: 0 }); renderFnEditor($('wFns'), W.fns, 8, true); const l = $('wFns').querySelectorAll('input[type=text]'); if (l.length) l[l.length - 1].focus(); } });
     $('wKeyCopy').addEventListener('click', () => copy($('wKey').textContent));
     $('wKeySaved').addEventListener('click', () => { if (W.made) openEvent(W.made.code); });
+    $('wWallHere').addEventListener('click', () => { if (W.made) location.href = wallHere(W.made.code); });
+    $('wWallOut').addEventListener('click', () => { if (W.made) act($('wWallOut'), () => wallBrowser(W.made.code)); });
     $('wDp').addEventListener('change', () => { $('wDpAtBox').hidden = !$('wDp').checked; });
     // tabs (arrow keys move between them)
     $('tabs').addEventListener('click', (e) => { const b = e.target.closest('[role=tab]'); if (b) selectTab(b.dataset.tab); });
@@ -2639,6 +2655,7 @@ Done
       if (!$('scrBox').hidden) act(null, screenLink);
     });
     $('scrLink').addEventListener('click', () => act($('scrLink'), screenLink));
+    $('scrOut').addEventListener('click', () => act($('scrOut'), () => wallBrowser(S.code)));
     $('scrCopy').addEventListener('click', () => copy($('scrUrl').textContent));
     $('scrShare').addEventListener('click', () => shareText(S.ev ? S.ev.title : '', $('scrUrl').textContent));
     $('pairGo').addEventListener('click', () => act($('pairGo'), async () => {

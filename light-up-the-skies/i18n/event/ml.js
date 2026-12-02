@@ -974,4 +974,9 @@ window.LUTS_I18N = {
   "You have made 3 events today. Try again tomorrow.": "ഇന്ന് നിങ്ങൾ 3 പരിപാടികൾ ഉണ്ടാക്കി. നാളെ വീണ്ടും ശ്രമിക്കൂ.",
   "You've used your free event. Email us to arrange another.": "നിങ്ങളുടെ സൗജന്യ ഇവന്റ് ഉപയോഗിച്ചു. മറ്റൊന്ന് ഏർപ്പാടാക്കാൻ ഞങ്ങൾക്ക് ഇമെയിൽ ചെയ്യൂ.",
   "Purchase details are still loading, try again.": "വാങ്ങലിന്റെ വിവരങ്ങൾ ഇപ്പോഴും ലോഡ് ആകുന്നു, വീണ്ടും ശ്രമിക്കൂ.",
+  "Watch your event wall": "നിങ്ങളുടെ ഇവന്റിന്റെ ഫോട്ടോ വാൾ കാണൂ",
+  "Guests' photos and wishes appear on the wall as they arrive.": "അതിഥികളുടെ ഫോട്ടോകളും ആശംസകളും എത്തുന്ന ഉടൻ വാളിൽ കാണാം.",
+  "Watch on this phone": "ഈ ഫോണിൽത്തന്നെ കാണൂ",
+  "Open in browser": "ബ്രൗസറിൽ തുറക്കൂ",
+  "Link copied. Paste it in your browser to watch the wall.": "ലിങ്ക് കോപ്പി ചെയ്തു. വാൾ കാണാൻ അത് നിങ്ങളുടെ ബ്രൗസറിൽ പേസ്റ്റ് ചെയ്യൂ.",
 };

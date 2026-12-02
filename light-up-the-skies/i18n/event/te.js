@@ -974,4 +974,9 @@ window.LUTS_I18N = {
   "You have made 3 events today. Try again tomorrow.": "ఈరోజు మీరు 3 ఈవెంట్‌లు సృష్టించారు. రేపు మళ్లీ ప్రయత్నించండి.",
   "You've used your free event. Email us to arrange another.": "మీ ఉచిత ఈవెంట్ వాడేశారు. ఇంకొకటి ఏర్పాటు చేయడానికి మాకు ఈమెయిల్ చేయండి.",
   "Purchase details are still loading, try again.": "కొనుగోలు వివరాలు ఇంకా లోడ్ అవుతున్నాయి, మళ్లీ ప్రయత్నించండి.",
+  "Watch your event wall": "మీ ఈవెంట్ వాల్ చూడండి",
+  "Guests' photos and wishes appear on the wall as they arrive.": "అతిథుల ఫోటోలు, శుభాకాంక్షలు వచ్చిన వెంటనే వాల్‌పై కనిపిస్తాయి.",
+  "Watch on this phone": "ఈ ఫోన్‌లోనే చూడండి",
+  "Open in browser": "బ్రౌజర్‌లో తెరువు",
+  "Link copied. Paste it in your browser to watch the wall.": "లింక్ కాపీ అయింది. వాల్ చూడటానికి దాన్ని మీ బ్రౌజర్‌లో పేస్ట్ చేయండి.",
 };

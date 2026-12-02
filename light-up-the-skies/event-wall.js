@@ -1789,6 +1789,8 @@ Something went wrong. Try again.
     try { const u = new URL(location.href); u.searchParams.delete(name); history.replaceState(null, '', u.pathname + (u.search ? u.search : '') + u.hash); } catch (e) { /* old browser */ }
   }
   function leave() {
+    // opened from the host's dashboard (event-host.js wallHere): back to that event
+    if (P.get('back') === 'host' && S.code) { location.replace(`event-host.html?e=${S.code}`); return; }
     if (window.LUTSNative) { location.replace('index.html'); return; }
     if (history.length > 1) history.back(); else location.replace('index.html');
   }
