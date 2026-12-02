@@ -11,6 +11,7 @@
  *  - send extra photos and one 15 s silent video within the plan's slots, with a caption and a mission or challenge tag;
  *    the disposable camera holds photos until the reveal; offline, everything waits on the phone and sends later;
  *  - see announcements and the timed challenge, open the challenge winner and report it;
+ *  - vote in the host's opinion poll (live.po, ES.polls; reports/Polls design.md §3.10) and see its results;
  *  - leave a guestbook message (text, and a 60 s voice note on Shaadi), RSVP per function, open and save the gallery link;
  *  - delete everything they sent ("Delete my photos and check-in"), and pick the page language (luts:es-lang, never the
  *    game's luts:lang).
@@ -187,6 +188,26 @@
  * No connection. Try again.
  * Something went wrong. Try again.
  * Get it on Google Play
+ * Opinion poll · anonymous
+ * Vote
+ * Check in to vote
+ * Only checked-in guests can vote
+ * Counting your vote…
+ * Busy, tap Vote again
+ * You already voted
+ * The poll closed before your vote was sent
+ * Thanks, your vote is in. Other guests can't see how you voted.
+ * {0} votes so far
+ * 1 vote so far
+ * {0} votes
+ * 1 vote
+ * Results when the poll closes
+ * Counting the final result…
+ * The host will share the result
+ * Results on the big screen
+ * Live results need the big screen or the host's console open
+ * Poll closed
+ * Your vote
  */
 (function () {
   'use strict';
@@ -269,6 +290,7 @@
       selfie: null, selfieUrl: '', selfieGen: 0, noticeVersion: -1, pending: null, joinBusy: false, joinTries: 0, joinTimer: 0,
       sheet: null, opener: null, compose: null, composeGen: 0, rec: null, recTimer: 0, voice: null, bookEditing: false, bookSlot: 0,
       annClosed: new Set(), winnerId: '', winnerUrl: '', loadTries: 0, loadTimer: 0, mineSeq: 0, mineTimer: 0, ended: false,
+      poll: null, pollTimer: 0, pollSig: '',
       sig: { mine: '', missions: '', fns: '', book: '' },
     };
 
@@ -941,6 +963,176 @@
       const over = !!(ch && ch.t && +ch.end <= t && t < +ch.end + OVER_SHOW);
       hide($('chOver'), !over);
       hide($('chWinner'), !(over && ch.win && /^[A-Za-z0-9-]{3,40}$/.test(String(ch.win))));
+      renderPoll(t);
+    }
+
+    // ================================================================================================ poll ===
+    // The host's opinion poll (live.po). Two steps, select then Vote, because a vote is final. After voting, a guest
+    // sees bars only for rv 'l' and only from 3 votes up (fewer would let people guess who voted what); 'c' waits for the
+    // close and 'h' never shows bars here. The card stays OVER_SHOW after the close with the final bars, then folds away.
+    const THANKS = "Thanks, your vote is in. Other guests can't see how you voted.";
+    const POLL_SAYS = { ok: THANKS, already: 'You already voted', closed: 'The poll closed before your vote was sent', busy: 'Busy, tap Vote again',
+      offline: 'No connection. Try again.', noseat: 'Check in to vote' };
+    const govLevel = () => { try { return +ES.gov.state().level || 0; } catch (e) { return 0; } };
+    const curPoll = () => { try { return ES.polls ? ES.polls.norm(S.live && S.live.po) : null; } catch (e) { return null; } };
+    // What this phone voted: an option index, -1 when the server said "already" and the phone did not know which, or null.
+    const myVote = (pid) => { try { const m = ES.polls.mine(S.code); return pid in m ? +m[pid] : null; } catch (e) { return null; } };
+    function pollState(po) {
+      // Per event and poll: two events both have a p1, and this page can move from one to the other.
+      if (!S.poll || S.poll.id !== po.id || S.poll.code !== S.code) { S.poll = { code: S.code, id: po.id, sel: -1, busy: false, msg: '' }; S.pollSig = ''; }
+      return S.poll;
+    }
+    function renderPoll(t) {
+      const card = $('pollCard'), po = curPoll();
+      const on = !!(po && po.o.length >= 2 && S.screen !== 'ended' && t < po.end + OVER_SHOW);
+      hide(card, !on);
+      if (!on) { pollSchedule(); return; }
+      const P = pollState(po), open = t < po.end, mine = myVote(po.id), voted = mine !== null, s = session();
+      text($('pollQ'), po.q);
+      text($('pollLeft'), open ? fill('{0} left', dur(po.end - t)) : 'Poll closed');
+      const choosing = open && !voted;
+      hide($('pollOpts'), !choosing);
+      if (choosing) drawPollOpts(po, P, !s || P.busy);
+      hide($('pollVote'), !(choosing && s));
+      $('pollVote').disabled = P.busy || P.sel < 0;
+      // Not checked in: the check-in form is on this same page while it is open (or about to open).
+      const toForm = choosing && !s && (S.screen === 'join' || S.screen === 'pre');
+      hide($('pollCheck'), !toForm);
+      let msg = P.msg;
+      // The button says it when there is a form to go to; once check-in has closed there is none.
+      if (choosing && !s) msg = toForm ? '' : (S.screen === 'closed' ? 'Only checked-in guests can vote' : 'Check in to vote');
+      else if (voted && (!msg || msg === POLL_SAYS.busy || msg === POLL_SAYS.offline)) msg = mine >= 0 ? THANKS : 'You already voted';
+      text($('pollMsg'), msg);
+      // Results.
+      const lvl = govLevel(), tt = po.tt || 0;
+      let bars = false, note = '';
+      // tt is null until a leader (wall or host console) has counted once: no number rather than a wrong 0.
+      const votes = (n) => (po.tt === null ? '' : n === 1 ? '1 vote so far' : fill('{0} votes so far', n));
+      if (open && voted) {
+        if (lvl >= 3) note = 'Results on the big screen';
+        else if (po.rv === 'l') { if (po.t && tt >= 3) bars = true; else note = votes(tt); }
+        else note = po.rv === 'c' ? 'Results when the poll closes' : 'The host will share the result';
+      } else if (!open) {
+        if (po.rv === 'h') note = 'The host will share the result';
+        // final: bars from 3 votes up (below that the leader publishes no per-option counts), else just the number
+        else if (po.fz) { if (po.t && tt >= 3) bars = true; else if (po.tt !== null) note = tt === 1 ? '1 vote' : fill('{0} votes', tt); }
+        else {
+          // Closed, the final count not here yet (the leader writes it a few seconds after the end; with no console or
+          // big screen open, when the host next opens one). Say so, and keep the live bars this guest was watching.
+          if (po.rv === 'l' && voted && lvl < 3 && po.t && tt >= 3) bars = true;
+          note = 'Counting the final result…';
+        }
+      }
+      hide($('pollBars'), !bars);
+      if (bars) drawPollBars(po, mine, !open && po.fz);
+      else S.pollSig = '';
+      text($('pollNote'), note); hide($('pollNote'), !note);
+      // No leader publishing (no wall or host console open): say why the numbers stand still. Only where live numbers
+      // are promised (rv 'l'), only once this page has read live/po since voting, and only when tu is older than the
+      // leader's 10 s heartbeat plus this page's own interval between reads plus a margin.
+      const stale = pollWant(po) && po.rv === 'l' && S.pollGot === `${S.code}:${po.id}` && t - (po.tu || po.at) > 15e3 + pollEvery();
+      text($('pollStale'), stale ? "Live results need the big screen or the host's console open" : '');
+      hide($('pollStale'), !stale);
+      pollSchedule();
+    }
+    function drawPollOpts(po, P, dis) {
+      const box = $('pollOpts');
+      const sig = JSON.stringify([S.code, po.id, po.o, P.sel, dis]);
+      if (box._sig === sig) return;
+      box._sig = sig;
+      const had = box.contains(document.activeElement) ? +document.activeElement.dataset.i : -1;
+      box.textContent = '';
+      po.o.forEach((o, i) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'es-popt'; b.dataset.i = String(i);
+        b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(i === P.sel));
+        b.tabIndex = (P.sel < 0 ? i === 0 : i === P.sel) ? 0 : -1; // one tab stop for the group; arrows move inside it
+        b.disabled = dis;
+        const sp = document.createElement('span'); sp.setAttribute('data-no-i18n', ''); sp.textContent = o;
+        b.appendChild(sp);
+        box.appendChild(b);
+      });
+      if (had >= 0 && box.children[had] && !dis) { try { box.children[had].focus({ preventScroll: true }); } catch (e) { /* old WebView */ } }
+    }
+    function drawPollBars(po, mine, final) {
+      const t = po.t || [], tt = po.tt || 0, top = Math.max(0, ...t);
+      const sig = JSON.stringify([S.code, po.id, t, tt, mine, final]);
+      if (S.pollSig === sig) return;
+      S.pollSig = sig;
+      const box = $('pollBars');
+      box.textContent = '';
+      po.o.forEach((o, i) => {
+        const n = t[i] || 0, pct = tt ? Math.round((n * 100) / tt) : 0;
+        const row = document.createElement('div');
+        row.className = `es-pbar${final && top > 0 && n === top ? ' win' : ''}`;
+        const head = document.createElement('div'); head.className = 'row';
+        const lab = document.createElement('span'); lab.className = 'lab';
+        const name = document.createElement('span'); name.setAttribute('data-no-i18n', ''); name.textContent = o;
+        lab.appendChild(name);
+        if (mine === i) { const y = document.createElement('span'); y.className = 'you'; y.textContent = 'Your vote'; lab.appendChild(y); }
+        const num = document.createElement('span'); num.className = 'num'; num.setAttribute('data-no-i18n', ''); num.textContent = `${pct}% · ${n}`;
+        head.append(lab, num);
+        const track = document.createElement('div'); track.className = 'track';
+        const fillEl = document.createElement('div'); fillEl.className = 'fill'; fillEl.style.width = `${pct}%`;
+        track.appendChild(fillEl);
+        row.append(head, track);
+        box.appendChild(row);
+      });
+    }
+    async function castVote() {
+      const po = curPoll(), P = S.poll;
+      if (!po || !P || P.id !== po.id || P.busy || P.sel < 0) return;
+      if (!session()) { P.msg = POLL_SAYS.noseat; renderAll(); return; }
+      // Vote is disabled while counting and hidden after it: keep a keyboard user's focus on the card's answer line.
+      const card = $('pollCard'), hadFocus = card.contains(document.activeElement);
+      const keepFocus = (el) => { if (hadFocus && !card.contains(document.activeElement)) { try { el.focus({ preventScroll: true }); } catch (e) { /* old WebView */ } } };
+      P.busy = true; P.msg = 'Counting your vote…'; renderAll();
+      keepFocus($('pollMsg'));
+      let r;
+      try { r = await ES.polls.vote(S.code, po, P.sel); } catch (e) { r = e && e.code === 'OFFLINE' ? 'offline' : ''; }
+      // A refusal reads as "already voted" while the poll looked open here. But the host may have ended it early and the
+      // doorbell not brought that yet: one look at live/po tells the two apart (an end earlier than the one we had is
+      // that; the phone's clock, set from a Date header, can be a second behind the server's).
+      if (r === 'already' && P.sel >= 0 && myVote(po.id) === -1) {
+        try { const cur = await ES.polls.live(S.code); if (cur && cur.id === po.id && (cur.end < po.end || now() >= cur.end)) { r = 'closed'; S.live = Object.assign({}, S.live, { po: cur }); } } catch (e) { /* keep "already" */ }
+      } else if (r === 'closed') {
+        // Ended early, and the doorbell has not brought the new end yet: take it now, so the card stops offering Vote.
+        try { const cur = await ES.polls.live(S.code); if (cur && cur.id === po.id) S.live = Object.assign({}, S.live, { po: cur }); } catch (e) { /* the bell brings it */ }
+      }
+      P.busy = false;
+      P.msg = POLL_SAYS[r] || 'Something went wrong. Try again.';
+      renderAll();
+      // Still to tap again (busy, offline): back to Vote; otherwise the answer line keeps it.
+      const again = $('pollVote');
+      if (hadFocus && !again.hidden && !again.disabled && again.offsetParent) { try { again.focus({ preventScroll: true }); } catch (e) { /* old WebView */ } } else keepFocus($('pollMsg'));
+      // Voted: read the live numbers now rather than in 6 s (the leader's PATCHes ring no bell).
+      if (r === 'ok' || r === 'already') { clearTimeout(S.pollTimer); S.pollTimer = 0; pollFetch(); }
+    }
+    // Live numbers while this guest has voted and the poll is open: a GET of live/po every 6 s (15 s at governor level
+    // 2, none at level 3), only while the page is visible. The close itself comes through the doorbell ('l').
+    function pollWant(po) {
+      if (!po || !S.code || S.screen === 'ended' || document.hidden || govLevel() >= 3) return false;
+      return now() < po.end && myVote(po.id) !== null;
+    }
+    const pollEvery = () => (govLevel() >= 2 ? 15e3 : 6e3);
+    function pollSchedule() {
+      if (!pollWant(curPoll())) { clearTimeout(S.pollTimer); S.pollTimer = 0; return; }
+      if (!S.pollTimer) S.pollTimer = setTimeout(pollFetch, pollEvery());
+    }
+    async function pollFetch() {
+      S.pollTimer = 0;
+      const code = S.code, was = curPoll();
+      if (!pollWant(was)) return;
+      let po;
+      try { po = await ES.polls.live(code); } catch (e) { po = undefined; }
+      if (code !== S.code) return;
+      if (po !== undefined) {
+        const l = Object.assign({}, S.live);
+        if (po) l.po = po; else delete l.po;
+        S.live = l;
+        if (po) S.pollGot = `${code}:${po.id}`;
+      }
+      renderAll(); // schedules the next one
     }
 
     // ============================================================================================= guestbook ===
@@ -1642,6 +1834,38 @@
       $('chWinner').addEventListener('click', safe(openWinner));
       $('reportBtn').addEventListener('click', () => { hide($('reportBtn'), true); hide($('reasons'), false); const f = $('reasons').querySelector('button'); if (f) f.focus(); });
       $('reasons').addEventListener('click', safe((e) => { const b = e.target.closest('button[data-why]'); return b ? sendReport(b.dataset.why) : undefined; }));
+      $('pollOpts').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-i]');
+        if (!b || b.disabled || !S.poll || S.poll.busy) return;
+        S.poll.sel = +b.dataset.i;
+        if (S.poll.msg !== POLL_SAYS.busy && S.poll.msg !== POLL_SAYS.offline) S.poll.msg = '';
+        renderAll();
+      });
+      // Radio-group keys: the arrows move the choice (and focus) around the options.
+      $('pollOpts').addEventListener('keydown', (e) => {
+        const keys = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+        const b = e.target.closest('button[data-i]'), P = S.poll;
+        if (!b || !(e.key in keys) || !P || P.busy) return;
+        e.preventDefault();
+        const n = $('pollOpts').children.length;
+        P.sel = (+b.dataset.i + keys[e.key] + n) % n;
+        renderAll();
+        const nb = $('pollOpts').children[P.sel]; if (nb) nb.focus();
+      });
+      $('pollVote').addEventListener('click', safe(castVote));
+      $('pollCheck').addEventListener('click', () => {
+        const f = $('scrJoin');
+        try { f.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { /* old WebView */ }
+        try { $('nameIn').focus({ preventScroll: true }); } catch (e) { /* hidden */ }
+      });
+      // hidden: the poll's results stop; visible: they resume with a read at once. What live.po held while the page was
+      // away is old, so the "no live results" line waits for that read (pollGot) instead of judging the old tu.
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) S.pollGot = '';
+        renderAll();
+        if (!document.hidden) { clearTimeout(S.pollTimer); S.pollTimer = 0; pollFetch(); } // now, not after a full interval
+      });
+      window.addEventListener('es:gov', () => renderAll());
       $('annClose').addEventListener('click', () => { const k = $('annBanner').dataset.key; if (k) S.annClosed.add(k); renderAll(); });
 
       document.querySelectorAll('.sheet').forEach((sh) => {

@@ -11,6 +11,37 @@
 <link rel="icon" href="assets/icons/favicon-32.png">
 <link rel="stylesheet" href="assets/fonts/fonts.css">
 <link rel="stylesheet" href="event-sky.css">
+<style>
+/* The poll card (event.html only, so it lives here rather than in the shared event-sky.css). Option rows are 52 px:
+   a vote is final, so the targets are bigger than the usual 44 px. */
+#pollCard { margin: 12px 0 0; }
+.es-poll .es-poll-label { margin: 0 0 4px; font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--gold2); }
+.es-poll h2 { margin: 0 0 2px; font-size: 1.15rem; line-height: 1.3; overflow-wrap: anywhere; }
+.es-poll .es-poll-left { margin: 0 0 12px; color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
+.es-popts { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
+.es-popt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin: 0; padding: 10px 14px; text-align: left;
+  font: inherit; font-size: 1rem; color: var(--ink); background: rgba(255, 255, 255, .06); border: 1px solid var(--line2);
+  border-radius: var(--radius-s); cursor: pointer; overflow-wrap: anywhere; }
+.es-popt::before { content: ''; flex: none; width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--gold); }
+.es-popt > span { min-width: 0; }
+.es-popt[aria-checked=true] { border-color: var(--gold); background: rgba(245, 196, 81, .16); }
+.es-popt[aria-checked=true]::before { background: radial-gradient(circle, var(--gold) 0 5px, transparent 6px); }
+.es-popt:disabled { opacity: .55; cursor: default; }
+.es-popt:focus-visible { outline: 3px solid var(--gold2); outline-offset: 2px; }
+.es-poll .es-poll-msg { margin: 8px 0 0; font-weight: 600; }
+.es-poll .es-poll-msg:empty { display: none; }
+.es-poll .es-poll-note { margin: 8px 0 0; color: var(--muted); font-size: .9rem; }
+.es-pbars { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 0; }
+.es-pbar .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: .95rem; }
+.es-pbar .lab { min-width: 0; overflow-wrap: anywhere; }
+.es-pbar .num { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.es-pbar .you { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: .75rem; font-weight: 700;
+  color: #1b1300; background: var(--gold); vertical-align: middle; }
+.es-pbar .track { height: 10px; margin-top: 4px; overflow: hidden; border-radius: 5px; background: rgba(255, 255, 255, .08); }
+.es-pbar .fill { height: 100%; border-radius: 5px; background: rgba(245, 196, 81, .55); }
+.es-pbar.win .lab { font-weight: 700; color: var(--gold2); }
+.es-pbar.win .fill { background: linear-gradient(90deg, var(--gold2), var(--gold)); }
+</style>
 </head>
 <!-- Event Sky guest page (event-guest.js): join by QR or code, check in with a selfie, send photos and videos, missions,
      guestbook, RSVP, and delete everything again. Guests never sign in. Build spec: research/event-sky-spec.md §3.5, §4.3–§4.10. -->
@@ -38,6 +69,20 @@
       <span class="banner-text"><span id="chText"></span><span class="banner-sub" id="chLeft"></span></span>
       <label class="es-btn small ghost" id="chJoin" hidden><input type="file" class="es-file" id="chFile" accept="image/*" capture="environment">Join the challenge</label>
     </div>
+    <!-- The host's opinion poll (live.po, ES.polls): select, then Vote; votes are final. Its own polite status line, so
+         the bars ticking over are not read out every few seconds. -->
+    <section class="card es-poll" id="pollCard" aria-labelledby="pollQ" aria-live="off" hidden>
+      <p class="es-poll-label">Opinion poll · anonymous</p>
+      <h2 id="pollQ" data-no-i18n></h2>
+      <p class="es-poll-left" id="pollLeft"></p>
+      <div class="es-popts" id="pollOpts" role="radiogroup" aria-labelledby="pollQ"></div>
+      <button class="es-btn" id="pollVote" type="button" hidden disabled>Vote</button>
+      <button class="es-btn ghost" id="pollCheck" type="button" hidden>Check in to vote</button>
+      <p class="es-poll-msg" id="pollMsg" role="status" aria-live="polite" tabindex="-1"></p>
+      <div class="es-pbars" id="pollBars" hidden></div>
+      <p class="es-poll-note" id="pollNote" hidden></p>
+      <p class="es-poll-note" id="pollStale" hidden></p>
+    </section>
     <div class="banner calm" id="chOver" hidden>
       <span class="banner-text" id="chOverText">The challenge is over — look at the screen!</span>
       <button class="es-btn small" id="chWinner" type="button" hidden>Winner!</button>

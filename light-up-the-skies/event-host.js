@@ -443,6 +443,28 @@ Up to {0} guests
 Guests checked in: {0} of {1}
 Check-in: {0}
 Link copied. Paste it in your browser to watch the wall.
+A poll is still open
+A poll needs 2 to 6 options
+End the poll now?
+Fill in at least 2 options
+Guests can no longer vote. The results stay.
+New polls can start when it is less busy.
+Option {0}
+Pick a time for the poll
+Pick who sees the results
+Poll closed: {0} · {1} votes
+Poll closed: {0} · 1 vote
+Poll: {0} · {1} left · 1 vote
+Poll started ✓
+Your earlier poll was started: {0}
+Poll: {0} · {1} left · {2} votes
+Remove option {0}
+The free plan has 1 poll
+This event has used its 5 polls
+Write a question of at least 3 characters
+Write the question first
+{0} of 1 poll
+{0} of 5 polls
 */
 (function () {
   'use strict';
@@ -632,6 +654,7 @@ Link copied. Paste it in your browser to watch the wall.
     else if (S.level === 2) setBanner('Very busy: the big screen shows new photos every 30 seconds.', 'l1');
     else if (S.level === 1) setBanner('Busy night: the gallery shows small previews for now.', 'l1');
     else setBanner('');
+    if (S.view === 'event' && S.tab === 'live') pollFormState(); // Start waits while it is very busy
   }
   function setHeader(title, sub, raw) {
     const t = $('hdTitle'); t.textContent = title;
@@ -1183,6 +1206,8 @@ Link copied. Paste it in your browser to watch the wall.
       startPacker();
     }
     every(purgeDue, MIN);
+    pollLeadSync();
+    every(pollPeek, 10e3);
     selectTab(TAB_OF_ROLE[S.role === 'h' || S.role === 'c' ? 'h' : 'm'].includes(wantTab) ? wantTab : 'photos');
   }
   function stopEvent() {
@@ -1190,6 +1215,7 @@ Link copied. Paste it in your browser to watch the wall.
     S.timers.forEach((t) => clearInterval(t)); S.timers = [];
     clearInterval(D.ping); D.ping = null;
     clearInterval(L.tick); L.tick = null;
+    pollStop();
     if (D.pend.length && S.code) flush(true).catch(() => {});
     if (S.packer) { try { S.packer.stop(); } catch (e) { /* stopped */ } S.packer = null; }
     resetDeck();
@@ -1229,6 +1255,7 @@ Link copied. Paste it in your browser to watch the wall.
   }
   async function reloadLive() {
     try { S.live = await ES.live.get(S.code); } catch (e) { return; }
+    pollLeadSync();
     if (S.tab === 'live') renderLive();
     if (S.tab === 'screens') renderScreens({ soft: true });
   }
@@ -1670,10 +1697,12 @@ Link copied. Paste it in your browser to watch the wall.
     $('dpFin').checked = !!lsGet(`luts:es-revfin:${S.code}`, false);
     const fin = S.live.fin;
     $('finState').textContent = fin && fin.at && fin.at > now() - 60e3 ? 'The finale starts in a few seconds on every screen.' : '';
+    renderPoll();
     liveTick();
     clearInterval(L.tick); L.tick = setInterval(liveTick, 1000);
   }
   function liveTick() {
+    pollTick();
     const ch = S.live && S.live.ch, box = $('chNow');
     if (!ch || !ch.id || !ch.end || now() > ch.end + 10 * MIN) { box.hidden = true; return; }
     box.hidden = false;
@@ -1696,6 +1725,173 @@ Link copied. Paste it in your browser to watch the wall.
         await ES.live.pickWinner(S.code, d._id); S.live = await ES.live.get(S.code); ul.textContent = ''; liveTick(); toast('Winner picked ✓');
       }))));
     }
+  }
+
+  // ==================================================================================================== Polls ===
+  // An opinion poll (reports/Polls design.md §3): the form, then while it is open a ticker, bars and End now. Votes are
+  // counted on the server in tally shards, never per guest, so the console only ever sees totals. One staff console
+  // holds the lease (ES.polls.lead) and publishes the totals to live.po for the guests and the big screen; the others
+  // read live.po, or count for themselves when live.po carries no bars (results "When it closes" or "Only me").
+  const PL = { opts: ['', ''], lead: null, leadPid: '', tot: null, sig: '', peekAt: 0, peeking: false, starting: false, listed: 0, sayKey: '', sayAt: 0 };
+  const POLL_COPY = new Set(['Write the question first', 'A poll needs 2 to 6 options', 'Pick a time for the poll', 'Pick who sees the results', 'A poll is still open']);
+  const pollMax = () => (capOf().mk ? 1 : 5);
+  const pollOf = () => (window.ES && ES.polls ? ES.polls.norm(S.live && S.live.po) : null);
+  // pids go p1, p2… in order, so the newest one (live.po) tells how many were used
+  const pollUsed = (po) => Math.max(po ? +po.id.slice(1) : 0, PL.listed);
+  const pollsOff = () => !!(S.cfg && S.cfg.polls === false);
+  // English text into the DOM (i18n.js translates it as it lands). Unchanged text is not written again: in a translated
+  // language the node holds the translation, so writing the same English every second would swap the text node each
+  // time, and #pollHint, a live region, would be read out over and over.
+  const pollText = (id, s) => { const el = $(id); if (el._en === s) return; el._en = s; el.textContent = s; };
+  // Start and End now hide the button that was pressed: the keyboard's place goes to the poll's status line.
+  function pollFocus() {
+    const a = document.activeElement, el = $('pollState');
+    if (a && a !== document.body && a.offsetParent !== null && !a.disabled) return; // focus is somewhere visible already
+    if (!el.offsetParent) return;
+    try { el.focus({ preventScroll: true }); } catch (e) { /* old WebView */ }
+  }
+  function pollErrText(e) {
+    const m = String((e && e.message) || '');
+    if (e && e.code === 'LIMIT') return capOf().mk ? 'The free plan has 1 poll' : 'This event has used its 5 polls';
+    if (POLL_COPY.has(m)) return m;
+    return errText(e);
+  }
+  function renderPoll() {
+    $('pollBox').hidden = pollsOff();
+    if (pollsOff()) return;
+    const free = !!capOf().mk;
+    $('pollFreeNote').hidden = !free;
+    if (!$('pollOpts').children.length) pollOptRows();
+    pollTick();
+    pollPeek().catch(() => {});
+  }
+  function pollOptRows() {
+    const ul = $('pollOpts'); ul.textContent = '';
+    PL.opts.forEach((v, i) => {
+      const inp = h('input', { type: 'text', maxlength: '40', 'aria-label': TF('Option {0}', i + 1), placeholder: TF('Option {0}', i + 1) }); inp.value = v;
+      inp.addEventListener('input', () => { PL.opts[i] = inp.value; pollFormState(); });
+      const rm = btn('Remove', () => {
+        if (PL.opts.length <= 2) return;
+        PL.opts.splice(i, 1); pollOptRows();
+        // the rows are drawn again, so the pressed button is gone: keep the focus in the list, not on the page
+        const l = $('pollOpts').querySelectorAll('input'); if (l.length) l[Math.min(i, l.length - 1)].focus();
+      }, { 'aria-label': TF('Remove option {0}', i + 1) });
+      rm.disabled = PL.opts.length <= 2; // a poll needs two options
+      ul.append(h('li', null, inp, rm));
+    });
+    $('pollAdd').disabled = PL.opts.length >= 6;
+    pollFormState();
+  }
+  // Start stays off until the poll would be accepted, with the reason underneath; ES.polls.create checks it all again.
+  function pollFormState() {
+    if (!S.ev || !window.ES) return;
+    const po = pollOf(), open = !!po && now() < po.end;
+    const q = ES.clean($('pollQ').value, 100), n = PL.opts.map((x) => ES.clean(x, 40)).filter(Boolean).length;
+    let hint = '';
+    if (pollUsed(po) >= pollMax()) hint = capOf().mk ? 'The free plan has 1 poll' : 'This event has used its 5 polls';
+    else if (now() < S.ev.opensAt) hint = 'Check-in has not opened yet'; // the rules take a poll only while check-in is open
+    else if (now() >= S.ev.closesAt) hint = 'Check-in has closed.';
+    else if (S.level >= 2) hint = 'New polls can start when it is less busy.'; // open polls carry on (design §3.9)
+    else if (q.length < 3) hint = 'Write a question of at least 3 characters';
+    else if (n < 2) hint = 'Fill in at least 2 options';
+    $('pollStart').disabled = open || !!hint || PL.starting;
+    pollText('pollHint', open ? '' : hint);
+    pollText('pollRoom', capOf().mk ? F('{0} of 1 poll', pollUsed(po)) : F('{0} of 5 polls', pollUsed(po)));
+  }
+  // The newest totals this console knows: its own count (leader or peek), or what live.po carries. Counts only grow.
+  function pollTotalsFor(po) {
+    const a = PL.tot && PL.tot.pid === po.id ? PL.tot : null;
+    const b = po.tt != null ? { pid: po.id, t: po.t, tt: po.tt, final: po.fz } : null;
+    // live.po's final totals carry no per-option counts for "Only me" (rv 'h'): keep this console's own until its peek
+    // brings the final ones, rather than draw every option at 0.
+    if (a && b) return (b.t && b.final && !a.final) || (b.t && b.tt > a.tt) ? b : a;
+    return a || b;
+  }
+  function pollTick() {
+    if (pollsOff() || !S.ev) return;
+    const po = pollOf();
+    if (!po) { $('pollNow').hidden = true; $('pollForm').hidden = false; pollFormState(); return; }
+    const t = now(), open = t < po.end, tot = pollTotalsFor(po), n = tot ? tot.tt : 0;
+    $('pollNow').hidden = false; $('pollForm').hidden = open; // one poll at a time: the form comes back at the close
+    pollText('pollState', open ? (n === 1 ? F('Poll: {0} · {1} left · 1 vote', po.q, mmss(po.end - t)) : F('Poll: {0} · {1} left · {2} votes', po.q, mmss(po.end - t), n)) : pollClosedText(po, n));
+    pollSay(po, open, n);
+    $('pollEnd').hidden = !open;
+    pollBars(po, tot, !open);
+    pollFormState();
+  }
+  // The status line above changes every second (the countdown), so it is not a live region. Screen readers hear this
+  // instead: the close once, and the vote count when it changes, at most every 15 s.
+  const pollClosedText = (po, n) => (n === 1 ? F('Poll closed: {0} · 1 vote', po.q) : F('Poll closed: {0} · {1} votes', po.q, n));
+  function pollSay(po, open, n) {
+    const key = `${S.code}:${po.id}`, seen = String(PL.sayKey || '').startsWith(`${key}:`); // the first sight is the screen's own
+    let msg = '';
+    if (!open) { if (PL.sayKey !== `${key}:closed`) { PL.sayKey = `${key}:closed`; if (seen) msg = pollClosedText(po, n); } }
+    else if (PL.sayKey !== `${key}:${n}` && (!seen || Date.now() - PL.sayAt >= 15e3)) {
+      PL.sayKey = `${key}:${n}`;
+      if (seen) msg = n === 1 ? '1 vote' : F('{0} votes', n); // the start is the toast's to say
+    }
+    if (msg) { $('pollSay').textContent = msg; PL.sayAt = Date.now(); }
+  }
+  function pollBars(po, tot, closed) {
+    // Under 3 votes the bars would show who voted what (the host sees who is tapping): only the number above, as on
+    // the guests' card (design §3.3). Also no per-option counts yet ("When it closes" or "Only me" before this
+    // console's count).
+    const n = tot ? +tot.tt || 0 : 0, few = n > 0 && n < 3;
+    const has = !!(tot && tot.t) && n >= 3;
+    const t = po.o.map((_, i) => (has ? +tot.t[i] || 0 : 0));
+    const sig = `${po.id}|${po.o.join('\n')}|${t.join(',')}|${closed}|${has}|${few}`;
+    if (sig === PL.sig) return; // drawn once per change, not every second
+    PL.sig = sig;
+    $('pollFew').hidden = !few;
+    const ul = $('pollBars'); ul.textContent = '';
+    if (!has) return;
+    const tt = t.reduce((a, b) => a + b, 0), top = Math.max(...t);
+    po.o.forEach((label, i) => {
+      const c = t[i], pct = tt ? Math.round((c * 100) / tt) : 0, win = closed && tt > 0 && c === top;
+      ul.append(h('li', { class: 'eh-pollbar', 'data-win': win ? '1' : null },
+        h('span', { class: 'eh-grow' }, raw(win ? 'b' : 'span', label)),
+        h('span', { class: 'eh-muted' }, F('{0}% · {1}', pct, c)),
+        h('progress', { max: String(Math.max(1, tt)), value: String(c), 'aria-label': label, raw: true, style: 'width:100%;height:12px;accent-color:var(--eh-gold)' })));
+    });
+  }
+  // The leader loop runs on a co-host's console, on any tab, while a poll is open or its final totals are unwritten.
+  function pollLeadSync() {
+    const po = pollOf();
+    const want = !!po && !!S.code && isCohost() && (now() < po.end || !po.fz);
+    if (want && !PL.lead) {
+      const code = S.code;
+      PL.lead = ES.polls.lead(code, { onTotals: (r) => { if (S.code !== code) return; PL.tot = r; if (S.tab === 'live') pollTick(); } });
+    } else if (!want && PL.lead) { PL.lead.stop(); PL.lead = null; } else if (want && PL.leadPid !== po.id) PL.lead.poke();
+    PL.leadPid = po ? po.id : '';
+  }
+  function pollStop() {
+    if (PL.lead) { PL.lead.stop(); PL.lead = null; }
+    Object.assign(PL, { leadPid: '', tot: null, sig: '', peekAt: 0, listed: 0, opts: ['', ''], sayKey: '', sayAt: 0 });
+    $('pollSay').textContent = '';
+    $('pollOpts').textContent = ''; $('pollQ').value = ''; // another event starts with an empty form
+  }
+  // Consoles that do not hold the lease, every 10 s while the Live tab shows: live.po again for "After voting" (the
+  // leader's PATCH rings no bell), else their own count (1 or 2 billed reads), since live.po then carries no bars.
+  async function pollPeek() {
+    if (S.tab !== 'live' || document.hidden || S.level >= 3 || PL.peeking || !S.code || pollsOff()) return;
+    const po = pollOf();
+    if (!po) return;
+    const open = now() < po.end;
+    if (PL.lead && PL.lead.state().leader && (open || !po.fz)) return; // the leader counts already
+    if (!open && !(po.fz && po.rv === 'h' && !(PL.tot && PL.tot.pid === po.id && PL.tot.final))) return; // final bars are in live.po
+    if (Date.now() - PL.peekAt < 9e3) return;
+    PL.peekAt = Date.now(); PL.peeking = true;
+    const code = S.code;
+    try {
+      if (open && po.rv === 'l') {
+        const v = await ES.db.get(`es/${code}/live/po`, { auth: true });
+        if (S.code === code && v) S.live.po = v;
+      } else {
+        const r = await ES.polls.totals(code, po.id, po.o.length);
+        if (S.code === code) PL.tot = { pid: po.id, t: r.t, tt: r.tt, final: !open };
+      }
+    } finally { PL.peeking = false; }
+    if (S.code === code && S.tab === 'live') pollTick();
   }
 
   // ===================================================================================================== Team ===
@@ -2679,6 +2875,43 @@ Link copied. Paste it in your browser to watch the wall.
       S.live = await ES.live.get(S.code); $('chTitle').value = ''; $('chPhotos').textContent = ''; liveTick();
     }));
     $('chPickBtn').addEventListener('click', () => act($('chPickBtn'), challengePhotos));
+    $('pollQ').addEventListener('input', pollFormState);
+    $('pollAdd').addEventListener('click', () => {
+      if (PL.opts.length >= 6) return;
+      PL.opts.push(''); pollOptRows();
+      const l = $('pollOpts').querySelectorAll('input'); if (l.length) l[l.length - 1].focus();
+    });
+    $('pollStart').addEventListener('click', () => act($('pollStart'), async () => {
+      const code = S.code, rv = (document.querySelector('input[name="pollRv"]:checked') || {}).value || 'l';
+      PL.starting = true;
+      let made = null;
+      try {
+        made = await ES.polls.create(code, { q: $('pollQ').value, o: PL.opts.slice(), minutes: +$('pollMin').value || 3, rv, w: $('pollW').checked });
+      } catch (e) {
+        // our own copy for the poll's refusals; LIMIT also means this console's count was behind
+        if (e && e.code === 'LIMIT') PL.listed = pollMax();
+        toast(pollErrText(e), { ms: 5000 });
+        return;
+      } finally { PL.starting = false; }
+      S.live = await ES.live.get(code).catch(() => S.live);
+      if (S.code !== code) return;
+      // an earlier Start's poll was saved but never reached guests: that one is now announced, and this form is kept
+      if (!(made && made.kept)) { $('pollQ').value = ''; PL.opts = ['', '']; pollOptRows(); }
+      pollLeadSync();
+      if (made && made.kept) toast(TF('Your earlier poll was started: {0}', made.q), { ms: 6000 });
+      else toast('Poll started ✓');
+    }).then(() => { if (S.tab === 'live') { pollTick(); pollFocus(); } })); // act() turns Start back on; a poll is open now
+    $('pollEnd').addEventListener('click', () => act($('pollEnd'), async () => {
+      const po = pollOf(), code = S.code;
+      if (!po || now() >= po.end) return;
+      if (!(await ask('End the poll now?', 'Guests can no longer vote. The results stay.', 'End now'))) return;
+      await ES.polls.end(code, po.id);
+      S.live = await ES.live.get(code).catch(() => S.live);
+      if (S.code !== code) return;
+      if (PL.lead) PL.lead.poke(); // the final totals follow in a moment
+      pollTick();
+      pollFocus();
+    }));
     $('dpSave').addEventListener('click', () => act($('dpSave'), async () => {
       const at = fromLocal($('dpAt').value);
       await ES.events.update(S.code, { dp: { on: $('dpOn').checked, at: Number.isFinite(at) ? at : S.ev.closesAt, sh: clamp(Math.round(+$('dpSh').value || 1), 1, S.ev.cap.pg) } });
@@ -2847,6 +3080,7 @@ Link copied. Paste it in your browser to watch the wall.
         pending: D.pend.map((p) => `${p.coll}/${p.id}:${p.st}`), flushed: D.flushed.length, mods: D.mods.length, myIdx: D.myIdx, counts: D.counts, countsAt: D.countsAt,
         recent: D.recent.map((x) => `${x.coll}/${x.id}`), reported: D.repItems.map((x) => x.id), loaded: D.loaded, busy: !!D.busy },
       guests: { listed: G.byId.size, thumbs: [...G.thumbs.values()].filter(Boolean).length, at: G.at }, zipSaved: ZIPS.saved,
+      poll: { lead: !!PL.lead, leader: !!(PL.lead && PL.lead.state().leader), tot: PL.tot },
     }),
     tune: (o = {}) => { if (o.guestGap >= 0) TUNE.guestGap = +o.guestGap; return Object.assign({}, TUNE); },
     refresh: () => deckRefresh({ pending: true, done: true, reports: true, counts: true }),

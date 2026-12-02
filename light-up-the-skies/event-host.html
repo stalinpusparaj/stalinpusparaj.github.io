@@ -205,7 +205,7 @@
       </section>
     </div>
 
-    <!-- ---------- Live: announcements, challenge, disposable camera, finale ---------- -->
+    <!-- ---------- Live: announcements, challenge, poll, disposable camera, finale ---------- -->
     <div class="eh-panel" id="pLive" role="tabpanel" aria-labelledby="t-live" hidden>
       <section class="eh-card">
         <h3>Announcements</h3>
@@ -236,6 +236,45 @@
           <button class="es-btn ghost" id="chPickBtn" type="button">Pick the winner</button>
           <ul class="eh-grid" id="chPhotos"></ul>
         </div>
+      </section>
+      <section class="eh-card" id="pollBox">
+        <h3>Opinion poll</h3>
+        <p class="eh-muted">Votes are private: you see totals, never who voted what.</p>
+        <div id="pollForm">
+          <label class="eh-field"><span>Question</span><input id="pollQ" type="text" maxlength="100" placeholder="Which song should we dance to next?"></label>
+          <div class="eh-field" role="group" aria-labelledby="pollOptsLabel">
+            <span id="pollOptsLabel">Options</span>
+            <ul class="eh-fns" id="pollOpts"></ul>
+            <button class="eh-btn" id="pollAdd" type="button">+ Add option</button>
+          </div>
+          <label class="eh-field"><span>Time</span><select id="pollMin">
+            <option value="1">1 minute</option>
+            <option value="2">2 minutes</option>
+            <option value="3" selected>3 minutes</option>
+            <option value="5">5 minutes</option>
+            <option value="10">10 minutes</option>
+            <option value="15">15 minutes</option>
+            <option value="30">30 minutes</option>
+          </select></label>
+          <div class="eh-field" role="radiogroup" aria-labelledby="pollRvLabel">
+            <span id="pollRvLabel">Who sees the results</span>
+            <label class="eh-toggle"><input type="radio" name="pollRv" value="l" checked><span>After voting</span></label>
+            <label class="eh-toggle"><input type="radio" name="pollRv" value="c"><span>When it closes</span></label>
+            <label class="eh-toggle"><input type="radio" name="pollRv" value="h"><span>Only me</span></label>
+          </div>
+          <label class="eh-toggle"><input id="pollW" type="checkbox" checked><span>Show on the big screen</span></label>
+          <button class="es-btn" id="pollStart" type="button" disabled>Start poll</button>
+          <p class="eh-muted" id="pollHint" aria-live="polite"></p>
+        </div>
+        <div id="pollNow" hidden>
+          <p class="eh-live" id="pollState" tabindex="-1"></p>
+          <p class="sr" id="pollSay" role="status" aria-live="polite"></p>
+          <ul class="eh-list" id="pollBars"></ul>
+          <p class="eh-muted" id="pollFew" hidden>Results show once 3 votes are in</p>
+          <button class="es-btn ghost" id="pollEnd" type="button">End now</button>
+        </div>
+        <p class="eh-muted" id="pollRoom"></p>
+        <p class="eh-muted" id="pollFreeNote" hidden>1 poll on the free plan. Passes have 5.</p>
       </section>
       <section class="eh-card" id="dpBox">
         <h3>Disposable camera</h3>

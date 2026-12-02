@@ -25,6 +25,24 @@
  * ES.fmtKey(rk), ES.b64u, ES.sha256hex. ES.pair.show({onPin}) returns {pin, ready, wait(), cancel()}: pin is a first
  * choice shown at once, ready resolves with the PIN actually held (it changes if that PIN was taken).
  * ES.bell.watch() also returns setOpensAt(ms), level() and state(); onChange gets (changed, bell, {first}).
+ * ES.cfg().polls is false when es_cfg.polls === false (the host hides its poll card).
+ *
+ * Event polls (reports/Polls design.md §3, phase 1), ES.polls; every ms time is on the shared clock.now():
+ *  - create(code, {q, o: [texts], minutes, rv, w}) -> {id}: staff. q 3..100, 2..6 options of 1..40, minutes 1, 2, 3, 5,
+ *    10, 15 or 30, rv 'l' (guests see live results after voting) / 'c' (results when it closes) / 'h' (host only),
+ *    w = show on the big screen. Writes events/{code}/polls/{pid} first, then live.po (rings 'l'). pid p1..p5 (Free:
+ *    p1 only); none left: ESError 'LIMIT'. A poll still open: 'BUSY'. Outside check-in: 'NOT_OPEN' / 'CLOSED'.
+ *    On Free, a poll saved earlier but never announced is announced instead: {id, kept: true, q} (its own wording).
+ *  - end(code, pid): ends it now (Firestore end = REQUEST_TIME, then live.po.end; rings 'l').
+ *  - vote(code, po, optIndex) -> 'ok' | 'already' | 'closed' | 'busy' | 'offline' | 'noseat': guest page, no sign-in.
+ *    Votes are final. Remembered in luts:es-pv:{code} = {pid: optIndex, or -1 when not known}.
+ *  - mine(code) -> that map. live(code) -> live.po as norm() gives it (or null). norm(v): o and t as arrays.
+ *  - totals(code, pid, n = 6) -> {t: [n0..n(n-1)], tt}: staff; one sum aggregation per option over the tally shards
+ *    (n billed reads: Firestore counts only documents holding every field when one request has several sums).
+ *  - lead(code, {onTotals}) -> {stop(), poke(), state()}: the host console's leader loop (lease es/{code}/lk/poll).
+ *    onTotals({pid, t, tt, final}) on every count, whatever rv says. live.po gets t only from 3 votes up, and the
+ *    host page draws bars only from 3 up too: fewer would show who voted what.
+ *  - list(code) -> [{id, q, o, rv, w, at, end, f}] (staff, at most 5).
  *
  * STRINGS:
  * You have made 3 events today. Try again tomorrow, or use an activation code.
@@ -800,6 +818,7 @@
     const out = Object.assign({}, base, {
       pause: !!v.pause, play: !!v.gp, face: !!v.face, shop: !!(v.shop || base.shop), worker: String(v.worker || base.worker || ''),
       r2: !!(v.r2 || base.r2), msg: String(v.msg || ''), reel: v.reel !== false && base.reel !== false, b: Object.assign({}, base.budgets || {}, v.b || {}),
+      polls: v.polls !== false && base.polls !== false, // es_cfg.polls === false hides the host's poll card
     });
     cfgLast = out; cfgLastAt = at; gov.pause = out.pause; setGovLevel();
     return out;
@@ -1013,6 +1032,7 @@
     guest: (code) => tally.step(code, 'g', false),
     async totals() { const n = (await db.get('es_tot/n', { auth: false })) || {}; return { e: +n.e || 0, g: +n.g || 0 }; },
   };
+  const watching = new Map(); // code -> the page's running bell watcher (a poll vote speeds it up)
   const bell = {
     CADENCE,
     ring(code, key) {
@@ -1077,14 +1097,16 @@
       const onGovEv = () => { if (gov.level !== lastLevel) { lastLevel = gov.level; if (opts.onGov) { try { opts.onGov(gov.level); } catch (e) { /* ignore */ } } schedule(); } };
       window.addEventListener('es:gov', onGovEv);
       if (!hidden() || cad.hidden) tick(); else schedule();
-      return {
-        stop() { stopped = true; clearTimeout(timer); if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis); window.removeEventListener('es:gov', onGovEv); },
+      const handle = {
+        stop() { stopped = true; clearTimeout(timer); if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis); window.removeEventListener('es:gov', onGovEv); if (watching.get(code) === handle) watching.delete(code); },
         poke() { lastAction = Date.now(); clearTimeout(timer); return tick(); },
         busy() { lastAction = Date.now(); schedule(); return interval(); },
         setOpensAt(ms) { opensAt = +ms || 0; schedule(); },
         level: () => gov.level,
         state: () => ({ mode, polls, errors, interval: interval(), last, hidden: hidden(), inflight: !!inflight }),
       };
+      watching.set(code, handle);
+      return handle;
     },
   };
 
@@ -1708,7 +1730,9 @@
     async set(code, patch = {}) {
       const upd = {};
       for (const [k, v] of Object.entries(patch)) {
-        if (!['ann', 'ch', 'rev', 'fin', 'wall'].includes(k)) throw err('DENIED', 0, `Unknown live key ${k}`);
+        // po: the open poll (ES.polls.create). A PATCH of other keys leaves it alone, so old host builds (49-52), which
+        // only ever PATCH the keys they know, can never wipe a poll.
+        if (!['ann', 'ch', 'rev', 'fin', 'wall', 'po'].includes(k)) throw err('DENIED', 0, `Unknown live key ${k}`);
         if (k === 'wall' && v && typeof v === 'object') for (const [wk, wv] of Object.entries(v)) upd[`wall/${wk}`] = wv;
         else upd[k] = v;
       }
@@ -2871,15 +2895,24 @@
     }
     let deleted = 0;
     const progress = (stage) => { if (o.onProgress) { try { o.onProgress({ stage, deleted }); } catch (x) { /* ignore */ } } };
-    const colls = ['media', 'guests', 'seats', 'vs', 'xs', 'reports'].concat(role === 'h' || role === 'c' ? ['book', 'rsvp', 'orders'] : []);
+    // polls and pt (tally shards) are host and co-host only; pvs and pvo (votes) cannot be listed by anyone, TTL removes them
+    const colls = ['media', 'guests', 'seats', 'vs', 'xs', 'reports'].concat(role === 'h' || role === 'c' ? ['book', 'rsvp', 'orders', 'polls', 'pt'] : []);
     for (const coll of colls) {
-      for (let guard = 0; guard < 100; guard++) {
+      sweepColl: for (let guard = 0; guard < 100; guard++) {
         const q = { from: coll, select: ['__name__'], limit: 300, auth: true };
         if (!all) q.where = [['xp', '<', now]];
         let docs;
         try { docs = await fs.query(`events/${code}`, q); } catch (x) { if (x.code === 'DENIED') break; throw x; }
         if (!docs.length) break;
-        for (let i = 0; i < docs.length; i += 400) { await fs.commit(docs.slice(i, i + 400).map((d) => fs.w.del(d._path)), { auth: true }); deleted += Math.min(400, docs.length - i); }
+        for (let i = 0; i < docs.length; i += 400) {
+          try { await fs.commit(docs.slice(i, i + 400).map((d) => fs.w.del(d._path)), { auth: true }); } catch (x) {
+            // Polls and their tallies cannot be deleted while a poll could still start (the plan's longest check-in
+            // window; a deleted poll could be made again): an event deleted early leaves them to TTL at xp.
+            if (x.code === 'DENIED' && (coll === 'polls' || coll === 'pt')) break sweepColl;
+            throw x;
+          }
+          deleted += Math.min(400, docs.length - i);
+        }
         progress(coll);
         if (docs.length < 300) break;
       }
@@ -2920,6 +2953,372 @@
     lsSet(lastKey, Date.now());
     return { deleted };
   }
+
+  // ======================================================================================================= polls ===
+  // Event polls (reports/Polls design.md §3). The host's poll lives in Firestore events/{code}/polls/{pid}, so the rules
+  // can check every vote against it without reading the event doc; guests see it through RTDB live/po. A vote is one
+  // commit of three documents: the seat marker pvs/{pid}_{n} (proves the seat's secret, names the ballot), the ballot
+  // pvo/{pid}_{r} (seat and option) and a +1 on the tally shard pt/{pid}_{r[0]}. Staff can read only the shards, which
+  // hold counts and a random ballot id, so nobody on the team can tell who voted what.
+  const POLL_MINUTES = [1, 2, 3, 5, 10, 15, 30];
+  const PID_RE = /^p[1-5]$/;
+  const PV_KEY = (code) => `luts:es-pv:${code}`;
+  const pollSeen = new Map(); // code -> highest pid number this page has seen (list(), create(), live.po)
+  const pollPending = new Map(); // code -> pid saved in Firestore whose live.po announcement has not gone through yet
+  const POLL_MIN_SHOWN = 3; // per-option counts are published, and drawn, only from this many votes up (design §3.3)
+  const leadLive = new Set(); // "code:sid" of the leader loops running in this page
+  const seePid = (code, id) => { const n = PID_RE.test(String(id || '')) ? +String(id).slice(1) : 0; if (n > (pollSeen.get(code) || 0)) pollSeen.set(code, n); };
+  // RTDB hands {"0":…, "1":…} back as an array, and an array with a gap as an object: accept both.
+  const idxList = (x, max) => { const out = []; if (x && typeof x === 'object') for (let i = 0; i < max; i++) { const v = x[i]; if (v === undefined || v === null) break; out.push(v); } return out; };
+  function pollNorm(v) {
+    if (!v || typeof v !== 'object' || !PID_RE.test(String(v.id || ''))) return null;
+    const o = idxList(v.o, 6).map((x) => String(x));
+    const t = v.t && typeof v.t === 'object' ? o.map((_, i) => Math.max(0, Math.round(+v.t[i] || 0))) : null;
+    return { id: String(v.id), q: String(v.q || ''), o, rv: /^[lch]$/.test(String(v.rv || '')) ? v.rv : 'l', w: v.w !== false,
+      at: +v.at || 0, end: +v.end || 0, xp: +v.xp || 0, t, tt: typeof v.tt === 'number' ? v.tt : null, tu: +v.tu || 0, fz: v.fz === true };
+  }
+  const pollOpen = (po, now = clock.now()) => !!po && now < po.end;
+  // Sums of n0..n(n-1) over the shards in one aggregation (one billed read; Firestore takes at most 5 aggregations per
+  // query, so a 6-option poll asks twice). A multi-sum counts only the documents holding EVERY summed field, which is
+  // why each vote writes all six counters (+1 on its option, +0 on the rest) and the rules insist on them. tt is the sum.
+  async function pollTotals(code, pid, n = 6) {
+    if (!PID_RE.test(String(pid || ''))) throw err('DENIED', 0, 'Not a poll');
+    n = clamp(Math.round(+n || 6), 1, 6);
+    const ask = async (ks) => {
+      const aggs = {};
+      ks.forEach((k) => { aggs[`n${k}`] = ['sum', `n${k}`]; });
+      const r = await fs.aggregate(`events/${code}`, { from: 'pt', where: [['p', '==', pid]], aggs, auth: true });
+      return ks.map((k) => Math.max(0, Math.round(+r[`n${k}`] || 0)));
+    };
+    const ks = Array.from({ length: n }, (_, k) => k);
+    const parts = await Promise.all(n > 5 ? [ask(ks.slice(0, 3)), ask(ks.slice(3))] : [ask(ks)]);
+    const t = [].concat(...parts);
+    return { t, tt: t.reduce((a, b) => a + b, 0) };
+  }
+  // Final totals of a closed poll: polls/{pid}.f in Firestore first (the rules take it once, after end), then live.po
+  // {tt, fz, and t unless rv is 'h'}. Firestore goes first so that a refusal can be tried again: once fz is set nobody
+  // would come back for f. Returns null when it should be tried again later (the server's clock not yet at end).
+  async function pollFinal(code, po, tries = 0) {
+    const r = await pollTotals(code, po.id, po.o.length || 6);
+    const f = {};
+    r.t.forEach((v, i) => { f[String(i)] = v; });
+    try {
+      await fs.commit([fs.w.update(`events/${code}/polls/${po.id}`, { f }, { mask: ['f'] })], { auth: true });
+    } catch (e) {
+      if (e.code !== 'DENIED' && e.code !== 'NOT_FOUND') throw e;
+      let d;
+      try { d = await fs.get(`events/${code}/polls/${po.id}`, { auth: true }); } catch (x) { if (x.code === 'NOT_FOUND') d = null; else return null; } // unknown: later
+      // Most likely the server's clock is still a moment before end: try again on the next round, but not for ever.
+      if (d && !d.f && tries < 24) return null;
+      // f already there: another console finished it. If live.po says so too, leave it (no second bell).
+      if (d && d.f) {
+        const fz = await db.get(`es/${code}/live/po`, { auth: true }).catch(() => null);
+        if (fz && fz.id === po.id && fz.fz === true) return r;
+      }
+    }
+    const upd = { id: po.id, tt: r.tt, tu: clock.now(), fz: true }; // id: refused if live.po moved on to another poll
+    // live is world-readable: under 3 votes the per-option counts would give each voter's choice away, so only tt goes out
+    if (po.rv !== 'h' && r.tt >= POLL_MIN_SHOWN) upd.t = r.t;
+    await db.patch(`es/${code}/live/po`, upd, { auth: true });
+    await bell.ring(code, 'l').catch(() => {});
+    return r;
+  }
+  const pollsApi = {
+    norm: pollNorm,
+    MINUTES: POLL_MINUTES,
+    async live(code) { return pollNorm(await db.get(`es/${code}/live/po`)); },
+    mine(code) { const m = lsGet(PV_KEY(code), {}); return m && typeof m === 'object' && !Array.isArray(m) ? m : {}; },
+    totals: pollTotals,
+    async create(code, { q, o, minutes = 3, rv = 'l', w = true } = {}) {
+      const qt = clean(q, 100);
+      if (qt.length < 3) throw err('DENIED', 0, 'Write the question first');
+      const opts = (Array.isArray(o) ? o : []).map((x) => clean(x, 40)).filter(Boolean);
+      if (opts.length < 2 || opts.length > 6) throw err('DENIED', 0, 'A poll needs 2 to 6 options');
+      const mins = +minutes;
+      if (!POLL_MINUTES.includes(mins)) throw err('DENIED', 0, 'Pick a time for the poll');
+      if (!['l', 'c', 'h'].includes(rv)) throw err('DENIED', 0, 'Pick who sees the results');
+      await ensureStaff();
+      const e = await getEvent(code);
+      const free = !!(e.cap && e.cap.mk);
+      // The rules take a poll only while check-in is open: say so, rather than let the refusal read as "not your role".
+      if ((clock.now() < e.opensAt || clock.now() >= e.closesAt) && clockSource !== 'probe') await clock.sync(code).catch(() => {});
+      if (clock.now() < e.opensAt) throw err('NOT_OPEN', 0, 'Check-in has not opened yet');
+      if (clock.now() >= e.closesAt) throw err('CLOSED', 0, 'Check-in has closed.');
+      let prev = null;
+      try { prev = pollNorm(await db.get(`es/${code}/live/po`, { auth: true })); } catch (x) { if (x.code !== 'NOT_FOUND') throw x; }
+      if (prev) {
+        seePid(code, prev.id);
+        if (pollOpen(prev)) throw err('BUSY', 0, 'A poll is still open');
+        // A closed poll nobody has finished yet (no console was open at its close): finish it now, or its final
+        // totals would never be written once live.po holds the new poll.
+        // Refused while the server's clock is still before its end (this clock runs a little ahead): wait for it, so the
+        // poll gets its final totals (polls/{pid}.f) before live.po moves on and no leader comes back for it.
+        if (!prev.fz) {
+          for (let k = 0; ; k++) {
+            let r;
+            try { r = await pollFinal(code, prev, 0); } catch (x) { break; } // offline and the like: as before, carry on
+            if (r) break;
+            if (k >= 3) throw err('BUSY', 0, 'A poll is still open');
+            await sleep(1500);
+          }
+        }
+      }
+      // From the one after live.po's: polls go p1, p2… in order, and one saved but never announced must be found again.
+      const start = prev ? +prev.id.slice(1) + 1 : 1, last = free ? 1 : 5;
+      // A poll never outlasts the event's own expiry (the rules: end <= xp), which is days away on every real event.
+      const endAt = () => Math.min(clock.now() + mins * MIN, e.expiresAt);
+      let end = endAt(), resynced = false;
+      const doc = { q: qt, o: opts, rv, w: w !== false, end: fs.ts(end), xp: fs.ts(e.expiresAt) };
+      let id = null, po = null, kept = false;
+      const pollFromDoc = (pid, d, ev) => ({ id: pid, q: String(d.q || ''), o: (d.o || []).map(String), rv: /^[lch]$/.test(String(d.rv || '')) ? d.rv : 'l', w: d.w !== false, at: +d.at || clock.now(), end: +d.end, xp: ev.expiresAt });
+      for (let i = start; i <= last && !id; i++) {
+        const pid = `p${i}`;
+        try {
+          await fs.commit([fs.w.create(`events/${code}/polls/${pid}`, doc, { serverTime: ['at'] })], { auth: true });
+          id = pid;
+        } catch (x) {
+          // An existing poll answers TAKEN, or DENIED when the rules see the write as an update: look before moving on.
+          if (x.code !== 'DENIED' && x.code !== 'TAKEN') throw x;
+          // A read that fails here is not "no such poll": moving on could start a second poll while this one is open.
+          const d = await fs.get(`events/${code}/polls/${pid}`, { auth: true });
+          if (!d) {
+            if (x.code !== 'DENIED') continue;
+            // Refused with nothing there: most likely this clock is off (end must be 55 s to 31 min ahead on the
+            // server's clock) and the opening sync failed. Set the clock from the server and try this pid once more.
+            if (resynced) throw x;
+            resynced = true;
+            await clock.sync(code).catch(() => {});
+            end = endAt(); doc.end = fs.ts(end);
+            i--; continue;
+          }
+          // Still open, yet not what guests see: an earlier Start saved it but could not announce it (offline). Announce
+          // it now rather than spend another poll on it (on Free, the only one). Someone else's poll: wait for it.
+          if (+d.end > clock.now() + 5e3 && (!prev || prev.id !== pid)) {
+            const same = pollPending.get(code) === pid || (String(d.q || '') === qt && JSON.stringify((d.o || []).map(String)) === JSON.stringify(opts));
+            if (!same) {
+              // Not this Start's poll. Younger than a minute, another console may still be announcing it: wait. Older,
+              // it is an orphan no console shows (its Start lost the connection, then the page was reloaded), so nobody
+              // can end it: on a paid plan close it here and take the next poll. Free has no next one.
+              if (!free && clock.now() - (+d.at || 0) < 60e3) throw err('BUSY', 0, 'A poll is still open');
+              // Free has no next poll: announce the saved one as it was written (announcing it twice does no harm), and
+              // tell the caller with kept, so the console can say which question went out.
+              if (free) { kept = true; id = pid; po = pollFromDoc(pid, d, e); break; }
+              try {
+                await fs.commit([fs.w.update(`events/${code}/polls/${pid}`, {}, { mask: ['end'], serverTime: ['end'] })], { auth: true });
+              } catch (y) { if (y.code !== 'DENIED') throw y; } // refused: it has just ended by itself
+              seePid(code, pid);
+              continue;
+            }
+            id = pid;
+            po = pollFromDoc(pid, d, e);
+            break;
+          }
+          seePid(code, pid);
+        }
+      }
+      if (!id) throw err('LIMIT', 0, free ? 'The free plan has 1 poll' : 'This event has used its 5 polls');
+      if (!po) po = { id, q: qt, o: opts, rv, w: w !== false, at: clock.now(), end, xp: e.expiresAt };
+      // Firestore first: no guest sees a poll the rules cannot check votes against. If the announcement fails, the poll
+      // is remembered (and not counted as used), so the next Start announces this one instead of making another.
+      pollPending.set(code, id);
+      await withRetry(() => live.set(code, { po }), 3);
+      pollPending.delete(code);
+      seePid(code, id);
+      return kept ? { id, kept: true, q: po.q } : { id };
+    },
+    async end(code, pid) {
+      if (!PID_RE.test(String(pid || ''))) throw err('DENIED', 0, 'Not a poll');
+      let was = Infinity; // the end the poll already had, when it turns out to be closed
+      try {
+        await fs.commit([fs.w.update(`events/${code}/polls/${pid}`, {}, { mask: ['end'], serverTime: ['end'] })], { auth: true });
+      } catch (e) {
+        if (e.code !== 'DENIED') throw e;
+        const d = await fs.get(`events/${code}/polls/${pid}`, { auth: true }).catch(() => null);
+        if (!d || !(d.end <= clock.now() + 2000)) throw e; // refused for a reason other than "already closed"
+        was = +d.end;
+      }
+      // Guests go by live.po.end, so this write must not be skipped quietly: any failure but a refusal goes back to the
+      // host, who presses End again (the path above then finds the poll closed). A refusal is the id guard in the RTDB
+      // rules: live.po holds another poll, or none.
+      try {
+        await db.patch(`es/${code}/live/po`, { id: pid, end: Math.min(clock.now(), was) }, { auth: true });
+      } catch (e) { if (e.code !== 'DENIED') throw e; }
+      await bell.ring(code, 'l').catch(() => {});
+    },
+    async vote(code, poIn, optIndex) {
+      const po = pollNorm(poIn);
+      if (!po) throw err('DENIED', 0, 'Not a poll');
+      const o = Number(optIndex);
+      if (!Number.isInteger(o) || o < 0 || o >= po.o.length) throw err('DENIED', 0, 'Pick an option');
+      const s = sessionRaw(code);
+      if (!s) return 'noseat';
+      const pid = po.id, n = s.n, secret = s.t[s.t.length - 1];
+      const remember = (v) => { const m = pollsApi.mine(code); if (!(pid in m) || v >= 0) m[pid] = v; lsSet(PV_KEY(code), m); };
+      if (pid in pollsApi.mine(code)) return 'already';
+      const h = await sha256hex(`${secret}:poll:${pid}`), xp = fs.ts(po.xp);
+      // +1 on the option, +0 on the other five: every shard holds n0..n5, so the totals take one aggregation (pollTotals)
+      const inc = {};
+      for (let i = 0; i < 6; i++) inc[`n${i}`] = i === o ? 1 : 0;
+      let unsure = false; // a try answered 5xx, so it may have been applied
+      for (let tries = 0; tries < 6; tries++) {
+        // A new ballot id on every try, so a busy shard is not hit again: its first digit (0-7) picks the shard.
+        const r = String(randInt(8)) + randStr(15);
+        try {
+          await fs.commit([
+            fs.w.create(`events/${code}/pvs/${pid}_${n}`, { h, r, xp }),
+            fs.w.create(`events/${code}/pvo/${pid}_${r}`, { n: String(n), o, xp }),
+            fs.w.update(`events/${code}/pt/${pid}_${r[0]}`, { p: pid, l: r, xp }, { mask: ['p', 'l', 'xp'], exists: null, inc }),
+          ], { auth: false });
+          remember(o);
+          const wt = watching.get(code);
+          if (wt && wt.busy) { try { wt.busy(); } catch (x) { /* ignore */ } }
+          return 'ok';
+        } catch (e) {
+          if (e.code === 'DENIED' || e.code === 'TAKEN') {
+            // Refused: this seat voted before, or the poll had closed. The phone's clock may be behind: check it.
+            // The host may also have ended it early after this page read live.po: read the end again (one GET).
+            let end = po.end;
+            if (clock.now() < end) {
+              await clock.sync().catch(() => {});
+              const cur = await pollsApi.live(code).catch(() => null);
+              if (cur && cur.id === pid && cur.end) end = Math.min(end, cur.end);
+            }
+            if (clock.now() >= end) return 'closed';
+            // An earlier try answered 5xx: it may well have gone through (the server applied it, the answer was lost),
+            // and this refusal is that vote's own seat marker. Count it as this phone's vote.
+            if (unsure) { remember(o); return 'ok'; }
+            // "Already voted" is only safe to keep when this clock came from the server and the end is not right upon
+            // us. Otherwise the poll may well have closed (a phone clock that runs behind, the last seconds): say so
+            // and keep nothing, so a wrong "already" does not stay on this phone.
+            if (clockSource === 'device' || end - clock.now() < 3e3) return 'closed';
+            remember(-1);
+            return 'already';
+          }
+          // Busy shard, quota or a server hiccup: try again. No connection at all: say so at once.
+          if (!(e.code === 'BUSY' || e.code === 'QUOTA' || (e.code === 'OFFLINE' && e.status >= 500))) return 'offline';
+          if (e.code === 'OFFLINE') unsure = true;
+          if (tries < 5) await sleep(Math.random() * 2000);
+        }
+      }
+      return 'busy'; // a repeat is safe: the seat marker lets only one vote in
+    },
+    async list(code) {
+      const docs = await fs.query(`events/${code}`, { from: 'polls', limit: 5, auth: true });
+      const out = docs.filter((d) => PID_RE.test(d._id)).map((d) => ({ id: d._id, q: String(d.q || ''), o: Array.isArray(d.o) ? d.o.map(String) : [],
+        rv: d.rv, w: d.w !== false, at: +d.at || 0, end: +d.end || 0, f: d.f && typeof d.f === 'object' ? d.f : null }));
+      out.sort((a, b) => a.id.localeCompare(b.id));
+      out.forEach((p) => seePid(code, p.id));
+      return out;
+    },
+    // The leader: one staff screen holds es/{code}/lk/poll and publishes the totals to live.po. While a poll is open it
+    // counts every 5 s (10 s at governor level 2, not at all at level 3) and writes {tt, tu, t only for rv 'l'} when the
+    // numbers change, or every 10 s anyway so guests can tell the counting is alive (tu). After the close it writes the
+    // final totals once (pollFinal), whatever the governor says. Other consoles keep checking the lease.
+    lead(code, o = {}) {
+      let stopped = false, timer = null, inflight = null, held = false, leaseAt = 0, otherUntil = 0, sig = '', pubAt = 0, finalTries = 0, rounds = 0;
+      const every = +o.every || 5e3;
+      const report = (po, r, final) => { if (o.onTotals) { try { o.onTotals({ pid: po.id, t: r.t.slice(), tt: r.tt, final }); } catch (e) { /* the page's handler */ } } };
+      // s tells this page from another page signed in to the same account (a laptop and a phone, or two tabs): the rules
+      // let one uid rewrite its own lease, so without it both would lead, count twice and ring the final bell twice.
+      // It is kept for the tab (sessionStorage), so a reloaded console knows its own lease again instead of waiting up
+      // to 110 s for it to run out. A second leader in the same page gets an id of its own.
+      const SID_KEY = `luts:es-lk-sid:${code}`;
+      let sid = '';
+      try { sid = String(sessionStorage.getItem(SID_KEY) || ''); } catch (e) { /* no storage */ }
+      if (!/^[A-Za-z0-9]{10}$/.test(sid) || leadLive.has(`${code}:${sid}`)) {
+        const kept = /^[A-Za-z0-9]{10}$/.test(sid);
+        sid = randStr(10);
+        if (!kept) { try { sessionStorage.setItem(SID_KEY, sid); } catch (e) { /* no storage */ } }
+      }
+      leadLive.add(`${code}:${sid}`);
+      let leaseUid = '', resynced = false, probed = false;
+      const theirs = (lk, uid, now) => !!lk && +lk.un > now && (lk.u !== uid || (!!lk.s && lk.s !== sid));
+      const release = () => {
+        if (!held) return;
+        held = false;
+        db.put(`es/${code}/lk/poll`, { u: leaseUid, un: clock.now(), s: sid }, { auth: true }).catch(() => { /* it expires by itself */ });
+      };
+      async function lease(uid) {
+        if (stopped) return false; // a round still in flight when stop() came must not take the lease again
+        const now = clock.now();
+        if (held && now - leaseAt < 60e3) return true;
+        if (!held && now < otherUntil) return false;
+        try {
+          const lk = await db.get(`es/${code}/lk/poll`, { auth: true });
+          if (stopped) return false;
+          if (theirs(lk, uid, now)) { held = false; otherUntil = Math.min(+lk.un, now + 15e3); return false; }
+          const was = held;
+          await db.put(`es/${code}/lk/poll`, { u: uid, un: now + 110e3, s: sid }, { auth: true });
+          if (!was) {
+            // Two pages of one account may both have seen it free: the last write wins, so look once more.
+            const again = await db.get(`es/${code}/lk/poll`, { auth: true });
+            if (!again || again.s !== sid) { held = false; otherUntil = now + 30e3; return false; }
+          }
+          held = true; leaseAt = now; leaseUid = uid; resynced = false;
+          return true;
+        } catch (e) {
+          if (e.code !== 'DENIED') throw e;
+          held = false;
+          // The rules refuse un more than 120 s ahead of the server: a clock running fast looks like a refusal. Set it
+          // from the server once and try again, rather than never lead.
+          if (!resynced) { resynced = true; await clock.sync(code).catch(() => {}); return lease(uid); }
+          otherUntil = now + 60e3;
+          return false;
+        }
+      }
+      async function round() {
+        let next = 15e3;
+        rounds++;
+        try {
+          const uid = await ensureStaff();
+          // The lease and the close are judged on the server's clock: a console whose opening sync failed asks once more.
+          if (!probed) { probed = true; if (clockSource !== 'probe') await clock.sync(code).catch(() => {}); }
+          const po = pollNorm(await db.get(`es/${code}/live/po`, { auth: true }));
+          if (po) seePid(code, po.id);
+          const now = clock.now();
+          if (!po || po.fz) next = 15e3;
+          else if (now < po.end) {
+            if (gov.level < 3 && await lease(uid)) {
+              const r = await pollTotals(code, po.id, po.o.length || 6);
+              report(po, r, false);
+              const k = `${po.id}:${r.t.join(',')}`, t = clock.now();
+              if (k !== sig || t - pubAt >= 10e3) {
+                const upd = { id: po.id, tt: r.tt, tu: t }; // id: refused if live.po moved on to another poll
+                if (po.rv === 'l' && r.tt >= POLL_MIN_SHOWN) upd.t = r.t; // fewer would give each voter's choice away
+                await db.patch(`es/${code}/live/po`, upd, { auth: true });
+                sig = k; pubAt = t;
+              }
+              next = gov.level >= 2 ? 2 * every : every;
+            }
+            next = Math.min(next, Math.max(500, po.end - clock.now() + 1500)); // wake for the close
+          } else if (now < po.end + 1500) next = po.end + 1500 - now; // a little past end, for the server's clock
+          else if (await lease(uid)) {
+            const r = await pollFinal(code, po, finalTries++);
+            if (r) { report(po, r, true); finalTries = 0; next = 15e3; } else next = every;
+          }
+        } catch (e) { next = 15e3; }
+        return next;
+      }
+      function step() {
+        if (inflight) return inflight;
+        clearTimeout(timer); timer = null;
+        // stopped while this round ran: it may have renewed the lease after stop() handed it back, so hand it back again
+        inflight = round().then((next) => { inflight = null; if (!stopped) timer = setTimeout(step, next); else release(); });
+        return inflight;
+      }
+      step();
+      return {
+        stop() {
+          stopped = true; clearTimeout(timer); timer = null;
+          leadLive.delete(`${code}:${sid}`);
+          // Hand the lease back (un = now), so another console takes over on its next round instead of in ~2 minutes.
+          release();
+        },
+        poke: () => (inflight ? inflight.then(() => step()) : step()),
+        state: () => ({ leader: held, rounds }),
+      };
+    },
+  };
 
   // ======================================================================================================== misc ===
   // Dates in the guest's own style: in India "31 December 2026" in English, the same order in the Indian languages;
@@ -3117,7 +3516,7 @@
     guest, rsvp, report, media, guests: guestsApi, pro, gallery, tally,
     react, reactions, stat, stats,
     notice, caption, urls, QR,
-    gov: govApi, sweep, idb,
+    gov: govApi, sweep, idb, polls: pollsApi,
     b64u, sha256hex, fmtKey, clean,
     _meter: meter,
   };
