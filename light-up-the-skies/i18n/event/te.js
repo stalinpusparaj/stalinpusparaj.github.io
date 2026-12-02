@@ -744,7 +744,6 @@ window.LUTS_I18N = {
   "Videos can't be prepared on this phone.": "ఈ ఫోన్‌లో వీడియోలు సిద్ధం చేయలేము.",
   "Videos play in the gallery": "గ్యాలరీలో వీడియోలు ప్లే అవుతాయి",
   "Videos play on the big screen. Here you see the first frame.": "వీడియోలు పెద్ద స్క్రీన్‌పై ప్లే అవుతాయి. ఇక్కడ మొదటి ఫ్రేమ్ మాత్రమే కనిపిస్తుంది.",
-  "Videos play without sound.": "వీడియోలు శబ్దం లేకుండా ప్లే అవుతాయి.",
   "Videos that flash a lot": "మెరుపులు ఎక్కువగా ఉన్న వీడియోలు",
   "Voice message": "వాయిస్ మెసేజ్",
   "Voice messages are not on for this event": "ఈ ఈవెంట్‌కు వాయిస్ మెసేజ్‌లు ఆన్‌లో లేవు",
@@ -990,4 +989,7 @@ window.LUTS_I18N = {
   "Guests checked in: {0} of {1}": "చెక్-ఇన్ అయిన అతిథులు: {1}లో {0}",
   "Check-in: {0}": "చెక్-ఇన్: {0}",
   "Write your message first.": "ముందుగా మీ సందేశం రాయండి.",
+  "Sent with its sound. The big screen plays videos without sound.": "శబ్దంతో పంపబడింది. పెద్ద స్క్రీన్‌పై వీడియోలు శబ్దం లేకుండా ప్లే అవుతాయి.",
+  "The big screen plays videos without sound.": "పెద్ద స్క్రీన్‌పై వీడియోలు శబ్దం లేకుండా ప్లే అవుతాయి.",
+  "This video was sent without sound.": "ఈ వీడియో శబ్దం లేకుండా పంపబడింది.",
 };

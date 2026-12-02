@@ -8,11 +8,15 @@
  *  EM.mp4.encoderConfig({w, h, fps, bitrate}) → VideoEncoderConfig|null   the first H.264 profile/level the browser can encode
  *  EM.mp4.encoder({w, h, fps, bitrate, keyEvery}) → {codec, frame(source, tsUs, {key}?), finish() → Uint8Array, close()}
  *     WebCodecs VideoEncoder + the muxer, with back-pressure.
- *  EM.mp4.recorderMime() → the MediaRecorder type used: MP4 when supported, else WebM ('' if none)
- *  EM.mp4.recorder(canvas, {fps, bitrate}) → {mime, frame(), stop() → {blob, mime}, cancel()}
- *     canvas.captureStream + MediaRecorder; the stream has a video track only, so the file is silent.
+ *  EM.mp4.recorderMime({audio}?) → the MediaRecorder type used: MP4 when supported, else WebM ('' if none); with
+ *     audio: true, only a type that also records sound (MP4 with AAC, WebM with Opus)
+ *  EM.mp4.recorderAudio(sampleRate) → a running AudioContext for recorder()'s audioCtx, or null
+ *  EM.mp4.recorder(canvas, {fps, bitrate, audio?, audioCtx?, audioBitrate?, webm?}) → {mime, frame(), startAudio(), stop() → {blob, mime, audio}, cancel()}
+ *     canvas.captureStream + MediaRecorder. Without audio the stream has a video track only, so the file is silent; with
+ *     audio (an AudioBuffer) it plays through a MediaStreamDestination (never the speakers) from startAudio() on.
  *  EM.mp4.encodeAudio(audioBuffer, {bitrate}) → {sampleRate, channels, asc, frames:[{data, dur}]} | null
  *     AAC-LC with WebCodecs' AudioEncoder (null where the browser cannot encode AAC).
+ *  EM.mp4.aacSupported(sampleRate, channels, bitrate) → true when encodeAudio can work here
  *  EM.mp4.render({w, h, fps=30, bitrate=3e6, frames, draw(ctx, i, tMs), onProgress(0..1), signal, prefer, canvas?, audio?}) → {blob, mime, du, path, audio}
  *     Draws every frame with draw() and encodes it: offline with WebCodecs (fast, exact timing) when available, otherwise
  *     in real time with MediaRecorder. audio (an AudioBuffer as long as the video) becomes the AAC track on the WebCodecs
@@ -171,6 +175,10 @@
     if (idx < 0) return null;
     return Uint8Array.of((2 << 3) | (idx >> 1), ((idx & 1) << 7) | (ch << 3));
   }
+  async function aacSupported(sr, ch, bitrate) {
+    if (typeof AudioEncoder !== 'function' || typeof AudioData !== 'function') return false;
+    try { const r = await AudioEncoder.isConfigSupported({ codec: 'mp4a.40.2', sampleRate: sr, numberOfChannels: ch || 1, bitrate: bitrate || 128000 }); return !!(r && r.supported); } catch (e) { return false; }
+  }
   async function encodeAudio(buf, o) {
     o = o || {};
     if (!buf || typeof AudioEncoder !== 'function' || typeof AudioData !== 'function') return null;
@@ -289,12 +297,27 @@
 
   // ---------- MediaRecorder ----------
   const REC_MIMES = ['video/mp4;codecs=avc1.42E01F', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
-  function recorderMime() {
+  const REC_MIMES_AUDIO = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs="avc1.42E01F, mp4a.40.2"',
+    'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'];
+  function recorderMime(o) {
     if (typeof MediaRecorder !== 'function') return '';
-    for (const m of REC_MIMES) { try { if (MediaRecorder.isTypeSupported(m)) return m; } catch (e) { /* next */ } }
+    let list = o && o.audio ? REC_MIMES_AUDIO : REC_MIMES;
+    if (o && o.webm) list = list.filter((m) => m.startsWith('video/webm')); // after an MP4 recording failed to start
+    for (const m of list) { try { if (MediaRecorder.isTypeSupported(m)) return m; } catch (e) { /* next */ } }
     return '';
   }
   const baseMime = (m) => String(m || '').split(';')[0].trim().toLowerCase();
+  // An AudioContext for the recorder's sound, once it runs (within 1 s), else null (the clip is then silent).
+  async function recorderAudio(sampleRate) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC || !recorderMime({ audio: true })) return null;
+    let ctx = null;
+    try { ctx = new AC({ sampleRate }); } catch (e) { try { ctx = new AC(); } catch (x) { return null; } }
+    if (ctx.state !== 'running') { try { await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 1000))]); } catch (e) { /* below */ } }
+    if (ctx.state === 'running') return ctx;
+    try { ctx.close(); } catch (e) { /* closed */ }
+    return null;
+  }
   function recorder(canvas, o) {
     o = o || {};
     if (typeof MediaRecorder !== 'function' || !canvas || typeof canvas.captureStream !== 'function') throw err('UNSUPPORTED', 'This browser cannot record video.');
@@ -302,11 +325,27 @@
     let stream = canvas.captureStream(0), track = stream.getVideoTracks()[0];
     const manual = !!(track && typeof track.requestFrame === 'function');
     if (!manual) { stream.getTracks().forEach((t) => t.stop()); stream = canvas.captureStream(fps); track = stream.getVideoTracks()[0]; }
-    stream.getAudioTracks().forEach((t) => { stream.removeTrack(t); t.stop(); }); // never any sound
-    const pick = recorderMime();
+    stream.getAudioTracks().forEach((t) => { stream.removeTrack(t); t.stop(); });
+    // Sound: the caller's AudioBuffer through a MediaStreamDestination (not the speakers), when this browser can record it.
+    let actx = null, anode = null, withAudio = false;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    // Only a running AudioContext (o.audioCtx, made ready by recorderAudio()) gives sound: a suspended one feeds the
+    // recorder nothing and some browsers then never finish the file.
+    if (o.audio && o.audioCtx && o.audioCtx.state === 'running' && recorderMime({ audio: true })) {
+      try {
+        actx = o.audioCtx;
+        const dest = actx.createMediaStreamDestination();
+        anode = actx.createBufferSource(); anode.buffer = o.audio; anode.connect(dest);
+        dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+        withAudio = true;
+      } catch (e) { anode = null; withAudio = false; }
+    } else if (o.audioCtx) { try { o.audioCtx.close(); } catch (e) { /* closed */ } }
+    const pick = recorderMime({ audio: withAudio, webm: !!o.webm }) || recorderMime({ audio: withAudio }) || recorderMime();
     let rec;
-    try { rec = new MediaRecorder(stream, Object.assign({ videoBitsPerSecond: Math.round(o.bitrate > 0 ? o.bitrate : 2.5e6) }, pick ? { mimeType: pick } : {})); } catch (e) {
+    const recOpts = Object.assign({ videoBitsPerSecond: Math.round(o.bitrate > 0 ? o.bitrate : 2.5e6) }, withAudio ? { audioBitsPerSecond: Math.round(o.audioBitrate > 0 ? o.audioBitrate : 48000) } : {}, pick ? { mimeType: pick } : {});
+    try { rec = new MediaRecorder(stream, recOpts); } catch (e) {
       stream.getTracks().forEach((t) => t.stop());
+      if (actx) { try { actx.close(); } catch (x) { /* closed */ } }
       throw err('UNSUPPORTED', 'This browser cannot record video.');
     }
     const chunks = [];
@@ -314,21 +353,33 @@
     rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     rec.onerror = (e) => { failure = failure || (e && e.error) || new Error('recorder error'); };
     rec.start(1000);
-    const stopTracks = () => stream.getTracks().forEach((t) => { try { t.stop(); } catch (e) { /* stopped */ } });
+    let audioStarted = false;
+    const stopTracks = () => {
+      stream.getTracks().forEach((t) => { try { t.stop(); } catch (e) { /* stopped */ } });
+      if (anode) { try { anode.stop(); } catch (e) { /* not started */ } }
+      if (actx) { try { actx.close(); } catch (e) { /* closed */ } actx = null; }
+    };
     return {
       get mime() { return baseMime(rec.mimeType || pick) || 'video/webm'; },
-      frame() { if (state === 'recording' && manual) track.requestFrame(); },
+      // a recorder that failed (an encoder that did not start: seen with AAC) stops the clip now, not at the end
+      frame() { if (failure || rec.state === 'inactive') throw err('UNSUPPORTED', 'The video could not be recorded.'); if (state === 'recording' && manual) track.requestFrame(); },
+      // the sound starts with the first frame, so the two line up
+      startAudio() { if (anode && !audioStarted && state === 'recording') { audioStarted = true; try { anode.start(); } catch (e) { /* already */ } } },
       stop() {
         if (state !== 'recording') return Promise.reject(err('BAD_ARG', 'Not recording'));
         state = 'stopping';
+        if (rec.state === 'inactive') { state = 'stopped'; stopTracks(); return Promise.reject(err('UNSUPPORTED', 'The video could not be recorded.')); }
         return new Promise((resolve, reject) => {
           rec.onstop = () => {
             stopTracks(); state = 'stopped';
             const mime = baseMime(rec.mimeType || pick) || 'video/webm';
             if (failure || !chunks.length) { reject(err('UNSUPPORTED', 'The video could not be recorded.')); return; }
-            resolve({ blob: new Blob(chunks, { type: mime }), mime });
+            clearTimeout(guard);
+            resolve({ blob: new Blob(chunks, { type: mime }), mime, audio: withAudio && audioStarted });
           };
-          try { rec.stop(); } catch (e) { stopTracks(); reject(err('UNSUPPORTED', 'The video could not be recorded.')); }
+          // a recorder that never finishes (seen with a sound track that stopped flowing) fails instead of hanging
+          const guard = setTimeout(() => { if (state !== 'stopping') return; state = 'stopped'; rec.onstop = null; stopTracks(); reject(err('UNSUPPORTED', 'The video could not be recorded.')); }, 10000);
+          try { rec.stop(); } catch (e) { clearTimeout(guard); stopTracks(); reject(err('UNSUPPORTED', 'The video could not be recorded.')); }
         });
       },
       cancel() { if (state !== 'recording' && state !== 'stopping') return; state = 'cancelled'; rec.onstop = null; try { rec.stop(); } catch (e) { /* stopped */ } stopTracks(); },
@@ -387,5 +438,5 @@
     return { webcodecs: !!(await encoderConfig({ w: 640, h: 360, fps: 24, bitrate: 400000 })), recorder: baseMime(recorderMime()) };
   }
 
-  EM.mp4 = { muxer, encoderConfig, encoder, encodeAudio, recorderMime, recorder, render, supported };
+  EM.mp4 = { muxer, encoderConfig, encoder, encodeAudio, aacSupported, recorderMime, recorderAudio, recorder, render, supported };
 })();

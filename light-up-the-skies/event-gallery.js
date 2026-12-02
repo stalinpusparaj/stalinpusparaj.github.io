@@ -707,7 +707,9 @@
       v.classList.toggle('g-calm', verdict !== false);
       if (verdict === true) setNote('This video flickers, so it plays dimmed.');
       v.src = full.url; v.hidden = false; $('gLbImg').hidden = true;
-      v.play().catch(() => { /* the controls are there */ });
+      // with its sound; a browser that refuses sound without a fresh tap plays it muted (the controls unmute it)
+      v.muted = false;
+      v.play().catch(() => { if (seq !== S.lb.seq) return; v.muted = true; v.play().catch(() => { /* the controls are there */ }); });
       if (!S.plays.has(it.id)) { S.plays.add(it.id); ES.stat(S.code, 'v'); }
       if (verdict === undefined && window.EM && EM.video && EM.video.flashScore) {
         EM.video.flashScore(new Blob([full.bytes], { type: full.mime }), { maxMs: 16000 }).then((r) => {

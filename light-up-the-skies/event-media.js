@@ -7,8 +7,11 @@
  *    The canvas re-encode drops EXIF and GPS, and every APPn/COM segment is stripped again after encoding. Transparency
  *    becomes black. The work runs in a Worker with OffscreenCanvas when it can (a blob: worker, allowed by
  *    `worker-src 'self' blob:`), otherwise on the main thread, yielding between steps.
- *  - Videos: EM.video.prepare makes a silent 15 s clip, 640×360 or 360×640: WebCodecs H.264 into EM.mp4.muxer when the
+ *  - Videos: EM.video.prepare makes a 15 s clip, 640×360 or 360×640: WebCodecs H.264 into EM.mp4.muxer when the
  *    browser has it, else canvas.captureStream + MediaRecorder (MP4 if supported, else WebM). It needs event-mp4.js.
+ *    The clip keeps the chosen part's sound: decoded once (clipAudio), mono, AAC at 48 kbps in the MP4 (WebCodecs'
+ *    AudioEncoder), or the recorder's own audio codec when the browser cannot encode AAC. A file with no sound, one too
+ *    long to decode safely, or a browser that can do neither gives a silent clip (audio: false).
  *    It also returns a poster (the frame at 1 s) and a flash score (64×36 luma at 10 fps; flashy above 3 flips a second).
  *  - Voice: EM.voice.record, Opus at 24 kbps (or AAC on iOS), 60 s and 200 KB at most.
  *  - Marks: EM.mark draws the game's brand mark (free plans) and the photographer credit "Photo: {name}" at 35%.
@@ -21,7 +24,7 @@
  *  EM.image.thumb(bytes, px=180, q=0.6, {max?}) → Uint8Array      (gallery/face thumbnails, about 5 KB at 180 px)
  *  EM.image.decode(bytes) → ImageBitmap;  EM.image.info(bytes) (sync) → {type, w, h, orientation};  EM.image.strip(jpeg) (sync)
  *  EM.video.probe(file) → {duration (s), w, h}
- *  EM.video.prepare(file, {startMs=0, maxMs=15000, mark?:{plan:'free'|'paid'}, onProgress(0..100), signal}) → {bytes, mime, w, h, du, poster, flashy, maxFlipsPerSec, path}
+ *  EM.video.prepare(file, {startMs=0, maxMs=15000, mark?:{plan:'free'|'paid'}, sound=true, onProgress(0..100), signal}) → {bytes, mime, w, h, du, poster, flashy, maxFlipsPerSec, path, audio}
  *  EM.video.flashScore(videoElOrBlobOrBytes, {maxMs=60000}) → {maxFlipsPerSec, flashy}
  *  EM.voice.record({maxMs=60000, onLevel(0..1), stream?}) → {stop() → {bytes, mime, du}, cancel(), done, elapsed(), mime}
  *      (async: it resolves once the microphone is granted; done settles when recording ends for any reason, including
@@ -882,9 +885,16 @@ Photo: {0}
     let poster = null, nextFlash = 0, enc = null, rec = null;
     const total = Math.max(1, Math.round(c.du * fps / 1000));
     if (c.path === 'webcodecs') enc = await EM.mp4.encoder({ w: W, h: H, fps, bitrate: c.bitrate, keyEvery: fps * 2 });
+    let wentHidden = false, tStart = 0;
+    const onHide = () => { if (document.hidden) wentHidden = true; };
     try {
       await seek(v, c.start / 1000);
-      if (c.path !== 'webcodecs') rec = EM.mp4.recorder(work, { fps, bitrate: c.bitrate });
+      if (c.path !== 'webcodecs') {
+        document.addEventListener('visibilitychange', onHide);
+        const actx = c.audio ? await EM.mp4.recorderAudio(c.audio.sampleRate) : null;
+        rec = EM.mp4.recorder(work, { fps, bitrate: c.bitrate, audio: actx ? c.audio : null, audioCtx: actx, audioBitrate: AUDIO_BITRATE, webm: !!c.recWebm });
+        tStart = performance.now();
+      }
       await pump(v, {
         startMs: c.start, durMs: c.du, fps, rate: enc ? (vh > 1100 && vw > 1100 ? 1 : 2) : 1, signal: c.signal,
         draw() { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.drawImage(v, dx, dy, dw, dh); if (mk) g.drawImage(mk, 0, 0); },
@@ -892,18 +902,25 @@ Photo: {0}
           if (!poster && t >= posterAt) { poster = htmlCanvas(W, H); poster.getContext('2d').drawImage(work, 0, 0); }
           if (t >= nextFlash) { meter.draw(work); meter.sample(t); nextFlash += 100; }
           if (enc) await enc.frame(work, Math.round(i * 1e6 / fps));
-          else rec.frame();
+          else { if (i === 0) rec.startAudio(); rec.frame(); }
           if (c.onProgress && i % 6 === 0) c.onProgress(i / total);
         },
       });
-      let bytes, mime;
-      if (enc) { bytes = await enc.finish(); mime = 'video/mp4'; enc = null; }
-      else { const r = await rec.stop(); rec = null; bytes = new Uint8Array(await r.blob.arrayBuffer()); mime = r.mime; }
+      // In real time the sound runs on its own clock: a stall or a trip to another app leaves it ahead of the picture,
+      // so such a recording is made again (runSafe ends with a silent one).
+      if (rec && c.audio && (wentHidden || performance.now() - tStart > c.du + 1500)) { rec.cancel(); rec = null; throw err('UNSUPPORTED', 'The sound fell out of step with the picture.'); }
+      let bytes, mime, audio = false;
+      if (enc) {
+        let snd = null;
+        if (c.audio) { try { snd = await EM.mp4.encodeAudio(c.audio, { bitrate: c.aacRate || AUDIO_BITRATE }); } catch (e) { snd = null; } }
+        bytes = await enc.finish(snd); mime = 'video/mp4'; enc = null; audio = !!snd;
+      } else { const r = await rec.stop(); audio = !!r.audio; rec = null; bytes = new Uint8Array(await r.blob.arrayBuffer()); mime = r.mime; }
       if (!poster) { poster = htmlCanvas(W, H); poster.getContext('2d').drawImage(work, 0, 0); }
       const posterBytes = await encodeThumbFrom(poster);
       const fl = meter.result();
-      return { bytes, mime, w: W, h: H, du: Math.round(total * 1000 / fps), poster: posterBytes, flashy: fl.flashy, maxFlipsPerSec: fl.maxFlipsPerSec };
+      return { bytes, mime, w: W, h: H, du: Math.round(total * 1000 / fps), poster: posterBytes, flashy: fl.flashy, maxFlipsPerSec: fl.maxFlipsPerSec, audio };
     } finally {
+      document.removeEventListener('visibilitychange', onHide);
       if (enc) enc.close();
       if (rec) rec.cancel();
       meter.close();
@@ -911,6 +928,38 @@ Photo: {0}
       if (poster) poster.width = poster.height = 0;
       work.width = work.height = 0;
     }
+  }
+  // The clip's sound: the file's audio decoded (OfflineAudioContext needs no tap), the chosen part cut out and mixed to
+  // mono at 48 kHz (44.1 when the file is), or null when there is none to keep: no audio track, a track that is
+  // silence (a muted camera), a file too large or too long to decode on a phone (the whole track is decoded into
+  // memory: about 23 MB a minute of stereo), or a browser that cannot.
+  // The limits keep the copy of the file plus the decoded track well inside a low-end phone's memory (a renderer that
+  // runs out is killed, which no catch can handle); a phone that reports 2 GB or less gets a third of them.
+  const AUDIO_BITRATE = 48000, AUDIO_MAX_BYTES = 150 * 1024 * 1024, AUDIO_MAX_SEC = 180;
+  async function clipAudio(blob, totalMs, startMs, du, signal) {
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const small = typeof navigator !== 'undefined' && +navigator.deviceMemory > 0 && +navigator.deviceMemory <= 2;
+    if (!OAC || blob.size > AUDIO_MAX_BYTES / (small ? 3 : 1) || totalMs > (AUDIO_MAX_SEC * 1000) / (small ? 3 : 1)) return null;
+    const ab = await blob.arrayBuffer();
+    if (signal && signal.aborted) throw err('CANCELLED', 'Cancelled');
+    let src;
+    try {
+      const dc = new OAC(1, 1, 48000);
+      src = await new Promise((resolve, reject) => {
+        try { const p = dc.decodeAudioData(ab, resolve, reject); if (p && typeof p.then === 'function') p.then(resolve, reject); } catch (e) { reject(e); }
+      });
+    } catch (e) { return null; } // no sound track, or a codec this browser cannot decode
+    if (signal && signal.aborted) throw err('CANCELLED', 'Cancelled');
+    if (!src || !src.length || !(src.duration > startMs / 1000)) return null;
+    const sr = src.sampleRate === 44100 ? 44100 : 48000, n = Math.max(1, Math.round((du / 1000) * sr));
+    const off = new OAC(1, n, sr), node = off.createBufferSource();
+    node.buffer = src; node.connect(off.destination); // a stereo source into a mono destination mixes down
+    node.start(0, startMs / 1000, du / 1000);
+    const out = await off.startRendering();
+    const d = out.getChannelData(0);
+    let peak = 0;
+    for (let i = 0; i < d.length; i += 16) { const a = Math.abs(d[i]); if (a > peak) peak = a; }
+    return peak > 1e-3 ? out : null;
   }
   async function videoPrepare(file, opts) {
     opts = opts || {};
@@ -934,15 +983,45 @@ Photo: {0}
       if (path === 'recorder' && !EM.mp4.recorderMime()) {
         if (typeof MediaRecorder !== 'function') throw err('UNSUPPORTED', 'This browser cannot make videos.');
       }
+      // The sound of the chosen part (none when the file has none, or it cannot be decoded here).
+      let audio = null;
+      if (opts.sound !== false) { try { audio = await clipAudio(blob, total, start, du, opts.signal); } catch (e) { if (e && e.code === 'CANCELLED') throw e; audio = null; } }
+      // Where WebCodecs cannot encode AAC, the real-time recorder keeps the sound if it can record any.
+      // AAC at the lowest bitrate this device's encoder takes (some Android encoders start at 96 kbps).
+      let aacRate = 0;
+      if (audio) for (const br of [AUDIO_BITRATE, 64000, 96000, 128000]) { if (await EM.mp4.aacSupported(audio.sampleRate, 1, br)) { aacRate = br; break; } }
+      // Moved to the recorder only for the sound, and only when a running AudioContext can be had (Safari starts one only
+      // in a tap); if that run fails or comes out silent, back to WebCodecs, silent, as before.
+      let forSound = false;
+      if (audio && path === 'webcodecs' && !opts._path && !aacRate && EM.mp4.recorderMime({ audio: true })) {
+        const probe = await EM.mp4.recorderAudio(audio.sampleRate);
+        if (probe) { try { probe.close(); } catch (e) { /* closed */ } path = 'recorder'; forSound = true; } else audio = null;
+      } else if (audio && path === 'webcodecs' && !aacRate) audio = null;
       if (needsMark(opts.mark)) { try { const a = await markAssets(); if (a.icon) iconCache = a.icon; } catch (e) { /* fallback fonts */ } }
-      const run = (bitrate, prog) => transcode(vid.v, { W, H, start, du, path, bitrate, mark: opts.mark, onProgress: prog, signal: opts.signal });
+      const run = (bitrate, prog, snd, recWebm) => transcode(vid.v, { W, H, start, du, path, bitrate, audio: snd, aacRate: aacRate || AUDIO_BITRATE, recWebm, mark: opts.mark, onProgress: prog, signal: opts.signal });
       let out;
-      try { out = await run(400000, progress(0, 90)); } catch (e) {
-        if (path !== 'webcodecs' || ['BAD_FILE', 'CANCELLED'].includes(e.code) || opts._path) throw e;
-        path = 'recorder'; // the encoder failed on this device: record in real time instead
-        out = await run(400000, progress(0, 90));
+      // A recording with sound that fails (some phones' AAC encoder does not start every time) is tried once more as
+      // WebM with Opus, then without sound (the picture matters more).
+      const runSafe = async (bitrate, prog, snd) => {
+        try { return await run(bitrate, prog, snd); } catch (e) {
+          if (!snd || path !== 'recorder' || ['BAD_FILE', 'CANCELLED'].includes(e.code)) throw e;
+          try { return await run(bitrate, prog, snd, true); } catch (x) {
+            if (['BAD_FILE', 'CANCELLED'].includes(x.code)) throw x;
+            return run(bitrate, prog, null);
+          }
+        }
+      };
+      try {
+        out = await runSafe(400000, progress(0, 90), audio);
+        if (forSound && !out.audio) throw err('UNSUPPORTED', 'No sound was recorded.');
+      } catch (e) {
+        if (['BAD_FILE', 'CANCELLED'].includes(e.code)) throw e;
+        if (forSound) { path = 'webcodecs'; audio = null; out = await run(400000, progress(0, 90), null); } // as before: silent
+        else if (path === 'webcodecs' && !opts._path) { path = 'recorder'; out = await runSafe(400000, progress(0, 90), audio); } // the encoder failed here: real time
+        else throw e;
       }
-      if (out.bytes.length > VIDEO_CAP) out = await run(300000, progress(50, 49));
+      if (out.bytes.length > VIDEO_CAP) out = await runSafe(300000, progress(50, 49), out.audio ? audio : null);
+      if (out.bytes.length > VIDEO_CAP && out.audio) out = await run(300000, progress(75, 24), null); // the picture before the sound
       if (out.bytes.length > VIDEO_CAP) throw err('TOO_BIG', 'This video could not be made small enough.');
       if (typeof opts.onProgress === 'function') { try { opts.onProgress(100); } catch (e) { /* caller's */ } }
       out.path = path;

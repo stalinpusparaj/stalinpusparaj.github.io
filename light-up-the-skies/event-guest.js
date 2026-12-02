@@ -110,7 +110,8 @@
  * Add a 15-second video
  * Pick up to 15 seconds
  * Preparing video… {0}%
- * Videos play without sound.
+ * Sent with its sound. The big screen plays videos without sound.
+ * This video was sent without sound.
  * This video flashes a lot, so it will play dimmed on the screen.
  * Video slots for this event are full.
  * That video did not open. Try again.
@@ -1182,7 +1183,7 @@
       hide($('videoBox'), false); hide($('trimBox'), true); hide($('videoProg'), true);
       $('videoCap').value = '';
       const v = $('videoPrev');
-      v.muted = true; v.controls = true; v.src = c.url;
+      v.muted = false; v.controls = true; v.src = c.url; // the guest's own clip, played by their tap: with its sound
       fillMissions($('composeM'), m);
       text($('composeMsg'), '');
       $('composeSend').disabled = true;
@@ -1275,7 +1276,7 @@
         return;
       }
       closeSheet();
-      toast(r.flashy ? 'This video flashes a lot, so it will play dimmed on the screen.' : 'Videos play without sound.', 5000);
+      toast(r.flashy ? 'This video flashes a lot, so it will play dimmed on the screen.' : r.audio ? 'Sent with its sound. The big screen plays videos without sound.' : 'This video was sent without sound.', 5000);
       afterSend();
     }
     function afterSend() {
@@ -1304,7 +1305,7 @@
       const type = video ? ((EM && EM.sniff && EM.sniff.bytes && EM.sniff.bytes(d.d.subarray(0, 64))) || 'video/mp4') : 'image/jpeg';
       S.winnerUrl = URL.createObjectURL(new Blob([d.d], { type }));
       let el;
-      if (video) { el = document.createElement('video'); el.muted = true; el.playsInline = true; el.controls = true; el.loop = true; el.setAttribute('playsinline', ''); }
+      if (video) { el = document.createElement('video'); el.muted = false; el.playsInline = true; el.controls = true; el.loop = true; el.setAttribute('playsinline', ''); }
       else { el = document.createElement('img'); el.alt = 'Winner!'; }
       el.className = 'es-winner'; el.src = S.winnerUrl;
       box.appendChild(el);

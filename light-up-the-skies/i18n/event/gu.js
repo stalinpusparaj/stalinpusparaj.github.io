@@ -744,7 +744,6 @@ window.LUTS_I18N = {
   "Videos can't be prepared on this phone.": "આ ફોન પર વીડિયો તૈયાર થઈ શકતા નથી.",
   "Videos play in the gallery": "વીડિયો ગેલેરીમાં ચાલે છે",
   "Videos play on the big screen. Here you see the first frame.": "વીડિયો મોટી સ્ક્રીન પર ચાલે છે. અહીં તમને પહેલી ફ્રેમ દેખાય છે.",
-  "Videos play without sound.": "વીડિયો અવાજ વગર ચાલે છે.",
   "Videos that flash a lot": "બહુ ઝબકતા વીડિયો",
   "Voice message": "વૉઇસ મેસેજ",
   "Voice messages are not on for this event": "આ ઇવેન્ટમાં વૉઇસ મેસેજ ચાલુ નથી",
@@ -990,4 +989,7 @@ window.LUTS_I18N = {
   "Guests checked in: {0} of {1}": "ચેક-ઇન થયેલા મહેમાનો: {1}માંથી {0}",
   "Check-in: {0}": "ચેક-ઇન: {0}",
   "Write your message first.": "પહેલાં તમારો સંદેશ લખો.",
+  "Sent with its sound. The big screen plays videos without sound.": "અવાજ સાથે મોકલ્યો. મોટી સ્ક્રીન પર વીડિયો અવાજ વગર ચાલે છે.",
+  "The big screen plays videos without sound.": "મોટી સ્ક્રીન પર વીડિયો અવાજ વગર ચાલે છે.",
+  "This video was sent without sound.": "આ વીડિયો અવાજ વગર મોકલ્યો.",
 };
