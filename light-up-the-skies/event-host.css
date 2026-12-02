@@ -91,6 +91,13 @@
 .eh-ev h3 { margin: 0; font-size: 1.05rem; }
 .eh-ev .eh-row { margin: 4px 0 0; }
 .eh-ev-open { flex: 1 1 auto; }
+/* a card's details (event-host.js evInfo) */
+.eh-ev-info { display: flex; flex-direction: column; gap: 2px; }
+.eh-ev-line { margin: 0; font-size: .92rem; line-height: 1.4; }
+.eh-ev-st { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .78rem; font-weight: 700; border: 1px solid currentColor; }
+.eh-ev-st.on { color: #7be0a5; }
+.eh-ev-st.soon { color: #ffd27a; }
+.eh-ev-st.off { color: var(--eh-muted); }
 .eh-links .es-btn { flex: 1 1 200px; }
 
 /* ---------- wizard ---------- */

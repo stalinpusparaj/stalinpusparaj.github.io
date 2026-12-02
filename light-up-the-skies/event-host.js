@@ -434,6 +434,13 @@ That event code is already in use. Try again.
 Busy. Try again in a moment.
 Close
 Done
+Expired
+Check-in closed
+Open now
+Not open yet
+Up to {0} guests
+Guests checked in: {0} of {1}
+Check-in: {0}
 Link copied. Paste it in your browser to watch the wall.
 */
 (function () {
@@ -671,6 +678,9 @@ Link copied. Paste it in your browser to watch the wall.
       const li = h('li', { class: 'eh-ev' },
         raw('h3', m.title || m.code),
         h('p', { class: 'eh-muted' }, raw('span', m.at ? fmtDate(m.at) : ''), ' · ', raw('span', m.code, { class: 'eh-mono' }), ' · ', h('span', null, ROLE_NAME[m.role] || ROLE_NAME.c)));
+      const info = h('div', { class: 'eh-ev-info', hidden: '' });
+      li.append(info);
+      evInfo(m, info);
       const row = h('div', { class: 'eh-row wrap' });
       row.append(h('button', { type: 'button', class: 'es-btn eh-ev-open', onclick: () => openEvent(m.code) }, 'Open'));
       if (m.role === 'h') {
@@ -683,6 +693,32 @@ Link copied. Paste it in your browser to watch the wall.
       li.append(row);
       ul.append(li);
     }
+  }
+  // A card's details, from the public mirror (one RTDB read, cached) and, for the team, the guest count (one Firestore
+  // count): the status, the plan, guests checked in of the plan's limit, the check-in window and when photos go.
+  async function evInfo(m, box) {
+    let p = null;
+    try { p = await ES.pub.get(m.code, { maxAge: 60e3 }); } catch (e) { /* offline: the card stays as it is */ }
+    if (!p || !box.isConnected) return;
+    const tz = p.tz || undefined;
+    const f = (ms, o) => { try { return new Intl.DateTimeFormat(locale(), Object.assign({ timeZone: tz }, o)).format(new Date(+ms)); } catch (e) { return new Date(+ms).toLocaleString(); } };
+    const day = (ms) => f(ms, { day: 'numeric', month: 'short' }), time = (ms) => f(ms, { hour: 'numeric', minute: '2-digit' });
+    const now = Date.now(), o = +p.o, c = +p.c, x = +p.x;
+    const st = x && now >= x ? ['Expired', 'off'] : now >= c ? ['Check-in closed', 'off'] : now >= o ? ['Open now', 'on'] : ['Not open yet', 'soon'];
+    const lim = ES.limitsOf ? ES.limitsOf(p).ml : 0;
+    const when = day(o) === day(c) ? `${day(o)}, ${time(o)} – ${time(c)}` : `${day(o)}, ${time(o)} – ${day(c)}, ${time(c)}`;
+    const guests = h('span', null, lim ? F('Up to {0} guests', lim) : '');
+    box.textContent = '';
+    box.append(
+      h('p', { class: 'eh-ev-line' }, h('span', { class: `eh-ev-st ${st[1]}` }, st[0]), ' ', h('span', null, F('Plan: {0}', T(PLAN_NAME[p.pl] || p.pl || ''))), ' · ', guests),
+      h('p', { class: 'eh-ev-line eh-muted' }, F('Check-in: {0}', when)),
+      x ? h('p', { class: 'eh-ev-line eh-muted' }, F('Photos are kept until {0}.', fmtDate(x))) : '');
+    box.hidden = false;
+    if (!['h', 'c', 'm'].includes(m.role)) return;
+    try {
+      const n = (await ES.fs.aggregate(`events/${m.code}`, { from: 'guests', where: [['st', 'in', [0, 1, 2]]], aggs: { n: ['count'] }, auth: true })).n;
+      if (Number.isFinite(+n) && box.isConnected) guests.textContent = lim ? F('Guests checked in: {0} of {1}', n, lim) : F('Guests checked in: {0}', n);
+    } catch (e) { /* signed out, or no longer on the team: the limit stays */ }
   }
   async function showHostKey(code) {
     if (!await ask('Host key', 'Anyone with this key can take over your event. Show it?', 'Show the host key')) return;

@@ -57,6 +57,7 @@
  * Check-in opens on {0}
  * Fill in your name now and we'll check you in when it opens. Keep this page open.
  * You're all set. We'll check you in at {0}. Keep this page open.
+ * We'll check you in when it opens. Keep this page open.
  * Ready ✓ Sends at {0}
  * Ready ✓
  * Check-in has closed.
@@ -151,6 +152,7 @@
  * Redo
  * Only the hosts can read and hear this.
  * Send message
+ * Write your message first.
  * Message sent ✓
  * Edit your message
  * Allow the microphone to record a voice message.
@@ -279,7 +281,14 @@
     const fmtWhen = (ms) => fmt(ms, { weekday: 'short', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
     const fmtSoon = (ms) => (Math.abs(ms - now()) < 20 * 36e5 ? fmtTime(ms) : fmtWhen(ms));
     // A check-in waiting for the opening: said plainly, with the time it goes out (a greyed button alone read as a failure).
-    const readyMsg = () => fill("You're all set. We'll check you in at {0}. Keep this page open.", fmtSoon(S.pub.o));
+    // Only a clock time goes in {0} (the translations add their own time word after it); further ahead, or once the
+    // opening has passed (a retry, a reload), the line has no time.
+    const readyMsg = () => {
+      const left = S.pub.o - now();
+      return left > 0 && left < 20 * 36e5 ? fill("You're all set. We'll check you in at {0}. Keep this page open.", fmtTime(S.pub.o)) : "We'll check you in when it opens. Keep this page open.";
+    };
+    // The waiting line is kept up to date by updateJoin (the opening time can move); anything else written there ends it.
+    function showReady() { S.readyShown = true; text($('joinMsg'), readyMsg()); }
     function dur(ms) {
       const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
       const p = (n) => String(n).padStart(2, '0');
@@ -589,7 +598,9 @@
       btn.classList.toggle('ready', waiting);
       const soon = Math.abs(S.pub.o - now()) < 20 * 36e5;
       text(btn, S.joinBusy ? 'Sending…' : waiting ? (soon ? fill('Ready ✓ Sends at {0}', fmtTime(S.pub.o)) : 'Ready ✓') : 'Light up the sky');
-      $('joinMsg').classList.toggle('ok', !!S.pending && $('joinMsg')._en === readyMsg());
+      const ready = !!(S.pending && S.readyShown && !S.joinBusy);
+      if (ready) text($('joinMsg'), readyMsg());
+      $('joinMsg').classList.toggle('ok', ready);
       // the card at the top says the same once the form is in
       const note = $('preNote');
       if (note) { text(note, waiting ? readyMsg() : "Fill in your name now and we'll check you in when it opens. Keep this page open."); note.classList.toggle('ready-note', waiting); }
@@ -629,7 +640,7 @@
     }
     function cancelPending() {
       if (!S.pending) return;
-      S.pending = null; setLocal({ join: null });
+      S.pending = null; S.readyShown = false; setLocal({ join: null });
       clearTimeout(S.joinTimer);
       text($('joinMsg'), '');
     }
@@ -646,7 +657,7 @@
           document.querySelectorAll('#ticks input[data-required]').forEach((cb) => { cb.checked = true; });
           const face = $('tick-face'); if (face) face.checked = !!j.faceOk;
           S.pending = Object.assign(formData(), { faceOk: !!j.faceOk });
-          text($('joinMsg'), readyMsg());
+          showReady();
         } else setLocal({ join: null });
       } catch (e) { setLocal({ join: null }); }
       updateJoin();
@@ -663,7 +674,7 @@
       if (!d.ticksOk) { text($('joinMsg'), 'Tick both boxes to continue.'); return; }
       if (now() < S.pub.o) {
         setPending(d);
-        text($('joinMsg'), readyMsg());
+        showReady();
         updateJoin();
         return;
       }
@@ -671,7 +682,7 @@
     }
     async function doCheckIn(d) {
       if (S.joinBusy || session()) return;
-      S.joinBusy = true; clearTimeout(S.joinTimer); S.joinTimer = 0;
+      S.joinBusy = true; S.readyShown = false; clearTimeout(S.joinTimer); S.joinTimer = 0;
       text($('joinMsg'), 'Sending…');
       updateJoin();
       let again = 0;
@@ -689,7 +700,7 @@
         const code = e && e.code;
         if (code === 'NOT_OPEN') {
           setPending(d);
-          text($('joinMsg'), readyMsg());
+          showReady();
           if (now() >= S.pub.o && S.joinTries++ < 10) again = 3000; // this phone's clock is ahead of the server's
           else if (now() >= S.pub.o) { S.joinTries = 0; S.pending = null; setLocal({ join: null }); text($('joinMsg'), 'Could not check you in. Try again.'); }
           route();
@@ -945,11 +956,15 @@
     }
     function updateBookSend() {
       const has = !!ES.clean($('bookText').value, 500) || !!(S.voice && S.voice.bytes) || !!(S.bookEditing && local().book);
-      $('bookSend').disabled = !has || !!S.rec || !!S.bookBusy;
+      // Always shown at full colour (a dimmed button read as missing); an empty tap asks for the message instead.
+      $('bookSend').disabled = !!S.rec || !!S.bookBusy;
+      if (has && $('bookMsg')._en === 'Write your message first.') text($('bookMsg'), '');
     }
     async function sendBook() {
       const s = session();
       if (!s || S.bookBusy) return;
+      const has = !!ES.clean($('bookText').value, 500) || !!(S.voice && S.voice.bytes) || !!(S.bookEditing && local().book);
+      if (!has) { text($('bookMsg'), 'Write your message first.'); try { $('bookText').focus(); } catch (e) { /* fine */ } return; }
       const o = { name: s.name, text: $('bookText').value };
       const v = S.voice;
       if (v && v.bytes) { o.voice = v.bytes; o.mime = v.mime; o.du = v.du; }

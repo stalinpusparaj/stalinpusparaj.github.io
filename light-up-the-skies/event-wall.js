@@ -1322,7 +1322,7 @@ Something went wrong. Try again.
       // ES holds governor level 3 for 60 s after a 429 (and the doorbell at 60 s): ask it again once that has passed.
       clearTimeout(S.govT); S.govT = setTimeout(() => { ES.gov.refresh().then(() => postNet()).catch(noop); }, 61e3);
     }
-    else if (c === 'OFFLINE') { S.offline = true; schedSync(15e3); }
+    else if (c === 'OFFLINE') { S.offline = true; S.offlineAt = Date.now(); schedSync(15e3); }
     else if (c === 'DENIED') { if (!S.items.size && !S.everSynced) notLinked(); else schedSync(60e3); }
     else { warn('sync', e); schedSync(10e3); }
     postNet();
@@ -1612,9 +1612,10 @@ Something went wrong. Try again.
     S.netStarted = true;
     startShow();
     watcher = ES.bell.watch(code, { mode: 'wall', opensAt: +S.pub.o, onChange: onBell,
-      onError: (e) => { if (e && e.code === 'OFFLINE') { S.offline = true; postNet(); } else if (e && e.code === 'QUOTA') onNetError(e); },
-      // a doorbell that answers again: a sync now (its success clears "Offline"; before the opening nothing else would)
-      onOk: () => { if (S.offline && !syncing) schedSync(0); },
+      onError: (e) => { if (e && e.code === 'OFFLINE') { S.offline = true; S.offlineAt = Date.now(); postNet(); } else if (e && e.code === 'QUOTA') onNetError(e); },
+      // a doorbell that answers again: a sync (its success clears "Offline"; before the opening nothing else would), but
+      // never sooner than the 15 s an OFFLINE sync waits: Firestore can fail (5xx) while the doorbell's RTDB answers
+      onOk: () => { if (S.offline && !syncing && Date.now() - (S.offlineAt || 0) >= 15e3) schedSync(0); },
       onGov: (lvl) => { S.level = lvl; postNet(); bump(); } });
     window.addEventListener('es:gov', (e) => { S.level = (e.detail && e.detail.level) || 0; S.paused = !!ES.cfg.cached().pause; bump(); });
     window.addEventListener('online', () => { if (watcher) watcher.poke(); });

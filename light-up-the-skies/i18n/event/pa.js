@@ -981,4 +981,13 @@ window.LUTS_I18N = {
   "You're all set. We'll check you in at {0}. Keep this page open.": "ਸਭ ਤਿਆਰ ਹੈ। ਅਸੀਂ {0} ਵਜੇ ਤੁਹਾਡਾ ਚੈੱਕ-ਇਨ ਕਰ ਦਿਆਂਗੇ। ਇਹ ਪੰਨਾ ਖੁੱਲ੍ਹਾ ਰੱਖੋ।",
   "Ready ✓ Sends at {0}": "ਤਿਆਰ ✓ {0} ਵਜੇ ਭੇਜਾਂਗੇ",
   "Ready ✓": "ਤਿਆਰ ✓",
+  "We'll check you in when it opens. Keep this page open.": "ਚੈੱਕ-ਇਨ ਖੁੱਲ੍ਹਦੇ ਹੀ ਅਸੀਂ ਤੁਹਾਡਾ ਚੈੱਕ-ਇਨ ਕਰ ਦਿਆਂਗੇ। ਇਹ ਸਫ਼ਾ ਖੁੱਲ੍ਹਾ ਰੱਖੋ।",
+  "Expired": "ਮਿਆਦ ਖ਼ਤਮ",
+  "Check-in closed": "ਚੈੱਕ-ਇਨ ਬੰਦ",
+  "Open now": "ਹੁਣ ਖੁੱਲ੍ਹਾ",
+  "Not open yet": "ਅਜੇ ਨਹੀਂ ਖੁੱਲ੍ਹਿਆ",
+  "Up to {0} guests": "{0} ਮਹਿਮਾਨਾਂ ਤੱਕ",
+  "Guests checked in: {0} of {1}": "ਚੈੱਕ-ਇਨ ਹੋਏ ਮਹਿਮਾਨ: {1} ਵਿੱਚੋਂ {0}",
+  "Check-in: {0}": "ਚੈੱਕ-ਇਨ: {0}",
+  "Write your message first.": "ਪਹਿਲਾਂ ਆਪਣਾ ਸੁਨੇਹਾ ਲਿਖੋ।",
 };
