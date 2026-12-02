@@ -757,7 +757,6 @@ window.LUTS_I18N = {
   "Waiting {0} · Shown {1} · Hidden {2}": "ಕಾಯುತ್ತಿರುವವು {0} · ತೋರಿಸಿದವು {1} · ಮರೆಮಾಡಿದವು {2}",
   "We couldn't find this event. Check the code on the card.": "ಈ ಕಾರ್ಯಕ್ರಮ ಸಿಗಲಿಲ್ಲ. ಕಾರ್ಡ್‌ನಲ್ಲಿರುವ ಕೋಡ್ ಪರಿಶೀಲಿಸಿ.",
   "We couldn't open this event.": "ಈ ಕಾರ್ಯಕ್ರಮವನ್ನು ತೆರೆಯಲಾಗಲಿಲ್ಲ.",
-  "We'll check you in when it opens. Keep this page open.": "ಆರಂಭವಾದಾಗ ನಾವು ನಿಮ್ಮನ್ನು ಚೆಕ್-ಇನ್ ಮಾಡುತ್ತೇವೆ. ಈ ಪುಟವನ್ನು ತೆರೆದೇ ಇಡಿ.",
   "Wedding": "ಮದುವೆ",
   "What are you celebrating?": "ನೀವು ಏನನ್ನು ಆಚರಿಸುತ್ತಿದ್ದೀರಿ?",
   "Which function are you at?": "ನೀವು ಯಾವ ಸಮಾರಂಭದಲ್ಲಿದ್ದೀರಿ?",
@@ -979,4 +978,7 @@ window.LUTS_I18N = {
   "Watch on this phone": "ಇದೇ ಫೋನ್‌ನಲ್ಲಿ ನೋಡಿ",
   "Open in browser": "ಬ್ರೌಸರ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ",
   "Link copied. Paste it in your browser to watch the wall.": "ಲಿಂಕ್ ಕಾಪಿ ಆಗಿದೆ. ವಾಲ್ ನೋಡಲು ಅದನ್ನು ನಿಮ್ಮ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಪೇಸ್ಟ್ ಮಾಡಿ.",
+  "You're all set. We'll check you in at {0}. Keep this page open.": "ಎಲ್ಲವೂ ಸಿದ್ಧ. {0}ಕ್ಕೆ ನಾವು ನಿಮ್ಮನ್ನು ಚೆಕ್-ಇನ್ ಮಾಡುತ್ತೇವೆ. ಈ ಪುಟವನ್ನು ತೆರೆದೇ ಇಡಿ.",
+  "Ready ✓ Sends at {0}": "ಸಿದ್ಧ ✓ {0}ಕ್ಕೆ ಕಳುಹಿಸುತ್ತೇವೆ",
+  "Ready ✓": "ಸಿದ್ಧ ✓",
 };

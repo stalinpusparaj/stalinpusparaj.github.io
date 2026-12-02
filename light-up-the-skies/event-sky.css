@@ -134,6 +134,9 @@ label.es-btn { margin-bottom: 0; }
 .msg { min-height: 1.4em; margin: 10px 0 0; color: var(--muted); text-align: center; }
 .msg.err { color: var(--bad); }
 .msg.ok { color: var(--ok); }
+/* a check-in waiting for the opening (event-guest.js updateJoin): ready, not broken */
+.es-btn.ready:disabled { opacity: 1; background: transparent; color: var(--ok); border: 2px solid var(--ok); box-shadow: none; }
+.ready-note { color: var(--ok) !important; font-weight: 600; }
 
 /* ---------- chips ---------- */
 .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 3px 10px; border-radius: 999px;
