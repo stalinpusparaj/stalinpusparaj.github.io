@@ -349,11 +349,15 @@
   // Wishes a guest may write (the check-in's own plus wx): 3 on Free (5 guests), 10 on every paid plan (10 guests and up).
   // 3 wishes a guest on Free (cap.mk: the brand mark, Free only, whatever its guest count), 10 on every paid plan
   const wishMax = (cap) => (cap && cap.mk ? 3 : 10);
+  // Guestbook messages a guest may leave (the event's top-level bm, not in ft: builds 49 to 52 rebuild ft from the keys
+  // they know): 1 on Free, up to 5 on paid plans (the host picks; absent means 1).
+  const bookMax = (cap) => (cap && cap.mk ? 1 : 5);
   // What this event allows each guest, from an event or its pub mirror: the host's ft limits within the plan's caps.
   function limitsOf(x) {
     const cp = (x && x.cap) || {}, ft = (x && x.ft) || {}, lim = +cp.lim || 0, vg = +cp.vg || 0;
     return { ml: Number.isInteger(ft.ml) ? Math.min(ft.ml, lim) : lim, wp: Number.isInteger(ft.wp) ? Math.min(ft.wp, wishMax(cp)) : wishMax(cp),
-      vn: Number.isInteger(ft.vn) ? Math.min(ft.vn, vg) : vg };
+      vn: Number.isInteger(ft.vn) ? Math.min(ft.vn, vg) : vg,
+      bm: cp.mk ? 1 : (Number.isInteger(x && x.bm) ? clamp(x.bm, 1, 5) : 1) };
   }
   // Governor reservations per event (§1.4e): reads a day, egress MB, stored MB; scaled by max(0.3, guests / lim).
   // (with guest videos: Free about +10 MB stored and +15 MB egress an event, the Event Pass +25 MB and +60 MB)
@@ -955,6 +959,7 @@
       an: JSON.stringify(e.an || []), dp: JSON.stringify(e.dp || { on: false, at: 0, sh: 0 }), nt: e.nt || '', ct: e.ct || '',
     };
     if (e.logo && e.logo.length) p.logo = `data:${sniffImage(e.logo)};base64,${b64enc(e.logo)}`;
+    if (Number.isInteger(e.bm)) p.bm = e.bm; // guestbook messages each (absent = 1)
     if (gk) p.gk = gk;
     const LIM = { cap: 400, ft: 200, fns: 1200, ms: 1600, an: 3200, dp: 120 };
     for (const [k, n] of Object.entries(LIM)) if (p[k].length > n) throw err('DENIED', 0, `Too much text in ${k} for the guest page (${p[k].length} > ${n})`);
@@ -1267,6 +1272,7 @@
     if ('ml' in ft && !(Number.isInteger(ft.ml) && ft.ml >= 1 && ft.ml <= cp.lim)) return 'ml';
     if ('wp' in ft && !(Number.isInteger(ft.wp) && ft.wp >= 1 && ft.wp <= wishMax(cp))) return 'wp';
     if ('vn' in ft && !(Number.isInteger(ft.vn) && ft.vn >= 0 && ft.vn <= cp.vg)) return 'vn';
+    if ('bm' in d && !(Number.isInteger(d.bm) && d.bm >= 1 && d.bm <= bookMax(cp))) return 'bm';
     return '';
   }
   async function logoBytes(x, cp) {
@@ -1499,6 +1505,8 @@
         an: normAnn(o.an), dp, nt: clean(o.nt, 300), ct: clean(o.ct, 80), ft: normFt(o.ft, cap), roles: {},
         rkh: await sha256hex(rk), r2: !!(c.r2 && o.r2 !== false),
       };
+      // Guestbook messages each guest may leave (top level, absent = 1): within the plan.
+      if (o.bm !== undefined && Number.isFinite(+o.bm)) doc.bm = clamp(Math.round(+o.bm), 1, bookMax(cap));
       const logo = await logoBytes(o.logo, cap);
       if (logo) doc.logo = logo;
       const bad = evShapeProblem(Object.assign({ createdAt: now }, doc));
@@ -1574,12 +1582,13 @@
       if (has('nt')) next.nt = clean(patch.nt, 300);
       if (has('ct')) next.ct = clean(patch.ct, 80);
       if (has('ft')) next.ft = normFt(Object.assign({}, e.ft, patch.ft), cp);
+      if (has('bm') && Number.isFinite(+patch.bm)) next.bm = clamp(Math.round(+patch.bm), 1, bookMax(cp));
       if (has('logo')) { if (patch.logo == null) delete next.logo; else next.logo = await logoBytes(patch.logo, cp); }
       const now = clock.now();
       if (now >= e.opensAt && next.opensAt !== e.opensAt) throw err('DENIED', 0, 'The opening time is fixed once the event has opened');
       const bad = evShapeProblem(next);
       if (bad) throw err('DENIED', 0, `Event settings out of range: ${bad}`);
-      const keys = ['tpl', 'title', 'names', 'world', 'lang', 'tz', 'approve', 'opensAt', 'closesAt', 'fu', 'expiresAt', 'xp', 'fns', 'fi', 'ms', 'an', 'dp', 'nt', 'ct', 'logo', 'ft'];
+      const keys = ['tpl', 'title', 'names', 'world', 'lang', 'tz', 'approve', 'opensAt', 'closesAt', 'fu', 'expiresAt', 'xp', 'fns', 'fi', 'ms', 'an', 'dp', 'nt', 'ct', 'logo', 'ft', 'bm'];
       const changed = keys.filter((k) => !deepEq(next[k], e[k]));
       if (!changed.length) return;
       const body = {}; changed.forEach((k) => { if (next[k] !== undefined) body[k] = next[k]; });
@@ -1587,7 +1596,7 @@
       evCache.set(code, { at: Date.now(), e: next });
       // Mirror only what changed in pub.
       const p = pubFromEvent(next);
-      const MAP = { title: 't', names: 'n', world: 'w', lang: 'l', tz: 'tz', tpl: 'tp', approve: 'ap', opensAt: 'o', closesAt: 'c', fu: 'fu', expiresAt: 'x', ft: 'ft', fns: 'fns', ms: 'ms', an: 'an', dp: 'dp', nt: 'nt', ct: 'ct', logo: 'logo' };
+      const MAP = { title: 't', names: 'n', world: 'w', lang: 'l', tz: 'tz', tpl: 'tp', approve: 'ap', opensAt: 'o', closesAt: 'c', fu: 'fu', expiresAt: 'x', ft: 'ft', fns: 'fns', ms: 'ms', an: 'an', dp: 'dp', nt: 'nt', ct: 'ct', logo: 'logo', bm: 'bm' };
       const upd = {};
       changed.forEach((k) => { if (MAP[k]) upd[`es/${code}/pub/${MAP[k]}`] = p[MAP[k]] === undefined ? null : p[MAP[k]]; });
       await withRetry(() => db.patch('', upd, { auth: true }));
@@ -2109,12 +2118,15 @@
       items.push({ path: `events/${code}/media/${id}`, key: id, mk: async (pv) => fs.w.update(`events/${code}/media/${id}`,
         Object.assign({ st: 3, d: new Uint8Array(0), t: new Uint8Array(0), cp: '' }, await ownerProof(secret, pv)), { mask: ['st', 'd', 't', 'cp', 'mt', 'pv', 'pr'], serverTime: ['mt'] }) });
     }
-    if (s.book) {
-      items.push({ path: `events/${code}/book/${s.n}`, key: 'b', optional: true, mk: async (pv) => fs.w.update(`events/${code}/book/${s.n}`,
-        Object.assign({ nm: '', tx: '', v: new Uint8Array(0) }, await ownerProof(secret, pv)), { mask: ['nm', 'tx', 'v', 'pv', 'pr'] }) });
-    }
-    const pvOf = (it) => (it.key === 'g' ? s.pv.g : it.key === 'b' ? s.pv.b : (s.pv.m[it.key] || 0));
-    const setPv = (it, v) => { if (it.key === 'g') s.pv.g = v; else if (it.key === 'b') s.pv.b = v; else s.pv.m[it.key] = v; };
+    const blank = (id, key) => ({ path: `events/${code}/book/${id}`, key, optional: true, mk: async (pv) => fs.w.update(`events/${code}/book/${id}`,
+      Object.assign({ nm: '', tx: '', v: new Uint8Array(0) }, await ownerProof(secret, pv)), { mask: ['nm', 'tx', 'v', 'pv', 'pr'] }) });
+    if (s.book) items.push(blank(s.n, 'b'));
+    // Further guestbook messages (slot k is book/{n}-{k}), each with its own proof counter in s.pv.bx.
+    s.pv.bx = s.pv.bx || {};
+    for (const k of new Set(Object.keys(s.bookx || {}).concat(Object.keys(s.bookMaybeX || {})))) if (/^[1-4]$/.test(k)) items.push(blank(`${s.n}-${k}`, `b${k}`));
+    const bxKey = (it) => (/^b[1-4]$/.test(it.key) ? it.key.slice(1) : null);
+    const pvOf = (it) => (it.key === 'g' ? s.pv.g : it.key === 'b' ? s.pv.b : bxKey(it) ? (s.pv.bx[bxKey(it)] || 0) : (s.pv.m[it.key] || 0));
+    const setPv = (it, v) => { if (it.key === 'g') s.pv.g = v; else if (it.key === 'b') s.pv.b = v; else if (bxKey(it)) s.pv.bx[bxKey(it)] = v; else s.pv.m[it.key] = v; };
     // Items already erased on an earlier try (a second tap after a partial failure) are skipped.
     s.gone = Array.isArray(s.gone) ? s.gone : [];
     const done = (it) => { if (!s.gone.includes(it.key)) s.gone.push(it.key); };
@@ -2318,11 +2330,20 @@
       }
       throw err('DENIED', 403, 'Could not save these wishes');
     },
+    // A guestbook message. o.slot 0 (default) is book/{n}, as always; slot k (1..bm-1, paid plans) is book/{n}-{k}.
+    // Each slot is created once, then edited with its own owner proof (s.pv.b for slot 0, s.pv.bx[k] for the others).
     async book(code, o = {}) {
       const s = sessionRaw(code);
       if (!s) throw err('DENIED', 0, 'Check in first');
-      const p = await pubFor(code, MIN);
-      const secret = s.t[s.t.length - 1];
+      const slot = Math.round(+o.slot || 0);
+      if (!(slot >= 0 && slot <= 4)) throw err('DENIED', 0, 'No more messages for this event');
+      // Slot 0 keeps the usual cache; a further slot reads fresh, as the host may have just lowered the limit.
+      const p = await pubFor(code, slot ? 0 : MIN);
+      if (slot && !(s.bookx && s.bookx[slot]) && !(s.bookMaybeX && s.bookMaybeX[slot]) && slot >= limitsOf(p).bm) throw err('DENIED', 0, 'No more messages for this event');
+      const secret = s.t[s.t.length - 1], id = slot ? `${s.n}-${slot}` : `${s.n}`;
+      s.bookx = s.bookx || {}; s.bookMaybeX = s.bookMaybeX || {};
+      const made = () => (slot ? !!s.bookx[slot] : !!s.book), maybe = () => (slot ? !!s.bookMaybeX[slot] : !!s.bookMaybe);
+      const setMade = () => { if (slot) { s.bookx[slot] = true; delete s.bookMaybeX[slot]; } else s.book = true; };
       const body = { nm: clean(o.name || s.name, 24), tx: clean(o.text, 500) };
       if (!body.nm) throw err('DENIED', 0, 'Your name');
       const voice = o.voice ? await toBytes(o.voice) : null;
@@ -2331,26 +2352,28 @@
         if (voice.length > 204800) throw err('DENIED', 0, 'That voice message is too long');
         body.v = voice; body.vm = String(o.mime || 'audio/webm').slice(0, 40); body.du = clamp(Math.round(+o.du || 1), 1, 61000);
       }
-      if (!s.book) {
+      if (!made()) {
         try {
           // p is the hash of the seat secret: co-hosts read the book and must not learn the secret.
-          await fs.commit([fs.w.create(`events/${code}/book/${s.n}`, Object.assign({}, body, { p: await sha256hex(secret), xp: fs.ts(p.x) }), { serverTime: ['at'] })], { auth: false });
-          s.book = true; saveSession(code, s); return;
+          await fs.commit([fs.w.create(`events/${code}/book/${id}`, Object.assign({}, body, { p: await sha256hex(secret), xp: fs.ts(p.x) }), { serverTime: ['at'] })], { auth: false });
+          setMade(); saveSession(code, s); return;
         } catch (e) {
-          if (e.code === 'OFFLINE') { s.bookMaybe = true; saveSession(code, s); throw e; }
+          if (e.code === 'OFFLINE') { if (slot) s.bookMaybeX[slot] = true; else s.bookMaybe = true; saveSession(code, s); throw e; }
           if (e.code !== 'TAKEN' && e.code !== 'DENIED') throw e;
-          if (e.code === 'DENIED' && !s.bookMaybe) throw e;
+          if (e.code === 'DENIED' && !maybe()) throw e;
         }
       }
-      s.pv = s.pv || { g: 0, b: 0, m: {} };
+      s.pv = s.pv || { g: 0, b: 0, m: {} }; s.pv.bx = s.pv.bx || {};
+      const pvNow = () => (slot ? (s.pv.bx[slot] || 0) : s.pv.b);
       // An edit: voice undefined keeps the recording; null (or empty) removes it; bytes replace it.
       let mask = ['nm', 'tx', 'pv', 'pr'];
       if (voice && voice.length) mask = mask.concat(['v', 'vm', 'du']);
       else if (o.voice !== undefined) { body.v = new Uint8Array(0); mask = mask.concat(['v']); }
       for (let extra = 1; extra <= 3; extra++) {
         try {
-          await fs.commit([fs.w.update(`events/${code}/book/${s.n}`, Object.assign({}, body, await ownerProof(secret, s.pv.b + extra)), { mask })], { auth: false });
-          s.pv.b += extra; s.book = true; saveSession(code, s); return;
+          await fs.commit([fs.w.update(`events/${code}/book/${id}`, Object.assign({}, body, await ownerProof(secret, pvNow() + extra)), { mask })], { auth: false });
+          if (slot) s.pv.bx[slot] = pvNow() + extra; else s.pv.b += extra;
+          setMade(); saveSession(code, s); return;
         } catch (e) { if (e.code !== 'DENIED') throw e; }
       }
       throw err('DENIED', 403, 'Messages can be changed until a day after the event');
@@ -2585,6 +2608,7 @@
         const n = r.n;
         const docs = await fs.query(`events/${code}`, { from: 'media', where: [['s', '==', n]], select: ['vm'], limit: 20, auth: true });
         const writes = [fs.w.del(`events/${code}/seats/${n}`), fs.w.del(`events/${code}/guests/${n}`), fs.w.del(`events/${code}/book/${n}`)]
+          .concat([1, 2, 3, 4].map((k) => fs.w.del(`events/${code}/book/${n}-${k}`))) // further guestbook messages (bm)
           .concat(docs.map((d) => fs.w.del(d._path)));
         for (const v of docs.filter((d) => typeof d.vm === 'number')) {
           const vs = await fs.get(`events/${code}/vs/${v.vm}`, { auth: true }).catch(() => null);
@@ -2603,6 +2627,18 @@
     },
   };
   const guestsApi = { changes: (code, o) => changes('guests', code, o) };
+  // Guestbook entries (host and co-hosts) whose guest is still there: an erase blanks slot 0, and builds 49 to 52 delete
+  // only book/{n} when they finish a removal, so a further message (book/{n}-{k}) can outlive its guest. Entries whose
+  // seat has no check-in any more, or one the guest erased (st 3), are dropped; a check-in hidden or awaiting removal
+  // (st 2) keeps its messages until the removal finishes, as book/{n} always did.
+  async function bookLive(code, docs) {
+    const list = (docs || []).filter((d) => d.nm || d.tx);
+    const seats = [...new Set(list.map((d) => String(d._id).split('-')[0]))];
+    if (!seats.length) return list;
+    const gs = await fs.batchGet(seats.map((n) => `events/${code}/guests/${n}`), { mask: ['st'], auth: true });
+    const live = new Set(seats.filter((n, i) => gs[i] && gs[i].st !== 3));
+    return list.filter((d) => live.has(String(d._id).split('-')[0]));
+  }
 
   // ================================================================================================ photographer ===
   const XS_KEY = (code) => `luts:es-xs:${code}`;
@@ -3074,7 +3110,7 @@
     version: 2,
     ESError, err,
     cfg,
-    PLANS, EXPECT, TEMPLATES, TEMPLATE_GROUPS, WORLDS, LANGS, CODE_RE, CODE_CHARS, caps, rank, wishMax, limitsOf,
+    PLANS, EXPECT, TEMPLATES, TEMPLATE_GROUPS, WORLDS, LANGS, CODE_RE, CODE_CHARS, caps, rank, wishMax, bookMax, limitsOf, bookLive,
     SKU_PLAN, RC_RE,
     staff: { token: () => token(), uid: staffUid },
     fs, db, clock, bell, events, pub, live, roles, pair, passes,

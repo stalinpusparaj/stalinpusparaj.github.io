@@ -29,7 +29,8 @@
  *   poke() (poll the doorbell now), refresh() (reload settings, live state and status) }.
  *
  * Device storage of its own (besides ES's luts:es-seat:<code>, IndexedDB queue/mine and luts:es-rsvp:<code>):
- *   localStorage 'luts:es-guest:<code>' = {me: selfie preview (data URL), fn, book: {tx, v, at}, join: a check-in
+ *   localStorage 'luts:es-guest:<code>' = {me: selfie preview (data URL), fn, book: [{s: slot, tx, v, at}] (every
+ *   guestbook message this phone sent; an older page kept one as {tx, v, at}, read as slot 0), join: a check-in
  *   waiting for the opening time or a connection}. It is cleared by "Delete my photos and check-in" and when the event
  *   has ended.
  *
@@ -156,6 +157,8 @@
  * Write your message first.
  * Message sent ✓
  * Edit your message
+ * Add another message ({0} left)
+ * No more messages for this event
  * Allow the microphone to record a voice message.
  * Voice messages don't work on this phone.
  * Nothing was recorded. Try again.
@@ -264,9 +267,9 @@
     const S = {
       code: '', pub: null, live: {}, status: null, mine: [], queue: [], screen: 'loading', watch: null,
       selfie: null, selfieUrl: '', selfieGen: 0, noticeVersion: -1, pending: null, joinBusy: false, joinTries: 0, joinTimer: 0,
-      sheet: null, opener: null, compose: null, composeGen: 0, rec: null, recTimer: 0, voice: null, bookEditing: false,
+      sheet: null, opener: null, compose: null, composeGen: 0, rec: null, recTimer: 0, voice: null, bookEditing: false, bookSlot: 0,
       annClosed: new Set(), winnerId: '', winnerUrl: '', loadTries: 0, loadTimer: 0, mineSeq: 0, mineTimer: 0, ended: false,
-      sig: { mine: '', missions: '', fns: '' },
+      sig: { mine: '', missions: '', fns: '', book: '' },
     };
 
     // ------------------------------------------------------------------------------------------- helpers ---
@@ -941,6 +944,20 @@
     }
 
     // ============================================================================================= guestbook ===
+    // The messages this guest may leave (the event's bm, mirrored as pub.bm: 1 on Free, up to 5 on paid plans; ES.limitsOf reads it).
+    const bookMax = () => { try { return Math.max(1, ES.limitsOf(S.pub).bm || 1); } catch (e) { return 1; } };
+    // What this phone sent, by slot (0 is book/{n}, k is book/{n}-{k}); an older page kept one message as {tx, v, at}.
+    function bookList() {
+      const b = local().book;
+      const list = Array.isArray(b) ? b : b && b.at ? [Object.assign({ s: 0 }, b)] : [];
+      return list.filter((x) => x && x.at && Number.isInteger(x.s) && x.s >= 0 && x.s <= 4).sort((x, y) => x.s - y.s);
+    }
+    const bookOf = (slot) => bookList().find((x) => x.s === slot) || null;
+    function nextBookSlot() {
+      const used = new Set(bookList().map((x) => x.s));
+      for (let k = 0; k < bookMax(); k++) if (!used.has(k)) return k;
+      return -1;
+    }
     function renderBook(t) {
       const s = session(), p = S.pub;
       const on = !!(s && p.ft && p.ft.gb && t >= p.o && t < p.c + DAY);
@@ -949,14 +966,50 @@
       text($('bookHead'), fill('Leave a message for {0}', p.n || p.t || ''));
       const voiceOn = !!(p.cap.vo && p.ft.vo && EM && EM.voice && EM.voice.supported());
       hide($('voiceBox'), !voiceOn);
-      const b = local().book;
-      const sent = !!(b && b.at) && !S.bookEditing; // what this phone sent (the seat session does not expose it)
+      const list = bookList(), B = bookMax(), multi = B > 1 || list.length > 1;
+      const sent = list.length > 0 && !S.bookEditing; // what this phone sent (the seat session does not expose it)
       hide($('bookSent'), !sent); hide($('bookForm'), sent);
-      if (sent) text($('bookSentText'), b.tx || '');
+      hide($('bookCancel'), !(multi && S.bookEditing && list.length));
+      if (sent) {
+        // One message (Free, or a host who kept 1): the message and its Edit button, as always. More: each with its own.
+        hide($('bookSentText'), multi); hide($('bookEdit'), multi); hide($('bookList'), !multi);
+        if (!multi) text($('bookSentText'), list[0].tx || '');
+        else renderBookList(list);
+        const left = B - list.length;
+        hide($('bookMore'), !(multi && left > 0));
+        if (multi && left > 0) text($('bookMore'), fill('Add another message ({0} left)', left));
+      }
       updateBookSend();
     }
+    function renderBookList(list) {
+      const sig = JSON.stringify(list.map((x) => [x.s, x.tx]));
+      if (S.sig.book === sig) return;
+      S.sig.book = sig;
+      const box = $('bookList');
+      box.textContent = '';
+      for (const x of list) {
+        const item = document.createElement('div');
+        item.className = 'es-book-item';
+        const tx = document.createElement('p');
+        tx.className = 'es-sent'; tx.setAttribute('data-no-i18n', ''); tx.textContent = x.tx || '';
+        const ed = document.createElement('button');
+        ed.type = 'button'; ed.className = 'es-btn ghost'; ed.dataset.slot = String(x.s); ed.textContent = 'Edit your message';
+        item.append(tx, ed);
+        box.appendChild(item);
+      }
+    }
+    // Opens the form for a slot: an edit fills in what was sent; a new slot starts empty.
+    function openBook(slot) {
+      S.bookEditing = true; S.bookSlot = slot;
+      const b = bookOf(slot);
+      $('bookText').value = (b && b.tx) || '';
+      resetVoice();
+      text($('bookMsg'), '');
+      renderAll();
+      $('bookText').focus();
+    }
     function updateBookSend() {
-      const has = !!ES.clean($('bookText').value, 500) || !!(S.voice && S.voice.bytes) || !!(S.bookEditing && local().book);
+      const has = !!ES.clean($('bookText').value, 500) || !!(S.voice && S.voice.bytes) || !!(S.bookEditing && bookOf(S.bookSlot));
       // Always shown at full colour (a dimmed button read as missing); an empty tap asks for the message instead.
       $('bookSend').disabled = !!S.rec || !!S.bookBusy;
       if (has && $('bookMsg')._en === 'Write your message first.') text($('bookMsg'), '');
@@ -964,23 +1017,28 @@
     async function sendBook() {
       const s = session();
       if (!s || S.bookBusy) return;
-      const has = !!ES.clean($('bookText').value, 500) || !!(S.voice && S.voice.bytes) || !!(S.bookEditing && local().book);
+      // The slot: the one being edited or added; the first form (nothing sent yet) is slot 0.
+      const slot = S.bookEditing ? S.bookSlot : (bookList().length ? nextBookSlot() : 0);
+      if (slot < 0) { text($('bookMsg'), 'No more messages for this event'); return; }
+      const has = !!ES.clean($('bookText').value, 500) || !!(S.voice && S.voice.bytes) || !!(S.bookEditing && bookOf(slot));
       if (!has) { text($('bookMsg'), 'Write your message first.'); try { $('bookText').focus(); } catch (e) { /* fine */ } return; }
-      const o = { name: s.name, text: $('bookText').value };
+      const o = { name: s.name, text: $('bookText').value, slot };
       const v = S.voice;
       if (v && v.bytes) { o.voice = v.bytes; o.mime = v.mime; o.du = v.du; }
       S.bookBusy = true; updateBookSend();
       text($('bookMsg'), 'Sending…');
       try {
         await ES.guest.book(S.code, o);
-        const prev = local().book || {};
-        setLocal({ book: { tx: ES.clean(o.text, 500), v: !!(v && v.bytes) || !!prev.v, at: Date.now() } });
+        const prev = bookOf(slot) || {};
+        const entry = { s: slot, tx: ES.clean(o.text, 500), v: !!(v && v.bytes) || !!prev.v, at: Date.now() };
+        setLocal({ book: bookList().filter((x) => x.s !== slot).concat([entry]).sort((x, y) => x.s - y.s) });
         S.bookEditing = false;
         resetVoice();
+        $('bookText').value = '';
         text($('bookMsg'), '');
         text($('bookSentMsg'), 'Message sent ✓');
       } catch (e) {
-        const c = e && e.code, msgs = ['Messages can be changed until a day after the event', 'Voice messages are not on for this event', 'That voice message is too long'];
+        const c = e && e.code, msgs = ['Messages can be changed until a day after the event', 'Voice messages are not on for this event', 'That voice message is too long', 'No more messages for this event'];
         text($('bookMsg'), c === 'OFFLINE' || c === 'QUOTA' ? 'No connection. Try again.' : msgs.includes(e && e.message) ? e.message : 'Could not send. Try again.');
       } finally { S.bookBusy = false; renderAll(); }
     }
@@ -1341,7 +1399,7 @@
       resetForm();
       resetVoice();
       S.status = null; S.mine = []; S.queue = []; S.bookEditing = false; S.stateKind = '';
-      S.sig.mine = S.sig.missions = '';
+      S.sig.mine = S.sig.missions = S.sig.book = '';
       closeSheet();
       route();
       refreshMine();
@@ -1548,14 +1606,13 @@
 
       $('bookForm').addEventListener('submit', safe((e) => { e.preventDefault(); return sendBook(); }));
       $('bookText').addEventListener('input', updateBookSend);
-      $('bookEdit').addEventListener('click', () => {
-        S.bookEditing = true;
-        const b = local().book;
-        $('bookText').value = (b && b.tx) || '';
-        text($('bookMsg'), '');
-        renderAll();
-        $('bookText').focus();
+      $('bookEdit').addEventListener('click', () => { const l = bookList(); openBook(l.length ? l[0].s : 0); });
+      $('bookList').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-slot]');
+        if (b) openBook(+b.dataset.slot);
       });
+      $('bookMore').addEventListener('click', () => { const k = nextBookSlot(); if (k >= 0) openBook(k); });
+      $('bookCancel').addEventListener('click', () => { S.bookEditing = false; resetVoice(); $('bookText').value = ''; text($('bookMsg'), ''); renderAll(); });
       $('recBtn').addEventListener('click', safe(startRec));
       $('stopBtn').addEventListener('click', () => { if (S.rec) S.rec.stop().catch(() => { /* handled in done */ }); });
       $('playBtn').addEventListener('click', safe(() => {

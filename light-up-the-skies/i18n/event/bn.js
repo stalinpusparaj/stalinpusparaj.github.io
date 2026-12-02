@@ -992,4 +992,7 @@ window.LUTS_I18N = {
   "Sent with its sound. The big screen plays videos without sound.": "শব্দসহ পাঠানো হয়েছে। বড় স্ক্রিনে ভিডিও শব্দ ছাড়া চলে।",
   "The big screen plays videos without sound.": "বড় স্ক্রিনে ভিডিও শব্দ ছাড়া চলে।",
   "This video was sent without sound.": "এই ভিডিওটি শব্দ ছাড়া পাঠানো হয়েছে।",
+  "Add another message ({0} left)": "আরেকটি বার্তা যোগ করুন ({0}টি বাকি)",
+  "No more messages for this event": "এই ইভেন্টে আর বার্তা পাঠানো যাবে না",
+  "Messages per guest": "প্রতি অতিথির বার্তা",
 };

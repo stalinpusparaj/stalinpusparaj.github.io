@@ -150,6 +150,8 @@
           <p class="es-sent" id="bookSentText" data-no-i18n></p>
           <p class="msg ok" id="bookSentMsg">Message sent ✓</p>
           <button class="es-btn ghost" id="bookEdit" type="button">Edit your message</button>
+          <div id="bookList" hidden></div>
+          <button class="es-btn" id="bookMore" type="button" hidden></button>
         </div>
         <form id="bookForm" novalidate>
           <label for="bookText">Write a message (up to 500 letters)</label>
@@ -169,6 +171,7 @@
           </div>
           <p class="small">Only the hosts can read and hear this.</p>
           <button class="es-btn" id="bookSend" type="submit">Send message</button>
+          <button class="es-btn ghost" id="bookCancel" type="button" hidden>Cancel</button>
           <p class="msg" id="bookMsg" role="status" aria-live="polite"></p>
         </form>
       </section>

@@ -992,4 +992,7 @@ window.LUTS_I18N = {
   "Sent with its sound. The big screen plays videos without sound.": "ಧ್ವನಿಯೊಂದಿಗೆ ಕಳುಹಿಸಲಾಗಿದೆ. ದೊಡ್ಡ ಪರದೆಯಲ್ಲಿ ವೀಡಿಯೊಗಳು ಧ್ವನಿಯಿಲ್ಲದೆ ಪ್ಲೇ ಆಗುತ್ತವೆ.",
   "The big screen plays videos without sound.": "ದೊಡ್ಡ ಪರದೆಯಲ್ಲಿ ವೀಡಿಯೊಗಳು ಧ್ವನಿಯಿಲ್ಲದೆ ಪ್ಲೇ ಆಗುತ್ತವೆ.",
   "This video was sent without sound.": "ಈ ವೀಡಿಯೊವನ್ನು ಧ್ವನಿಯಿಲ್ಲದೆ ಕಳುಹಿಸಲಾಗಿದೆ.",
+  "Add another message ({0} left)": "ಇನ್ನೊಂದು ಸಂದೇಶ ಸೇರಿಸಿ ({0} ಉಳಿದಿವೆ)",
+  "No more messages for this event": "ಈ ಈವೆಂಟ್‌ಗೆ ಇನ್ನು ಸಂದೇಶ ಕಳುಹಿಸಲು ಆಗುವುದಿಲ್ಲ",
+  "Messages per guest": "ಪ್ರತಿ ಅತಿಥಿಗೆ ಸಂದೇಶಗಳು",
 };

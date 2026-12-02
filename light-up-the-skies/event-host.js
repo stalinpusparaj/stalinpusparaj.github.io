@@ -395,6 +395,7 @@ Language
 Photo missions
 Add a mission
 On the guest page and gallery
+Messages per guest
 Voice messages in the guestbook
 Guests can download photos
 Videos play in the gallery
@@ -2439,8 +2440,9 @@ Link copied. Paste it in your browser to watch the wall.
   async function renderBook() {
     const ul = $('bookList'); ul.textContent = '';
     if (!isCohost()) return;
-    const docs = await ES.fs.query(`events/${S.code}`, { from: 'book', select: ['nm', 'tx', 'vm', 'du', 'at'], orderBy: [['at', 'desc']], limit: 300, auth: true });
-    const list = docs.filter((d) => d.nm || d.tx);
+    const docs = await ES.fs.query(`events/${S.code}`, { from: 'book', select: ['nm', 'tx', 'vm', 'du', 'at'], orderBy: [['at', 'desc']], limit: 1000, auth: true });
+    const list = await ES.bookLive(S.code, docs); // without messages left behind by a removed or erased guest
+    ul.textContent = '';
     $('bookEmpty').hidden = list.length > 0;
     for (const d of list) {
       const li = h('li', null, h('div', { class: 'eh-grow' }, raw('b', d.nm), ' ', h('span', { class: 'eh-muted' }, fmtDT(d.at)), d.tx ? raw('p', d.tx) : null));
@@ -2504,7 +2506,14 @@ Link copied. Paste it in your browser to watch the wall.
     $('sVn').append(new Option(T('No videos'), '0'));
     if (cp.vg >= 1) $('sVn').append(new Option(T('1 video'), '1'));
     $('sVn').value = String(lm.vn); $('sVnBox').hidden = cp.vg < 1;
-    $('sGb').checked = ft.gb !== false; $('sDl').checked = ft.dl !== false; $('sVp').checked = ft.vp !== false; $('sRx').checked = ft.rx !== false;
+    $('sGb').checked = ft.gb !== false;
+    // Guestbook messages each guest may leave (the event's top-level bm): always 1 on Free; 1 to 5 on a paid plan.
+    const bmax = ES.bookMax(cp), bm = lm.bm;
+    $('sBm').textContent = '';
+    for (let i = 1; i <= bmax; i++) { const op = new Option(String(i), String(i)); op.setAttribute('data-no-i18n', ''); $('sBm').append(op); }
+    $('sBm').value = String(Math.min(bm, bmax));
+    showBm();
+    $('sDl').checked = ft.dl !== false; $('sVp').checked = ft.vp !== false; $('sRx').checked = ft.rx !== false;
     $('sVoBox').hidden = !cp.vo; $('sVo').checked = !!ft.vo;
     $('sRsBox').hidden = !cp.rs; $('sRs').checked = !!ft.rs;
     $('sLogoBox').hidden = !cp.lg;
@@ -2540,6 +2549,11 @@ Link copied. Paste it in your browser to watch the wall.
     $('sDelCode').value = ''; $('sDelGo').disabled = true; $('sDelMsg').textContent = '';
     $('sKey').hidden = true; $('sKey').textContent = '';
   }
+  // The Messages per guest box: only with the guestbook on and a paid plan (Free is always 1).
+  function showBm() {
+    const bmax = ES.bookMax(S.ev.cap);
+    $('sBmBox').hidden = !(bmax > 1 && $('sGb').checked);
+  }
   async function saveSettings() {
     const e = S.ev, patch = {};
     const set = (k, v) => { patch[k] = v; };
@@ -2553,6 +2567,8 @@ Link copied. Paste it in your browser to watch the wall.
     if (!(ml >= 1 && ml <= e.cap.lim)) { $('sMsg').textContent = F('Guest count limit: 1 to {0}', e.cap.lim); return; }
     set('ft', { gb: $('sGb').checked, dl: $('sDl').checked, vp: $('sVp').checked, rx: $('sRx').checked, vo: $('sVo').checked, rs: $('sRs').checked,
       ml, wp: +$('sWp').value, vn: +$('sVn').value });
+    // Guestbook messages each (top level, not in ft): only while the box shows (a paid plan with the guestbook on).
+    if (!$('sBmBox').hidden) set('bm', +$('sBm').value);
     if (!ES.clean(patch.title, 60)) { $('sMsg').textContent = 'Add a title'; return; }
     if (e.plan !== 'free' && !ES.clean(patch.ct, 80)) { $('sMsg').textContent = 'A contact for photo removal is required on paid plans'; return; }
     if (!(patch.closesAt > (patch.opensAt || e.opensAt))) { $('sMsg').textContent = 'Check-in must close after it opens'; return; }
@@ -2753,6 +2769,7 @@ Link copied. Paste it in your browser to watch the wall.
     $('rsvpCsv').addEventListener('click', () => exportCsv('rsvp'));
     $('rsvpLink').addEventListener('click', () => shareText(ES.caption('invite', { title: S.ev.title, names: S.ev.names, url: guestUrl() })));
     // settings
+    $('sGb').addEventListener('change', showBm);
     $('setForm').addEventListener('submit', (e) => { e.preventDefault(); act($('sSave'), saveSettings); });
     $('sFnAdd').addEventListener('click', () => { if (SF.fns.length < capOf().fm) { SF.fns.push({ id: '', n: '', at: 0 }); renderFnEditor($('sFns'), SF.fns, capOf().fm, true); } });
     $('sMsAdd').addEventListener('click', () => { const max = capOf().mk ? 3 : 12; if (SF.ms.length < max) { SF.ms.push({ id: '', n: '' }); renderFnEditor($('sMs'), SF.ms, max, false); $('sMsAdd').disabled = SF.ms.length >= max; } });

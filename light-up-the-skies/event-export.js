@@ -129,7 +129,7 @@ Get it on Google Play
   async function book(code) {
     try {
       const docs = await ES.fs.query(`events/${code}`, { from: 'book', select: ['nm', 'tx', 'vm', 'du', 'at'], orderBy: [['at', 'asc']], limit: 1000, auth: true });
-      return docs.filter((d) => d.nm || d.tx);
+      return await ES.bookLive(code, docs); // without messages left behind by a removed or erased guest
     } catch (e) { if (e.code === 'DENIED') return null; throw e; }
   }
   function fmt(ms, tz, o, lang) {
@@ -681,5 +681,5 @@ Get it on Google Play
     return doc.finish();
   }
 
-  window.ESExport = { zip, bestOf, book: bookPdf, csv, select, csvRows, music, last: null, _dimDraw: dimDraw };
+  window.ESExport = { zip, bestOf, book: bookPdf, csv, select, csvRows, music, last: null, _dimDraw: dimDraw, _book: book };
 })();
