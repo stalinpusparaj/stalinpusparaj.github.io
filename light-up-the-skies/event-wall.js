@@ -1613,6 +1613,8 @@ Something went wrong. Try again.
     startShow();
     watcher = ES.bell.watch(code, { mode: 'wall', opensAt: +S.pub.o, onChange: onBell,
       onError: (e) => { if (e && e.code === 'OFFLINE') { S.offline = true; postNet(); } else if (e && e.code === 'QUOTA') onNetError(e); },
+      // a doorbell that answers again: a sync now (its success clears "Offline"; before the opening nothing else would)
+      onOk: () => { if (S.offline && !syncing) schedSync(0); },
       onGov: (lvl) => { S.level = lvl; postNet(); bump(); } });
     window.addEventListener('es:gov', (e) => { S.level = (e.detail && e.detail.level) || 0; S.paused = !!ES.cfg.cached().pause; bump(); });
     window.addEventListener('online', () => { if (watcher) watcher.poke(); });

@@ -577,7 +577,10 @@
       hide($('addWishBtn'), $('moreWishes').querySelectorAll('input').length >= moreMax());
       const d = formData();
       const btn = $('joinBtn');
-      btn.disabled = !formComplete(d) || S.joinBusy || (S.screen === 'pre' && !!S.pending);
+      // An incomplete form only looks dimmed: a tap still reaches submitJoin, which says what is missing (a disabled
+      // button takes no tap, so the guest would get no hint at all).
+      btn.disabled = S.joinBusy || (S.screen === 'pre' && !!S.pending);
+      btn.setAttribute('aria-disabled', String(!formComplete(d)));
       text(btn, S.joinBusy ? 'Sending…' : 'Light up the sky');
     }
     function setSelfie(bytes) {
@@ -645,7 +648,7 @@
     async function submitJoin() {
       const d = formData();
       if (!d.name) { text($('joinMsg'), 'Please write your name.'); $('nameIn').focus(); return; }
-      if (!d.selfie) { text($('joinMsg'), 'Add a selfie first.'); return; }
+      if (!d.selfie) { text($('joinMsg'), 'Add a selfie first.'); try { $('selfieBox').scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* old browser */ } return; }
       if (!d.ticksOk) { text($('joinMsg'), 'Tick both boxes to continue.'); return; }
       if (now() < S.pub.o) {
         setPending(d);

@@ -1056,6 +1056,7 @@
             if (changed.length) lastChange = Date.now();
             last = b;
             if ((changed.length || isFirst) && opts.onChange) { try { opts.onChange(changed, b, { first: isFirst }); } catch (e) { /* the page's handler */ } }
+            if (opts.onOk) { try { opts.onOk(); } catch (e) { /* the page's handler */ } }
           } catch (e) {
             errors = Math.min(errors + 1, 6);
             if (opts.onError) { try { opts.onError(e); } catch (x) { /* ignore */ } }
