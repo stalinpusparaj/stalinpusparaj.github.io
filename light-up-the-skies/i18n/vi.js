@@ -791,7 +791,7 @@ window.LUTS_I18N = {
   "Every landmark, every style, never ends": "Mọi địa danh, mọi phong cách, không bao giờ kết thúc",
   "Every light show is yours with Premium": "Mọi màn trình diễn ánh sáng là của bạn với Premium",
   "Every light show, all night": "Mọi màn trình diễn ánh sáng, suốt đêm",
-  "Every player's details go straight to your CRM": "Thông tin từng người chơi chuyển thẳng vào CRM của bạn",
+  "Leads from your custom game go to your CRM, with players' consent": "Khách hàng tiềm năng từ game riêng của bạn vào CRM, với sự đồng ý của người chơi",
   "Every project with you feels like a team win": "Mỗi dự án cùng bạn đều như chiến thắng của cả đội",
   "Every ring, bar and big rolling gear, the rainbow pen and 5 signature slots. Without Premium they cost gems.": "Mọi vòng, thanh và bánh răng lăn lớn, bút cầu vồng và 5 ô chữ ký. Không có Premium thì tốn ngọc.",
   "Every slot": "Mọi ô",

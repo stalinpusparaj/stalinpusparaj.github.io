@@ -791,7 +791,7 @@ window.LUTS_I18N = {
   "Every landmark, every style, never ends": "Tüm simge yapılar, tüm stiller, hiç bitmez",
   "Every light show is yours with Premium": "Premium ile tüm ışık gösterileri senin",
   "Every light show, all night": "Tüm ışık gösterileri, bütün gece",
-  "Every player's details go straight to your CRM": "Her oyuncunun bilgileri doğrudan CRM’ine gider",
+  "Leads from your custom game go to your CRM, with players' consent": "Sana özel oyunun potansiyel müşterileri, oyuncuların onayıyla CRM’ine gider",
   "Every project with you feels like a team win": "Seninle her proje bir takım zaferi gibi",
   "Every ring, bar and big rolling gear, the rainbow pen and 5 signature slots. Without Premium they cost gems.": "Tüm halkalar, çubuklar ve büyük dönen dişliler, gökkuşağı kalemi ve 5 imza yuvası. Premium olmadan elmasla alınır.",
   "Every slot": "Tüm yuvalar",

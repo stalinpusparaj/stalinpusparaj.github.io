@@ -3733,7 +3733,7 @@ window.LUTS_I18N = {
   "Customisation": "Kustomisasi",
   "Your own levels, rewards and words": "Level, hadiah, dan kata-katamu sendiri",
   "Connect your CRM": "Hubungkan CRM-mu",
-  "Every player's details go straight to your CRM": "Data setiap pemain langsung masuk ke CRM-mu",
+  "Leads from your custom game go to your CRM, with players' consent": "Prospek dari game khususmu masuk ke CRM-mu, dengan persetujuan pemain",
   "Reskin with your brand": "Reskin dengan merekmu",
   "Your logo, colours and products in the game": "Logo, warna, dan produkmu di dalam game",
   "Campaign creation": "Pembuatan kampanye",

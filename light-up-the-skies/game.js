@@ -11469,17 +11469,6 @@
     $('#btnBiz').addEventListener('click', openBiz);
     $('#bizGateGo').addEventListener('click', bizGateGo);
     $('#bizBuy').addEventListener('click', bizBuy);
-    // More games (play2leads): in the Android app it opens in the app's own web page (InAppPageActivity), apart from the
-    // game so it never reaches the game's bridge; that page asks for the business's details itself, so nothing of ours
-    // goes with it. Older apps (no openPage) and the website follow the link as it is, to the browser.
-    $('#bizMore').addEventListener('click', (e) => {
-      track('biz_more', {});
-      const A = window.LUTSAndroid, href = $('#bizMore').href;
-      if (!A || typeof A.openPage !== 'function') return;
-      e.preventDefault();
-      try { A.openPage(href, inLang('More games for your business'), inLang('Close'), inLang('Couldn’t open this page. Check your connection and try again.'), inLang('Try again')); }
-      catch (err) { window.open(href, '_blank', 'noopener'); }
-    });
     $('#bizGoals').addEventListener('click', (e) => {
       const c = e.target.closest('.chip'); if (!c) return;
       c.classList.toggle('on'); c.setAttribute('aria-pressed', c.classList.contains('on') ? 'true' : 'false');
@@ -16375,12 +16364,39 @@
     $('#updateCard').hidden = true;
     try { localStorage.setItem('luts:update-later', String(Date.now())); } catch (e) { /* storage unavailable */ }
   });
-  setTimeout(() => playStore('update').then((available) => {
-    $('#setUpdate').hidden = available !== true;
-    let later = 0;
-    try { later = +localStorage.getItem('luts:update-later') || 0; } catch (e) { /* storage unavailable */ }
-    $('#updateCard').hidden = !(available === true && Date.now() - later > 24 * 60 * 60 * 1000);
-  }).catch(() => {}), 3000);
+  // Play answers "no update" for an app it did not install itself (a shared APK, a backup restore) and for a while after
+  // a release, so the check has a second source: app-version.json on the website holds the newest version each store
+  // serves to everyone. The check runs at the start and again whenever the app comes back to the front (at most hourly).
+  const newerThanThis = (v) => {
+    const mine = String((window.LUTSNative && window.LUTSNative.version) || '').match(/\d+(\.\d+)*/);
+    const theirs = String(v || '').match(/^\d+(\.\d+)*$/);
+    if (!mine || !theirs) return false;
+    const a = theirs[0].split('.').map(Number), b = mine[0].split('.').map(Number);
+    for (let i = 0; i < Math.max(a.length, b.length); i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); }
+    return false;
+  };
+  // The website's answer: true (this store serves a newer version), false (it does not, or an older app shell that cannot
+  // say which store it is for), or null when the file could not be read just now (no connection, an error page, a Wi-Fi
+  // sign-in page in its place). null is no answer: what is shown stays, and the check is tried again after five minutes.
+  const siteUpdate = () => playStore('update-store').then((store) => {
+    if (typeof store !== 'string' || !/^[a-z]+$/.test(store)) return false; // older app shells answer "false"
+    return fetch(`${(window.LUTSNative && window.LUTSNative.shareBase) || 'https://stalinpusparaj.github.io/light-up-the-skies/'}app-version.json`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
+      .then((j) => (j && typeof j === 'object' ? newerThanThis(j[store]) : null)).catch(() => null);
+  }, () => false); // older app shells reject the action
+  let updateCheckedAt = 0;
+  const checkUpdate = () => {
+    if (Date.now() - updateCheckedAt < 60 * 60 * 1000) return;
+    updateCheckedAt = Date.now();
+    playStore('update').then((available) => (available === true ? true : siteUpdate())).then((available) => {
+      if (available === null) { updateCheckedAt = Date.now() - 55 * 60 * 1000; return; }
+      $('#setUpdate').hidden = available !== true;
+      let later = 0;
+      try { later = +localStorage.getItem('luts:update-later') || 0; } catch (e) { /* storage unavailable */ }
+      $('#updateCard').hidden = !(available === true && Date.now() - later > 24 * 60 * 60 * 1000);
+    }).catch(() => { updateCheckedAt = 0; });
+  };
+  setTimeout(checkUpdate, 3000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
   $('#setShareApp').addEventListener('click', () => shareThing({
     title: 'Light Up the Skies',
     text: `Fireworks over famous landmarks. Come light up the sky with me! ${TAG}`,

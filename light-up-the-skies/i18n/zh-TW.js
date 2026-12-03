@@ -791,7 +791,7 @@ window.LUTS_I18N = {
   "Every landmark, every style, never ends": "所有地標、所有風格，永不停歇",
   "Every light show is yours with Premium": "有 Premium，所有燈光秀都是你的",
   "Every light show, all night": "所有燈光秀，整晚播放",
-  "Every player's details go straight to your CRM": "每位玩家的資料直接送進你的 CRM",
+  "Leads from your custom game go to your CRM, with players' consent": "你的專屬遊戲中的潛在客戶，經玩家同意後送進你的 CRM",
   "Every project with you feels like a team win": "跟你合作的每個專案，都像整個團隊一起贏",
   "Every ring, bar and big rolling gear, the rainbow pen and 5 signature slots. Without Premium they cost gems.": "所有圓環、長條和大型滾動齒輪、彩虹畫筆和 5 個簽名欄位。沒有 Premium 需要用寶石購買。",
   "Every slot": "所有欄位",

@@ -791,7 +791,7 @@ window.LUTS_I18N = {
   "Every landmark, every style, never ends": "ทุกสถานที่ ทุกสไตล์ ไม่มีวันจบ",
   "Every light show is yours with Premium": "โชว์แสงทุกโชว์เป็นของคุณด้วย Premium",
   "Every light show, all night": "โชว์แสงทุกโชว์ ตลอดคืน",
-  "Every player's details go straight to your CRM": "ข้อมูลผู้เล่นทุกคนส่งตรงเข้า CRM ของคุณ",
+  "Leads from your custom game go to your CRM, with players' consent": "รายชื่อลูกค้าจากเกมเฉพาะของคุณเข้าสู่ CRM โดยได้รับความยินยอมจากผู้เล่น",
   "Every project with you feels like a team win": "ทุกโปรเจกต์กับคุณรู้สึกเหมือนชัยชนะของทีม",
   "Every ring, bar and big rolling gear, the rainbow pen and 5 signature slots. Without Premium they cost gems.": "วงแหวน แท่ง และเฟืองหมุนขนาดใหญ่ทุกอัน ปากกาสายรุ้ง และช่องลายเซ็น 5 ช่อง ไม่มี Premium ต้องใช้เพชร",
   "Every slot": "ทุกช่อง",

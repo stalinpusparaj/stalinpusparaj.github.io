@@ -3743,7 +3743,7 @@ window.LUTS_I18N = {
   "Customisation": "தனிப்பயனாக்கம்",
   "Your own levels, rewards and words": "உங்கள் சொந்த நிலைகள், பரிசுகள், சொற்கள்",
   "Connect your CRM": "உங்கள் CRM-ஐ இணையுங்கள்",
-  "Every player's details go straight to your CRM": "ஒவ்வொரு வீரரின் விவரமும் நேரடியாக உங்கள் CRM-க்கு",
+  "Leads from your custom game go to your CRM, with players' consent": "உங்கள் தனிப்பயன் விளையாட்டின் லீட்கள் வீரர்களின் ஒப்புதலுடன் உங்கள் CRM-க்கு",
   "Reskin with your brand": "உங்கள் பிராண்டில் ரீஸ்கின்",
   "Your logo, colours and products in the game": "கேமில் உங்கள் லோகோ, நிறங்கள், பொருட்கள்",
   "Campaign creation": "பிரச்சார உருவாக்கம்",

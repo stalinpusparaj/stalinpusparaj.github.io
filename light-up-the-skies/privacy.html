@@ -33,7 +33,7 @@
 <body>
   <main>
     <h1>Privacy Policy</h1>
-    <p class="meta">Light Up the Skies · Effective 2 December 2026</p>
+    <p class="meta">Light Up the Skies · Effective 3 December 2026</p>
 
     <div class="card">
       <p>The game has no required accounts and is always ad-free. Your settings, drawings, photos,
@@ -41,8 +41,8 @@
         app read your contacts to import birthdays, that happens on your device and nothing is uploaded. Birthday
         reminders are scheduled on your device too. If you subscribe to Premium, the app store and our subscription
         provider, RevenueCat, process that purchase. If you join or host an event with Event Sky, the check-in selfie,
-        photos, videos, voice messages and, where selfie search is on, small face crops shared with that event are stored
-        for it until its delete date (see <a href="#event-sky">Event Sky</a>).</p>
+        photos, videos, voice messages, poll votes and, where selfie search is on, small face crops shared with that
+        event are stored for it until its delete date (see <a href="#event-sky">Event Sky</a>).</p>
     </div>
 
     <p>This policy explains how the Light Up the Skies app for Android and iOS, and the web version of the game,
@@ -164,20 +164,24 @@
         60 seconds.</li>
       <li><strong>RSVP</strong> (only if the hosts ask for one): your name, how many people are coming to each function,
         and, if you add them, a phone number, a food preference and a note.</li>
+      <li><strong>Poll votes</strong> (only if the hosts run a poll): the option you chose, stored with the number of
+        your check-in and not with your name (see <a href="#event-sky-polls">Polls</a>).</li>
       <li><strong>Your consent:</strong> that you agreed to the notice shown before you share, that you are 18 or older or
         a parent or guardian sharing for your child, whether you allow selfie search, and which version of the notice
         you saw.</li>
       <li><strong>Reports:</strong> if you report a photo, the reason you pick. Nothing in the report says who sent it.</li>
       <li><strong>On your phone:</strong> random codes that prove which check-in and photos are yours (so that only you
-        can delete them), photos waiting to be sent, and your language choice. These stay on your phone.</li>
+        can delete them), photos waiting to be sent, the option you chose in each poll, and your language choice. These
+        stay on your phone.</li>
     </ul>
     <p><strong>What is collected from hosts and their team</strong> (co-hosts, moderators, photographers and big
       screens)</p>
     <ul>
       <li>An anonymous ID created on the device to sign in to Google Firebase (no email, phone number or account), and
         which role each team member has.</li>
-      <li>The event's settings: title, names, dates and times, functions, photo missions, announcements, an optional
-        note for guests, the contact guests can ask to remove a photo and, on some plans, a logo.</li>
+      <li>The event's settings: title, names, dates and times, functions, photo missions, announcements, polls (each
+        question and its options), an optional note for guests, the contact guests can ask to remove a photo and, on
+        some plans, a logo.</li>
       <li>Photographers' photos, with the photographer's name as a photo credit (always on free events, by choice on
         paid ones).</li>
       <li>For an event set up with a pass bought in the app, the Google Play order number; for an activation code, the
@@ -191,8 +195,9 @@
       <li><strong>The big screen</strong> at the event shows guests' names, selfies, wishes and photos, either straight
         away or after the hosts check them. The notice before you share says which.</li>
       <li><strong>The hosts and their team</strong> can see everything sent to the event, including photos they chose
-        not to show. Guestbook messages, RSVPs and the consent record are for the hosts and co-hosts only and never
-        appear on the big screen.</li>
+        not to show, with one exception: in a poll they see totals, not how each guest voted (see
+        <a href="#event-sky-polls">Polls</a>). Guestbook messages, RSVPs and the consent record are for the hosts and
+        co-hosts only and never appear on the big screen.</li>
       <li><strong>People with the event code or the gallery link</strong> can see the photos and videos the hosts
         approved, with names and captions. The gallery is encrypted: its key travels inside the link itself (after the
         # sign, which browsers do not send to any server) or behind a password the host chooses.</li>
@@ -203,10 +208,10 @@
         request or report sent to us, to remove content that breaks our <a href="terms.html#hosting">terms</a>, or to fix
         a fault.</li>
     </ul>
-    <p><strong>Where it is stored.</strong> In Google Firebase: photos, videos, check-ins, messages, RSVPs and event
-      settings in Cloud Firestore in Mumbai, India (asia-south1); the event's public settings (title, names and times),
-      live screen signals, counts and reactions in the Realtime Database in Singapore (asia-southeast1). Everything
-      travels over encrypted connections (HTTPS). See
+    <p><strong>Where it is stored.</strong> In Google Firebase: photos, videos, check-ins, messages, RSVPs, polls and
+      votes, and event settings in Cloud Firestore in Mumbai, India (asia-south1); the event's public settings (title,
+      names and times), live screen signals, the latest poll with its totals, counts and reactions in the Realtime
+      Database in Singapore (asia-southeast1). Everything travels over encrypted connections (HTTPS). See
       <a href="https://firebase.google.com/support/privacy" target="_blank" rel="noopener">Firebase privacy</a>. Event
       pages opened in a web browser come from our website on GitHub Pages (see Web version below).</p>
     <p><strong>How long it is kept.</strong> Every event shows its delete date before you share, on your check-in
@@ -217,8 +222,8 @@
       <li>Full-size photos and check-in selfies are kept for 3 days after a free event and 14 days after a paid one.
         After that, up to 300 highlights the host picks stay full size, and the gallery keeps small previews of the
         other photos, with the names and captions shown beside them, until the delete date.</li>
-      <li>Everything else (check-ins, guestbook messages, RSVPs, reports and the event's settings) is deleted by the
-        delete date.</li>
+      <li>Everything else (check-ins, guestbook messages, RSVPs, polls and votes, reports and the event's settings) is
+        deleted by the delete date.</li>
       <li>Each record carries its delete date and is removed after it by the event's own screens and devices and by our
         clean-up of finished events. This can take a few days after the date.</li>
     </ul>
@@ -226,13 +231,15 @@
     <ul>
       <li><strong>Guests:</strong> on the event page, on the phone you checked in with, tap <strong>Delete my photos and
         check-in</strong>. It removes your selfie, name, wish, guestbook message and every photo and video you sent,
-        from the big screen straight away and from the gallery within a few minutes. It can't be undone. You can change
-        an RSVP on the event page; to remove one, ask the hosts.</li>
+        from the big screen straight away and from the gallery within a few minutes. It can't be undone. It does not
+        take back a vote in a poll (see <a href="#event-sky-polls">Polls</a>). You can change an RSVP on the event page;
+        to remove one, ask the hosts.</li>
       <li><strong>From another phone,</strong> or for a photo someone else took of you: in the gallery, tap
         <strong>Report this photo</strong> and choose "It's me and I want it removed", or ask the hosts. Every event
         shows a contact for removal requests (paid events must give one). You can also write to us (below).</li>
       <li><strong>Hosts</strong> can hide or delete any photo, remove a guest, delete an RSVP and delete the whole event
-        at any time. Deleting the event removes everything at once.</li>
+        at any time. Deleting the event removes everything at once, except the records of its polls (see
+        <a href="#event-sky-polls">Polls</a>).</li>
       <li>Copies that people saved before a deletion (downloads, the host's exports, screenshots) are outside our
         control.</li>
     </ul>
@@ -245,6 +252,39 @@
       <li>When you search, the face finder runs on your own phone and compares your selfie with those crops there. Your
         selfie and the measurements of anyone's face are never sent or stored.</li>
       <li>The face finder (about 7 MB) is downloaded from our website the first time you use it.</li>
+    </ul>
+    <p id="event-sky-polls"><strong>Polls</strong> (only on events where the hosts ask a question)</p>
+    <ul>
+      <li>A host or co-host can ask the guests a question with 2 to 6 options, open for up to 30 minutes. Each
+        checked-in guest can vote once in each poll, on the event page and without signing in. A vote can't be changed
+        or taken back.</li>
+      <li><strong>What is stored:</strong> the poll (its question, options, settings and start and end times); for
+        each vote, one marker saying that this check-in has voted in this poll, with a hash (a scrambled form) of the
+        random code that proves the check-in is yours and the ID of its ballot; the ballot, stored under a random ID,
+        with the number of your check-in and the option you chose; and running totals for each option, with the ID of
+        the last ballot counted. Markers, ballots and totals do not hold your name.</li>
+      <li><strong>Who can see what:</strong> nobody can read markers or ballots through the app or the event page:
+        not the hosts, not their team and not other guests. The hosts and their team see totals only. Anyone with the
+        event code can see the question, its options and how many votes are in. The host chooses when the results (the
+        votes for each option) are released: while the poll is open, when it closes, or not at all. Once released,
+        anyone with the event code can see them; the event page shows them to guests who have voted, or when the poll
+        closes. Results are shown, on the hosts' screens too, only once at least 3 votes are in. We could see markers and ballots in the database,
+        but we open them only for the reasons given under "Us" above.</li>
+      <li><strong>The honest limits:</strong> votes are counted as they arrive. A host or team member who watches the
+        totals closely at the moment you vote could work out which option you chose, and so could a guest watching
+        live results while few people are voting. Because the hosts and their team manage check-ins, one of them could
+        also vote in the name of a guest who has not voted; that guest would then see "You already voted".</li>
+      <li><strong>How long it is kept:</strong> polls, markers, ballots and totals are kept until the event's delete
+        date and are removed after it with the rest of the event; markers and ballots are removed by our clean-up of
+        finished events, which runs several times a day. If the hosts delete the event sooner, its poll records can no
+        longer be read by anyone through the app or the event page, and the same clean-up removes them, usually within
+        a day.</li>
+      <li><strong>On your phone:</strong> the event page saves the option you chose in your phone's local storage, so
+        that it can show your vote and "You already voted". It stays there until you clear the app's data (on the web,
+        the site's data in your browser).</li>
+      <li><strong>If you delete your check-in:</strong> <strong>Delete my photos and check-in</strong> does not remove
+        a vote. Your vote stays in the totals, and its marker and ballot, which hold the number of your check-in and
+        not your name, stay until the event's delete date. Your phone keeps your choice too.</li>
     </ul>
     <p><strong>Camera and microphone.</strong> Event pages use the camera only when you take a selfie or a photo to send,
       and the microphone only while you record a voice message. In the app, your phone asks for permission first.

@@ -3733,7 +3733,7 @@ window.LUTS_I18N = {
   "Customisation": "Personalización",
   "Your own levels, rewards and words": "Tus propios niveles, premios y textos",
   "Connect your CRM": "Conecta tu CRM",
-  "Every player's details go straight to your CRM": "Los datos de cada jugador, directo a tu CRM",
+  "Leads from your custom game go to your CRM, with players' consent": "Los contactos de tu juego a medida llegan a tu CRM, con el consentimiento de los jugadores",
   "Reskin with your brand": "Reskin con tu marca",
   "Your logo, colours and products in the game": "Tu logo, colores y productos en el juego",
   "Campaign creation": "Creación de campañas",

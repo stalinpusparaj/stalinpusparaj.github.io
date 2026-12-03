@@ -3735,7 +3735,7 @@ window.LUTS_I18N = {
   "Customisation": "కస్టమైజేషన్",
   "Your own levels, rewards and words": "మీ సొంత లెవెల్స్, బహుమతులు, పదాలు",
   "Connect your CRM": "మీ CRM కనెక్ట్ చేయండి",
-  "Every player's details go straight to your CRM": "ప్రతి ఆటగాడి వివరాలు నేరుగా మీ CRMకి",
+  "Leads from your custom game go to your CRM, with players' consent": "మీ ప్రత్యేక ఆట నుండి లీడ్‌లు ఆటగాళ్ల సమ్మతితో మీ CRMకి",
   "Reskin with your brand": "మీ బ్రాండ్‌తో రీస్కిన్",
   "Your logo, colours and products in the game": "గేమ్‌లో మీ లోగో, రంగులు, ఉత్పత్తులు",
   "Campaign creation": "క్యాంపెయిన్ తయారీ",

@@ -3733,7 +3733,7 @@ window.LUTS_I18N = {
   "Customisation": "التخصيص",
   "Your own levels, rewards and words": "مستوياتك ومكافآتك وكلماتك الخاصة",
   "Connect your CRM": "اربط نظام CRM لديك",
-  "Every player's details go straight to your CRM": "تفاصيل كل لاعب تصل مباشرة إلى نظام CRM لديك",
+  "Leads from your custom game go to your CRM, with players' consent": "العملاء المحتملون من لعبتك المخصصة يصلون إلى نظام CRM لديك، بموافقة اللاعبين",
   "Reskin with your brand": "تصميم بعلامتك التجارية",
   "Your logo, colours and products in the game": "شعارك وألوانك ومنتجاتك في اللعبة",
   "Campaign creation": "إنشاء الحملات",

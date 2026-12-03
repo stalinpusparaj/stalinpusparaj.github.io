@@ -262,7 +262,8 @@
             <label class="eh-toggle"><input type="radio" name="pollRv" value="c"><span>When it closes</span></label>
             <label class="eh-toggle"><input type="radio" name="pollRv" value="h"><span>Only me</span></label>
           </div>
-          <label class="eh-toggle"><input id="pollW" type="checkbox" checked><span>Show on the big screen</span></label>
+          <!-- Hidden until the big screen draws polls (reports/Polls design.md, phase 2); the poll keeps w = true meanwhile. -->
+          <label class="eh-toggle" id="pollWRow" hidden><input id="pollW" type="checkbox" checked><span>Show on the big screen</span></label>
           <button class="es-btn" id="pollStart" type="button" disabled>Start poll</button>
           <p class="eh-muted" id="pollHint" aria-live="polite"></p>
         </div>

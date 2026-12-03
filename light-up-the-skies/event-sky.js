@@ -2895,7 +2895,7 @@
     }
     let deleted = 0;
     const progress = (stage) => { if (o.onProgress) { try { o.onProgress({ stage, deleted }); } catch (x) { /* ignore */ } } };
-    // polls and pt (tally shards) are host and co-host only; pvs and pvo (votes) cannot be listed by anyone, TTL removes them
+    // polls and pt (tally shards) are host and co-host only; pvs and pvo (votes) cannot be listed by anyone: the janitor's orphan pass (event-sky-cloud/admin.mjs sweep) removes them
     const colls = ['media', 'guests', 'seats', 'vs', 'xs', 'reports'].concat(role === 'h' || role === 'c' ? ['book', 'rsvp', 'orders', 'polls', 'pt'] : []);
     for (const coll of colls) {
       sweepColl: for (let guard = 0; guard < 100; guard++) {
@@ -2907,7 +2907,7 @@
         for (let i = 0; i < docs.length; i += 400) {
           try { await fs.commit(docs.slice(i, i + 400).map((d) => fs.w.del(d._path)), { auth: true }); } catch (x) {
             // Polls and their tallies cannot be deleted while a poll could still start (the plan's longest check-in
-            // window; a deleted poll could be made again): an event deleted early leaves them to TTL at xp.
+            // window; a deleted poll could be made again): an event deleted early leaves them to the janitor's orphan pass.
             if (x.code === 'DENIED' && (coll === 'polls' || coll === 'pt')) break sweepColl;
             throw x;
           }
@@ -2981,19 +2981,32 @@
   // Sums of n0..n(n-1) over the shards in one aggregation (one billed read; Firestore takes at most 5 aggregations per
   // query, so a 6-option poll asks twice). A multi-sum counts only the documents holding EVERY summed field, which is
   // why each vote writes all six counters (+1 on its option, +0 on the rest) and the rules insist on them. tt is the sum.
+  // One aggregation (1 billed read; 2 for six options) needs a composite index on pt (p, n0..nK) in the Firebase console
+  // (firebase/README.md). Without it Firestore answers 400 "The query requires an index": then, and from then on in this
+  // page, the shards themselves are read (at most 8 documents, one billed read each), so totals never depend on the index.
+  let pollNoIndex = false;
   async function pollTotals(code, pid, n = 6) {
     if (!PID_RE.test(String(pid || ''))) throw err('DENIED', 0, 'Not a poll');
     n = clamp(Math.round(+n || 6), 1, 6);
-    const ask = async (ks) => {
-      const aggs = {};
-      ks.forEach((k) => { aggs[`n${k}`] = ['sum', `n${k}`]; });
-      const r = await fs.aggregate(`events/${code}`, { from: 'pt', where: [['p', '==', pid]], aggs, auth: true });
-      return ks.map((k) => Math.max(0, Math.round(+r[`n${k}`] || 0)));
-    };
     const ks = Array.from({ length: n }, (_, k) => k);
-    const parts = await Promise.all(n > 5 ? [ask(ks.slice(0, 3)), ask(ks.slice(3))] : [ask(ks)]);
-    const t = [].concat(...parts);
-    return { t, tt: t.reduce((a, b) => a + b, 0) };
+    const sum = (t) => ({ t, tt: t.reduce((x, y) => x + y, 0) });
+    const ask = async (part) => {
+      const aggs = {};
+      part.forEach((k) => { aggs[`n${k}`] = ['sum', `n${k}`]; });
+      const r = await fs.aggregate(`events/${code}`, { from: 'pt', where: [['p', '==', pid]], aggs, auth: true });
+      return part.map((k) => Math.max(0, Math.round(+r[`n${k}`] || 0)));
+    };
+    if (!pollNoIndex) {
+      try {
+        const parts = await Promise.all(n > 5 ? [ask(ks.slice(0, 3)), ask(ks.slice(3))] : [ask(ks)]);
+        return sum([].concat(...parts));
+      } catch (x) {
+        if (x.status !== 400) throw x;
+        pollNoIndex = true;
+      }
+    }
+    const docs = await fs.query(`events/${code}`, { from: 'pt', where: [['p', '==', pid]], limit: 8, auth: true });
+    return sum(ks.map((k) => docs.reduce((acc, d) => acc + Math.max(0, Math.round(+((d.data || d)[`n${k}`]) || 0)), 0)));
   }
   // Final totals of a closed poll: polls/{pid}.f in Firestore first (the rules take it once, after end), then live.po
   // {tt, fz, and t unless rv is 'h'}. Firestore goes first so that a refusal can be tried again: once fz is set nobody

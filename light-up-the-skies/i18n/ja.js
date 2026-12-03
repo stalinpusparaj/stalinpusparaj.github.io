@@ -791,7 +791,7 @@ window.LUTS_I18N = {
   "Every landmark, every style, never ends": "すべての名所、すべてのスタイル、終わりなし",
   "Every light show is yours with Premium": "プレミアムならすべてのライトショーが見放題",
   "Every light show, all night": "すべてのライトショーを一晩中",
-  "Every player's details go straight to your CRM": "プレイヤーの情報をそのままCRMへ",
+  "Leads from your custom game go to your CRM, with players' consent": "あなた専用ゲームのリードを、プレイヤーの同意のもとCRMへ",
   "Every project with you feels like a team win": "あなたとのプロジェクトは、いつもチームの勝利に感じます",
   "Every ring, bar and big rolling gear, the rainbow pen and 5 signature slots. Without Premium they cost gems.": "すべてのリング、バー、大きな回転歯車、虹ペン、サイン枠5つ。プレミアムなしではジェムが必要です。",
   "Every slot": "全スロット",
