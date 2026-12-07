@@ -279,6 +279,34 @@ html.esg { background: var(--navy); }
 .es-guest .es-progress { width: 100%; height: 10px; margin-top: 8px; border-radius: 6px; overflow: hidden; background: var(--navy3); }
 .es-guest .es-progress > span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--gold2), var(--gold)); transition: width .2s; }
 
+/* photo mosaic events (body.es-mz): photos only; a square crop the guest drags; "You're in the picture" */
+body.es-mz #wishLabel, body.es-mz #wishIn, body.es-mz #moreWishes, body.es-mz #addWishBtn, body.es-mz #wishIdeas,
+body.es-mz #wishesBox, body.es-mz #bookBox, body.es-mz #addVideo { display: none !important; }
+.es-guest .es-item.mz { grid-template-columns: 1fr; align-items: start; }
+/* Only the crop takes the finger (touch-action: none); the rest of the sheet scrolls as usual. */
+.es-guest .es-crop { position: relative; width: min(100%, 300px); aspect-ratio: 1; margin: 0 auto; overflow: hidden; border-radius: 12px;
+  background: var(--navy3); border: 2px solid var(--gold); touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
+.es-guest .es-crop.drag { cursor: grabbing; }
+/* a square photo (or one still being prepared) has nothing to drag: a finger on it scrolls the sheet as usual */
+.es-guest .es-crop.still { cursor: default; touch-action: auto; }
+.es-guest .es-crop img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; max-width: none; display: block; pointer-events: none; }
+.es-guest .es-crop:focus-visible { outline: 3px solid var(--gold2); outline-offset: 2px; }
+.es-guest .es-item .hint { margin: 6px 0 0; font-size: .85rem; color: var(--muted); text-align: center; }
+.es-guest .es-item.out { opacity: .45; }
+.es-guest .es-dup { margin: 8px 0 0; padding: 10px 12px; border-radius: var(--radius-s); background: rgba(255, 196, 107, .12); border: 1px solid rgba(255, 196, 107, .55); }
+.es-guest .es-dup p { margin: 0 0 4px; font-weight: 600; color: var(--warn); }
+.es-guest .es-dup .es-row { margin-top: 6px; }
+.es-guest .es-mzconsent { margin: 12px 0 0; }
+.es-guest .es-mzbox { text-align: center; }
+.es-guest .es-mzview { position: relative; margin: 12px auto 0; overflow: hidden; border-radius: 12px; background: #07060f; }
+.es-guest .es-mzzoom { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform .9s ease-in-out; }
+.es-guest .es-mzzoom canvas { display: block; image-rendering: pixelated; }
+.es-guest .es-mzphoto { position: absolute; left: 0; top: 0; max-width: none; object-fit: cover; border: 2px solid var(--gold); border-radius: 6px;
+  box-shadow: 0 0 18px rgba(245, 196, 81, .55); transform-origin: 0 0; transition: transform .9s ease-in-out, opacity .6s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .es-guest .es-mzzoom, .es-guest .es-mzphoto { transition: none; }
+}
+
 /* guestbook */
 .es-guest .es-voice { margin-top: 12px; padding: 12px; border-radius: var(--radius-s); background: rgba(7, 11, 36, .55); border: 1px solid var(--line2); }
 .es-guest .es-voice .es-row { margin-top: 8px; }

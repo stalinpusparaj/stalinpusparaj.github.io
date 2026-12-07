@@ -15,12 +15,18 @@
  *    It also returns a poster (the frame at 1 s) and a flash score (64×36 luma at 10 fps; flashy above 3 flips a second).
  *  - Voice: EM.voice.record, Opus at 24 kbps (or AAC on iOS), 60 s and 200 KB at most.
  *  - Marks: EM.mark draws the game's brand mark (free plans) and the photographer credit "Photo: {name}" at 35%.
+ *    The mark's icon is drawn from copies made once at 192, 96, 48 and 24 px, so it looks the same on every draw (two
+ *    renders of one video in a page give the same pixels).
  *  - Crypto: AES-GCM pages ('ESP1') and face pages ('ESF1'); the gallery key wrapped with a password and link token.
  *  - Files: magic-byte sniffing, CRC32, CSV, .ics, saving and sharing.
  *
  * API (all async unless marked sync):
- *  EM.image.prepare(fileOrBlobOrBytes, {kind:'selfie'|'photo'|'pro', mark?:{plan:'free'|'paid', credit?}, worker?:false})
- *      → {display:Uint8Array, thumb:Uint8Array, w, h}
+ *  EM.image.prepare(fileOrBlobOrBytes, {kind:'selfie'|'photo'|'pro', mark?:{plan:'free'|'paid', credit?}, crop?:{x, y, s},
+ *      worker?:false}) → {display:Uint8Array, thumb:Uint8Array, w, h}
+ *      crop (photo mosaic events): a square of the upright picture (EXIF orientation applied first), in fractions:
+ *      x of its width and y of its height for the top-left corner, s the side as a share of its shorter side (default
+ *      1). It is kept inside the picture. display and thumb are then that square (w === h). Same on the Worker and
+ *      the main-thread paths; a malformed crop is BAD_ARG.
  *  EM.image.thumb(bytes, px=180, q=0.6, {max?}) → Uint8Array      (gallery/face thumbnails, about 5 KB at 180 px)
  *  EM.image.decode(bytes) → ImageBitmap;  EM.image.info(bytes) (sync) → {type, w, h, orientation};  EM.image.strip(jpeg) (sync)
  *  EM.video.probe(file) → {duration (s), w, h}
@@ -30,6 +36,8 @@
  *      (async: it resolves once the microphone is granted; done settles when recording ends for any reason, including
  *      maxMs or the 200 KB cap; stream: an audio MediaStream the caller already has, left running afterwards)
  *  EM.mark.draw(ctx, w, h, {kind:'brand'|'credit', credit?, corner:'bl'|'br', scale?, alpha?, bottom?}) (sync) → box
+ *      Drawn on its own small layer and pasted on ctx with one drawImage at whole device pixels (never a path on ctx:
+ *      some GPU canvases cleared what was under a filled path), at alpha, under ctx's clip; ctx is left as it was.
  *  EM.mark.apply(jpegBytes, {plan, credit?, quality=0.9}) → Uint8Array (unchanged bytes when there is nothing to draw)
  *  EM.mark.ready() → true once the icon and fonts are loaded (draw() before that uses fallback fonts and no icon)
  *  EM.crypto.key() (sync) / seal(key, bytes, aad?) / open(key, bytes, aad?)
@@ -314,20 +322,28 @@ Photo: {0}
       return wrap(await createImageBitmap(blob, base));
     }
     function release(c) { if (c && typeof c.width === 'number') { try { c.width = 0; c.height = 0; } catch (e) { /* ignore */ } } }
-    function drawScaled(env, el, sw, sh, dw, dh) {
-      let cur = el, cw = sw, ch = sh, tmp = null;
+    // sx, sy: where the sw × sh area starts in el (a crop); 0 for the whole picture.
+    function drawScaled(env, el, sw, sh, dw, dh, sx, sy) {
+      let cur = el, cw = sw, ch = sh, tmp = null, ox = sx || 0, oy = sy || 0;
       while (cw / 2 >= dw && ch / 2 >= dh && cw > 2 && ch > 2) {
         const nw = Math.round(cw / 2), nh = Math.round(ch / 2), c = env.canvas(nw, nh), g = c.getContext('2d');
         g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-        g.drawImage(cur, 0, 0, cw, ch, 0, 0, nw, nh);
-        release(tmp); tmp = c; cur = c; cw = nw; ch = nh;
+        g.drawImage(cur, ox, oy, cw, ch, 0, 0, nw, nh);
+        release(tmp); tmp = c; cur = c; cw = nw; ch = nh; ox = 0; oy = 0;
       }
       const out = env.canvas(dw, dh), g = out.getContext('2d');
       g.fillStyle = '#000'; g.fillRect(0, 0, dw, dh); // transparency becomes black
       g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-      g.drawImage(cur, 0, 0, cw, ch, 0, 0, dw, dh);
+      g.drawImage(cur, ox, oy, cw, ch, 0, 0, dw, dh);
       release(tmp);
       return out;
+    }
+    // A crop {x, y, s} (fractions of the upright picture: x of its width, y of its height, s the square's side as a
+    // fraction of its shorter side) on a decoded picture of w × h → the square's pixel box, kept inside the picture.
+    function cropBox(w, h, crop) {
+      const side = Math.max(1, Math.min(w, h, Math.round(crop.s * Math.min(w, h))));
+      const x = Math.max(0, Math.min(w - side, Math.round(crop.x * w))), y = Math.max(0, Math.min(h - side, Math.round(crop.y * h)));
+      return { x, y, side };
     }
     function drawSprite(g, w, h, sp) {
       const s = Math.max(w, h) / sp.ref, bw = sp.bmp.width * s, bh = sp.bmp.height * s;
@@ -340,7 +356,7 @@ Photo: {0}
       let long = Math.min(lim.long, Math.max(sw, sh));
       for (let round = 0; round < 12; round++) {
         const d = fit(sw, sh, long);
-        const base = drawScaled(env, src.el, sw, sh, d.w, d.h);
+        const base = drawScaled(env, src.el, sw, sh, d.w, d.h, src.sx, src.sy);
         let target = base;
         if (sprite) {
           target = env.canvas(d.w, d.h);
@@ -364,15 +380,24 @@ Photo: {0}
       }
       throw fail('TOO_BIG', 'This picture could not be made small enough.');
     }
-    async function prepare(blob, kind, sprite, env) {
+    // crop (optional, already checked by the caller): a square of the upright picture, so EXIF orientation is applied
+    // first and the crop is in the picture as people see it. The display copy and its thumbnail are both that square.
+    async function prepare(blob, kind, sprite, env, crop) {
       const lim = LIMITS[kind] || LIMITS.photo;
       const head = new Uint8Array(await blob.slice(0, 1 << 19).arrayBuffer());
+      const inf = info(head);
+      // A very large picture decodes small (twice lim.long on its long side); with a crop the square must still get
+      // lim.long pixels, so the long side it decodes at grows by the picture's aspect and the crop's zoom.
+      let want = lim.long;
+      if (crop && inf.w && inf.h) want = Math.ceil((lim.long * Math.max(inf.w, inf.h)) / Math.max(1, Math.min(inf.w, inf.h)) / crop.s / 2);
       let src;
-      try { src = await env.decode(blob, info(head), lim.long); } catch (e) { throw fail('DECODE', 'This picture did not open.'); }
+      try { src = await env.decode(blob, inf, Math.max(lim.long, want)); } catch (e) { throw fail('DECODE', 'This picture did not open.'); }
       let disp = null;
       try {
         if (!src.width || !src.height) throw fail('DECODE', 'This picture is empty.');
-        disp = await encodeLoop(env, src, lim, sprite);
+        let area = src;
+        if (crop) { const b = cropBox(src.width, src.height, crop); area = { el: src.el, width: b.side, height: b.side, sx: b.x, sy: b.y }; }
+        disp = await encodeLoop(env, area, lim, sprite);
       } finally { src.close(); }
       try {
         await env.tick();
@@ -398,7 +423,7 @@ Photo: {0}
         return r.bytes;
       } finally { src.close(); }
     }
-    return { LIMITS, info, strip, fit, decodeBitmap, encodeLoop, prepare, thumb, release, drawSprite };
+    return { LIMITS, info, strip, fit, decodeBitmap, encodeLoop, prepare, thumb, release, drawSprite, cropBox };
   }
 
   // The worker half: OffscreenCanvas for drawing, convertToBlob for JPEG.
@@ -417,7 +442,7 @@ Photo: {0}
           const c = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(2, 2) : null;
           result = !!(c && c.getContext('2d') && typeof c.convertToBlob === 'function' && typeof createImageBitmap === 'function');
         } else if (m.op === 'prepare') {
-          result = await C.prepare(m.blob, m.kind, m.sprite, env);
+          result = await C.prepare(m.blob, m.kind, m.sprite, env, m.crop || null);
           transfer = [result.display.buffer, result.thumb.buffer];
         } else if (m.op === 'thumb') {
           result = await C.thumb(m.blob, m.px, m.q, m.max, env);
@@ -548,12 +573,38 @@ Photo: {0}
           const img = new Image();
           img.src = `${BASE}assets/icons/icon-192.png`;
           await withTimeout(img.decode(), 4000);
-          out.icon = img;
+          out.icon = iconLevels(img);
         } catch (e) { /* no icon: the box still carries the name */ }
         return out;
       })();
     }
     return assetsP;
+  }
+  // The icon as canvases of 192, 96, 48 and 24 px, each made from the one before at exactly half the size (a 2 × 2
+  // average). A draw scales from the smallest one at least as big as the box, by at most 2:1: one smooth look at every
+  // size, and the same pixels on every draw. (Chrome drew the <img> scaled straight down softer in a page's first
+  // video render than in the later ones, so two renders of one video in a page differed.)
+  function iconLevels(img) {
+    let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    if (!(w > 0 && h > 0)) return null;
+    const out = [];
+    let src = img;
+    for (let i = 0; i < 4; i++) {
+      const c = htmlCanvas(w, h), g = c.getContext('2d');
+      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low';
+      g.drawImage(src, 0, 0, w, h);
+      out.push(c);
+      if (w < 48 || h < 48) break;
+      src = c; w = Math.round(w / 2); h = Math.round(h / 2);
+    }
+    return out;
+  }
+  // The source for an icon box size px wide: a level list's best size, or the caller's own picture as it is.
+  function iconAt(icon, px) {
+    if (!Array.isArray(icon)) return icon;
+    let best = icon[0] || null;
+    for (const c of icon) if (c.width >= px) best = c;
+    return best;
   }
   const CINZEL = '"EM Cinzel", Cinzel, Georgia, serif';
   const OUTFIT = '"EM Outfit", Outfit, system-ui, sans-serif';
@@ -579,7 +630,8 @@ Photo: {0}
     g.save();
     g.fillStyle = 'rgba(8,6,20,.55)'; g.strokeStyle = 'rgba(255,210,122,.35)'; g.lineWidth = k;
     roundRect(g, x, y, b.w, b.h, 14 * k); g.fill(); g.stroke();
-    if (icon) { try { g.drawImage(icon, x + 6 * k, y + 9 * k, 34 * k, 34 * k); } catch (e) { /* not drawable */ } }
+    const ic = icon ? iconAt(icon, 34 * k) : null;
+    if (ic) { try { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low'; g.drawImage(ic, x + 6 * k, y + 9 * k, 34 * k, 34 * k); } catch (e) { /* not drawable */ } }
     g.textBaseline = 'alphabetic'; g.textAlign = 'left';
     const tx = x + 48 * k;
     g.fillStyle = '#ffd77e'; g.font = `700 ${13 * k}px ${CINZEL}`; g.fillText('Light Up the Skies', tx, y + 18 * k);
@@ -603,7 +655,13 @@ Photo: {0}
   }
   let iconCache = null;
   markAssets().then((a) => { iconCache = a.icon; }).catch(() => { /* none */ });
-  // EM.mark.draw: one mark at a corner. alpha < 1 draws it on its own layer first, so overlaps stay at that alpha.
+  // EM.mark.draw: one mark at a corner, always drawn on its own small layer and pasted with one drawImage (alpha < 1:
+  // at that alpha, so overlaps stay at it). Nothing else is drawn on the caller's canvas: in the Android WebView on
+  // ANGLE/SwiftShader, filling or stroking the plate's rounded path straight on a big GPU canvas cleared everything
+  // drawn there before (Free stills black but for the mark, the start of Free reveals black); a drawImage does not.
+  // The layer is drawn in device pixels at the mark's own fraction of a pixel and pasted at whole ones with no
+  // transform, so the mark is not resampled: the same pixels as drawing it straight on. (A caller's transform that turns
+  // or mirrors: the layer in the caller's units, pasted through it.)
   function markDraw(g, w, h, o) {
     o = o || {};
     const kind = o.kind === 'credit' ? 'credit' : 'brand';
@@ -616,15 +674,20 @@ Photo: {0}
     const box = kind === 'brand' ? brandBox(g, k) : creditBox(g, k, name);
     const x = corner === 'br' ? w - pad - box.w : pad, y = h - pad - bottom - box.h;
     const icon = o.icon || iconCache;
-    if (alpha >= 1) {
-      if (kind === 'brand') drawBrandAt(g, x, y, k, icon); else drawCreditAt(g, x, y, k, box);
-    } else {
-      const m = Math.ceil(2 * k) + 2, lw = Math.ceil(box.w) + 2 * m, lh = Math.ceil(box.h) + 2 * m;
-      const layer = htmlCanvas(lw, lh), lg = layer.getContext('2d');
-      if (kind === 'brand') drawBrandAt(lg, m, m, k, icon); else drawCreditAt(lg, m, m, k, box);
-      g.save(); g.globalAlpha = alpha; g.drawImage(layer, x - m, y - m); g.restore();
-      layer.width = layer.height = 0;
-    }
+    const t = typeof g.getTransform === 'function' ? g.getTransform() : null;
+    const flat = !!t && t.b === 0 && t.c === 0 && t.a > 0 && t.d > 0;
+    const sx = flat ? t.a : 1, sy = flat ? t.d : 1, ex = flat ? t.e : 0, ey = flat ? t.f : 0;
+    const m = Math.ceil(2 * k * Math.max(sx, sy)) + 2; // room for the plate's line and the credit's outline
+    const lx = Math.floor(sx * x + ex) - m, ly = Math.floor(sy * y + ey) - m;
+    const layer = htmlCanvas(Math.ceil(sx * (x + box.w) + ex) + m - lx, Math.ceil(sy * (y + box.h) + ey) + m - ly), lg = layer.getContext('2d');
+    lg.setTransform(sx, 0, 0, sy, ex - lx, ey - ly);
+    if (kind === 'brand') drawBrandAt(lg, x, y, k, icon); else drawCreditAt(lg, x, y, k, box);
+    g.save();
+    if (flat) g.setTransform(1, 0, 0, 1, 0, 0);
+    if (alpha < 1) g.globalAlpha = alpha;
+    g.drawImage(layer, lx, ly);
+    g.restore();
+    layer.width = layer.height = 0;
     return { x, y, w: box.w, h: box.h, corner };
   }
   function needsMark(m) { return !!m && (m.plan === 'free' || !!cleanCredit(m.credit)); }
@@ -675,9 +738,19 @@ Photo: {0}
   }
 
   // ---------- EM.image ----------
+  // opts.crop {x, y, s}: null/undefined for none; anything else must be finite fractions (x, y in 0..1, s in (0, 1]).
+  function cropOf(c) {
+    if (c == null) return null;
+    const x = c && +c.x, y = c && +c.y, s = c && (c.s == null ? 1 : +c.s);
+    if (!(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(s)) || x < 0 || x > 1 || y < 0 || y > 1 || !(s > 0) || s > 1) {
+      throw err('BAD_ARG', 'crop needs {x, y, s} as fractions of the picture');
+    }
+    return { x, y, s };
+  }
   async function imagePrepare(input, opts) {
     opts = opts || {};
     const kind = C.LIMITS[opts.kind] && opts.kind !== 'thumb' ? opts.kind : 'photo';
+    const crop = cropOf(opts.crop);
     const blob = asBlob(input);
     if (!blob.size) throw err('BAD_FILE', 'This picture is empty.');
     if (blob.size > MAX_IMAGE_BYTES) throw err('TOO_BIG', 'This picture is too large.');
@@ -687,7 +760,7 @@ Photo: {0}
     if (opts.worker !== false) {
       const sprite = opts.mark ? await markSprite(opts.mark, ref) : null;
       try {
-        const r = await viaWorker({ op: 'prepare', blob, kind, sprite }, sprite ? [sprite.bmp] : []);
+        const r = await viaWorker(crop ? { op: 'prepare', blob, kind, sprite, crop } : { op: 'prepare', blob, kind, sprite }, sprite ? [sprite.bmp] : []);
         imagePrepare.last = 'worker';
         return r;
       } catch (e) {
@@ -697,7 +770,7 @@ Photo: {0}
     }
     const sprite = opts.mark ? await markSprite(opts.mark, ref) : null;
     try {
-      const r = await C.prepare(blob, kind, sprite, mainEnv);
+      const r = await C.prepare(blob, kind, sprite, mainEnv, crop);
       imagePrepare.last = 'main';
       return r;
     } catch (e) {

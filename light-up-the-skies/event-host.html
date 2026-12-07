@@ -52,6 +52,11 @@
 
     <div class="eh-step" id="wTpl" data-step="1">
       <h2 class="eh-h2">What are you celebrating?</h2>
+      <!-- Photo Mosaic (es_cfg.mz): locked on when the wizard opens from the home tile (?kind=mosaic) -->
+      <div class="eh-card eh-mzswitch" id="wMzBox" hidden>
+        <label class="eh-toggle"><input id="wMz" type="checkbox"><span>Photo Mosaic</span></label>
+        <p class="eh-muted eh-small">Guests’ photos become one big picture</p>
+      </div>
       <div class="eh-tpls" id="tplList" role="radiogroup" aria-label="What are you celebrating?">
         <h3 class="eh-tpl-group">Everyday</h3>
         <button class="eh-tpl" type="button" role="radio" aria-checked="false" data-tpl="birthday"><span class="eh-tpl-ico" aria-hidden="true">🎂</span><b>Birthday</b></button>
@@ -74,6 +79,18 @@
         <button class="eh-tpl" type="button" role="radio" aria-checked="false" data-tpl="fathersday"><span class="eh-tpl-ico" aria-hidden="true">👔</span><b>Father's Day</b></button>
         <button class="eh-tpl" type="button" role="radio" aria-checked="false" data-tpl="diwali"><span class="eh-tpl-ico" aria-hidden="true">🪔</span><b>Diwali</b></button>
       </div>
+      <!-- the Photo Mosaic occasions: each picks an existing template (data-mz), never a new one; only one list shows -->
+      <div class="eh-tpls" id="mzTplList" role="radiogroup" aria-label="What are you celebrating?" hidden>
+        <button class="eh-tpl" type="button" role="radio" aria-checked="false" data-mz="wedding" data-chip="wedding"><span class="eh-tpl-ico" aria-hidden="true">💍</span><b>Wedding</b></button>
+        <button class="eh-tpl" type="button" role="radio" aria-checked="false" data-mz="corporate" data-chip="office"><span class="eh-tpl-ico" aria-hidden="true">🏢</span><b>Office</b></button>
+        <button class="eh-tpl" type="button" role="radio" aria-checked="false" data-mz="birthday" data-chip="birthday"><span class="eh-tpl-ico" aria-hidden="true">🎂</span><b>Birthday</b></button>
+        <button class="eh-tpl" type="button" role="radio" aria-checked="false" data-mz="anniversary" data-chip="anniversary"><span class="eh-tpl-ico" aria-hidden="true">💞</span><b>Anniversary</b></button>
+        <button class="eh-tpl" type="button" role="radio" aria-checked="false" data-mz="diwali" data-chip="diwali"><span class="eh-tpl-ico" aria-hidden="true">🪔</span><b>Diwali</b></button>
+        <button class="eh-tpl" type="button" role="radio" aria-checked="false" data-mz="party" data-chip="fans"><span class="eh-tpl-ico" aria-hidden="true">📣</span><b>Fans</b></button>
+        <button class="eh-tpl" type="button" role="radio" aria-checked="false" data-mz="party" data-chip="college"><span class="eh-tpl-ico" aria-hidden="true">🎓</span><b>College</b></button>
+        <button class="eh-tpl" type="button" role="radio" aria-checked="false" data-mz="party" data-chip="festival"><span class="eh-tpl-ico" aria-hidden="true">🎉</span><b>Festival</b></button>
+        <button class="eh-tpl" type="button" role="radio" aria-checked="false" data-mz="party" data-chip="other"><span class="eh-tpl-ico" aria-hidden="true">✨</span><b>Other</b></button>
+      </div>
     </div>
 
     <div class="eh-step" id="wDetails" data-step="2" hidden>
@@ -89,6 +106,47 @@
         <ul class="eh-fns" id="wFns"></ul>
         <button class="eh-btn" id="wFnAdd" type="button">Add a function</button>
       </div>
+    </div>
+
+    <!-- Photo Mosaic only (event-mosaic-host.js): the picture the guests' photos fill in -->
+    <div class="eh-step" id="wPic" hidden>
+      <h2 class="eh-h2">Picture</h2>
+      <p class="eh-muted">Guests’ photos fill in this picture on the big screen.</p>
+      <div class="eh-chips" id="mzSrc" role="radiogroup" aria-label="Picture">
+        <button class="eh-chipbtn" type="button" role="radio" aria-checked="true" data-src="photo">Photo</button>
+        <button class="eh-chipbtn" type="button" role="radio" aria-checked="false" data-src="logo">Logo</button>
+        <button class="eh-chipbtn" type="button" role="radio" aria-checked="false" data-src="tpl">Template</button>
+      </div>
+      <div id="mzFileBox">
+        <div class="eh-row wrap">
+          <label class="es-btn ghost"><input type="file" class="es-file" id="mzCam" accept="image/*" capture="environment">Take a photo</label>
+          <label class="es-btn ghost"><input type="file" class="es-file" id="mzGal" accept="image/*">Choose from gallery</label>
+        </div>
+        <label class="eh-field eh-mzbg" id="mzBgBox"><span>Background colour</span><input type="color" id="mzBg" value="#0b1035"></label>
+      </div>
+      <div id="mzTplBox" hidden>
+        <div class="eh-chips" id="mzTpls" role="radiogroup" aria-label="Template">
+          <button class="eh-chipbtn" type="button" role="radio" aria-checked="false" data-art="heart">Heart</button>
+          <button class="eh-chipbtn" type="button" role="radio" aria-checked="false" data-art="rings">Rings</button>
+          <button class="eh-chipbtn" type="button" role="radio" aria-checked="false" data-art="diya">Diya</button>
+          <button class="eh-chipbtn" type="button" role="radio" aria-checked="false" data-art="text">Text art</button>
+        </div>
+        <label class="eh-field" id="mzTextBox" hidden><span>Your words</span><input id="mzText" type="text" maxlength="24" autocomplete="off" data-no-i18n></label>
+      </div>
+      <div class="eh-seg eh-mzseg" id="mzAspect" role="radiogroup" aria-label="Shape">
+        <button type="button" role="radio" aria-checked="true" data-portrait="0">16:9 TV</button>
+        <button type="button" role="radio" aria-checked="false" data-portrait="1">9:16 phone</button>
+      </div>
+      <div class="eh-mzframe"><canvas class="eh-mzcanvas" id="mzCrop" width="640" height="360" role="img" aria-label="Your picture"></canvas></div>
+      <label class="eh-field" id="mzZoomBox" hidden><span>Zoom (drag the picture to move it)</span><input id="mzZoom" type="range" min="0" max="100" step="1" value="0"></label>
+      <p class="eh-mzwarn" id="mzWarn" role="status" aria-live="polite"></p>
+      <div class="eh-row wrap">
+        <button class="eh-btn" id="mzBoost" type="button" aria-pressed="false" disabled>Boost contrast</button>
+        <button class="eh-btn" id="mzBack" type="button" aria-pressed="false" disabled>Add background</button>
+      </div>
+      <h3>Preview</h3>
+      <p class="eh-muted eh-small">The big screen before the first photo</p>
+      <div class="eh-mzframe"><canvas class="eh-mzcanvas" id="mzPrev" width="640" height="360" role="img" aria-label="Preview"></canvas></div>
     </div>
 
     <div class="eh-step" id="wTime" data-step="3" hidden>
@@ -108,6 +166,8 @@
     <div class="eh-step" id="wPrivacy" data-step="5" hidden>
       <h2 class="eh-h2">Privacy</h2>
       <label class="eh-toggle"><input id="wApprove" type="checkbox"><span>Check photos before they show</span></label>
+      <p class="eh-muted" id="wMzNote" hidden>There is no automatic check for faces or nudity. Keep approval on for public events.</p>
+      <label class="eh-toggle" id="wMzSelfBox" hidden><input id="wMzSelf" type="checkbox" checked><span>Use check-in selfies as tiles</span></label>
       <label class="eh-field"><span>Contact for photo removal</span><input id="wContact" type="text" maxlength="80" autocomplete="email" placeholder="A phone number or email guests can use"></label>
       <label class="eh-field"><span>Note for guests (optional)</span><textarea id="wNote" maxlength="300" rows="3"></textarea></label>
       <div id="wDpBox" hidden>
@@ -128,9 +188,16 @@
           <button class="es-btn" id="wKeySaved" type="button">I've saved it</button>
         </div>
       </div>
+      <div class="eh-card" id="wMzDone" hidden>
+        <h3>Scan to add your photo to the picture</h3>
+        <p>Put the table cards out: guests scan the QR code and their photos become tiles in the picture.</p>
+        <p class="eh-live" id="wMzMsg" role="status"></p>
+        <button class="es-btn" id="wMzPrint" type="button">Print table cards</button>
+      </div>
       <div class="eh-card">
         <h3>Watch your event wall</h3>
-        <p>Guests' photos and wishes appear on the wall as they arrive.</p>
+        <p id="wWallTxt">Guests' photos and wishes appear on the wall as they arrive.</p>
+        <p id="wWallMz" hidden>Guests’ photos fill in the picture on the big screen as they arrive.</p>
         <div class="eh-row wrap">
           <button class="es-btn" id="wWallHere" type="button">Watch on this phone</button>
           <button class="es-btn ghost" id="wWallOut" type="button">Open in browser</button>
@@ -205,8 +272,28 @@
       </section>
     </div>
 
-    <!-- ---------- Live: announcements, challenge, poll, disposable camera, finale ---------- -->
+    <!-- ---------- Live: the Photo Mosaic (its events only), announcements, challenge, poll, disposable camera, finale ---------- -->
     <div class="eh-panel" id="pLive" role="tabpanel" aria-labelledby="t-live" hidden>
+      <section class="eh-card eh-mz" id="mzBox" hidden>
+        <h3>Photo Mosaic</h3>
+        <button class="eh-mzart" id="mzArt" type="button" aria-label="Explore the picture"><canvas id="mzArtC" width="320" height="180"></canvas></button>
+        <p class="eh-counts" id="mzFill"></p>
+        <p class="eh-mzband" id="mzBand"></p>
+        <p class="eh-muted" id="mzRead"></p>
+        <p class="eh-muted" id="mzFull" hidden></p>
+        <p class="eh-live" id="mzLead" role="status"></p>
+        <p class="eh-live" id="mzRev"></p>
+        <div class="eh-row wrap">
+          <button class="es-btn" id="mzReveal" type="button">Reveal the picture</button>
+          <button class="es-btn ghost" id="mzComplete" type="button">Complete the art</button>
+          <button class="es-btn ghost" id="mzSend" type="button" hidden>Send the picture now</button>
+        </div>
+        <div class="eh-row wrap">
+          <button class="es-btn ghost" id="mzExplore" type="button">Explore the picture</button>
+          <button class="es-btn ghost" id="mzSave" type="button">Save picture</button>
+        </div>
+        <p class="eh-muted eh-small">Reveal at peak attendance, not as guests leave.</p>
+      </section>
       <section class="eh-card">
         <h3>Announcements</h3>
         <label class="eh-field"><span>Text</span><input id="annText" type="text" maxlength="120" placeholder="Varmala in 10 minutes"></label>
@@ -463,6 +550,17 @@
 
     <!-- ---------- Downloads ---------- -->
     <div class="eh-panel" id="pDownloads" role="tabpanel" aria-labelledby="t-downloads" hidden>
+      <section class="eh-card" id="dlMzBox" hidden>
+        <h3>Photo Mosaic</h3>
+        <p class="eh-muted" id="dlMzFree" hidden>Free events get the Light Up the Skies mark on the picture and the video.</p>
+        <button class="es-btn" id="dlMzStill" type="button">Save the picture</button>
+        <h4>Reveal video (about 10 s)</h4>
+        <div class="eh-row wrap">
+          <button class="es-btn" id="dlMzV916" type="button">Vertical (WhatsApp status)</button>
+          <button class="es-btn ghost" id="dlMzV169" type="button">Wide (TV)</button>
+        </div>
+        <p class="eh-muted eh-small">The video uses the music and the calmer fireworks picked for the best-of video below.</p>
+      </section>
       <section class="eh-card">
         <h3>Best-of video (about 60 s)</h3>
         <div id="vidHere"></div>
@@ -590,6 +688,7 @@
         <label class="eh-field"><span>Guest count limit</span><input id="sMl" type="number" min="1" step="1" inputmode="numeric"></label>
         <p class="eh-muted" id="sMlHint"></p>
         <label class="eh-field"><span>Wishes per guest</span><select id="sWp"></select></label>
+        <label class="eh-field" id="sPnBox"><span>Photos per guest</span><select id="sPn"></select></label>
         <label class="eh-field" id="sVnBox"><span>Videos per guest</span><select id="sVn"></select></label>
         <label class="eh-field"><span>Contact for photo removal</span><input id="sContact" type="text" maxlength="80" placeholder="A phone number or email guests can use"></label>
         <label class="eh-field"><span>Note for guests (optional)</span><textarea id="sNote" maxlength="300" rows="3"></textarea></label>
@@ -601,6 +700,14 @@
         <label class="eh-toggle"><input id="sDl" type="checkbox"><span>Guests can download photos</span></label>
         <label class="eh-toggle"><input id="sVp" type="checkbox"><span>Videos play in the gallery</span></label>
         <label class="eh-toggle"><input id="sRx" type="checkbox"><span>Reactions</span></label>
+        <!-- Photo Mosaic events only (events/{code}.mz): selfie tiles, colour match, and the size before the first photo -->
+        <div id="sMzBox" hidden>
+          <h3>Photo Mosaic</h3>
+          <label class="eh-toggle"><input id="sMzSelf" type="checkbox"><span>Use check-in selfies as tiles</span></label>
+          <label class="eh-field"><span>Colour match</span><select id="sMzTint"><option value="0">Off (true mosaic)</option><option value="1">Light</option><option value="2">Strong</option></select></label>
+          <label class="eh-field"><span>Mosaic size</span><select id="sMzGrid"></select></label>
+          <p class="eh-muted eh-small" id="sMzGridNote">The size is fixed once the first photo is in the picture.</p>
+        </div>
         <div class="eh-field" id="sLogoBox"><span>Your logo</span>
           <div class="eh-row wrap"><img class="eh-logo" id="sLogoImg" alt="Your logo" hidden><input id="sLogo" type="file" accept="image/png,image/jpeg,image/webp"><button class="eh-btn" id="sLogoDel" type="button">Remove the logo</button></div>
         </div>
@@ -646,6 +753,30 @@
     <div id="sheetBody"></div>
   </div>
 </div>
+<!-- the Photo Mosaic, full screen (event-mosaic-host.js explore): below the sheet, so its questions show over it -->
+<div class="eh-mzx" id="mzX" role="dialog" aria-modal="true" aria-labelledby="mzXTitle" hidden>
+  <div class="eh-mzx-top">
+    <h2 id="mzXTitle">Photo Mosaic</h2>
+    <button class="eh-icon" id="mzXOut" type="button" aria-label="Zoom out">−</button>
+    <button class="eh-icon" id="mzXIn" type="button" aria-label="Zoom in">+</button>
+    <button class="eh-icon" id="mzXClose" type="button" aria-label="Close">×</button>
+  </div>
+  <canvas class="eh-mzx-c" id="mzXC" tabindex="0" role="img" aria-label="The photo mosaic. Pinch or scroll to zoom, tap a photo to see it."></canvas>
+  <p class="eh-mzx-hint">Pinch or scroll to zoom. Tap a photo to see it.</p>
+  <div class="eh-mzx-card" id="mzXCard" hidden>
+    <img id="mzXImg" alt="" hidden>
+    <div class="eh-mzx-info">
+      <b id="mzXName" data-no-i18n></b>
+      <p id="mzXCap" data-no-i18n></p>
+      <small class="eh-muted" id="mzXWhen" data-no-i18n></small>
+    </div>
+    <div class="eh-row wrap">
+      <button class="eh-btn" id="mzXAll" type="button" aria-pressed="false">Show all copies</button>
+      <button class="eh-btn" id="mzXHide" type="button">Hide</button>
+      <button class="eh-btn" id="mzXCardX" type="button">Close</button>
+    </div>
+  </div>
+</div>
 <div class="eh-toast" id="toast" role="status" aria-live="polite" hidden><span id="toastText"></span><button class="eh-btn" id="toastAct" type="button" hidden></button></div>
 
 <script src="event-config.js"></script>
@@ -653,6 +784,9 @@
 <script src="i18n.js"></script>
 <script src="event-sky.js"></script>
 <script src="event-media.js"></script>
+<script src="event-mosaic.js"></script>
+<script src="event-mosaic-view.js"></script>
+<script src="event-mosaic-host.js"></script>
 <script src="event-zip.js"></script>
 <script src="event-pdf.js"></script>
 <script src="event-mp4.js"></script>

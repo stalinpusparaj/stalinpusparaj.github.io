@@ -6,5 +6,9 @@
   "notifyAsk": true,
   "promptsPerSession": 1,
   "promptsPerDay": 2,
-  "promptQuietSecs": 90
+  "promptQuietSecs": 90,
+  "giftByWin": true,
+  "nysky": true,
+  "recap": true,
+  "seasonFirst": true
 }

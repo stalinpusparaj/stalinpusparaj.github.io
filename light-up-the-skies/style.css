@@ -378,7 +378,7 @@ body.native-capture button { visibility: hidden !important; pointer-events: none
 }
 .finale-btn:active { transform: scale(.95); }
 .finale-btn:disabled { filter: grayscale(.6) brightness(.7); }
-.tap-sky[aria-pressed="false"]:not(.locked) { filter: saturate(.35) brightness(.8); }
+.tap-sky[aria-pressed="false"] { filter: saturate(.35) brightness(.8); }
 /* Ground: Premium "Burst all"; free players see it with a crown, and it opens Premium */
 /* AR is Premium: a small crown on the AR buttons for free players */
 /* The Premium crown: a jewelled gold crown (assets/premium/crown.svg) on the corner of every Premium control a free player sees */
@@ -387,8 +387,8 @@ body.native-capture button { visibility: hidden !important; pointer-events: none
 .crown-ico { display: inline-block; flex: none; width: 1.3em; height: 1.15em; margin-right: .4em; vertical-align: -.22em; background: var(--crown-badge); filter: drop-shadow(0 0 3px rgba(255, 190, 60, .7)); }
 .premium-crown .crown-ico, #storePremium > i .crown-ico { width: 24px; height: 21px; margin: 0; }
 .side-btn.crown > i .crown-ico { width: 30px; height: 26px; margin: 0; }
-#btnAR.locked, #setAR.locked, .tap-sky.locked, .burst-all.locked, .fill-btn.locked, #viewToggle [data-view="3d"].premium-lock { position: relative; overflow: visible; }
-#btnAR.locked::before, #setAR.locked::after, .tap-sky.locked::before, .burst-all.locked::before, .fill-btn.locked::before, #viewToggle [data-view="3d"].premium-lock::after {
+#btnAR.locked, #setAR.locked, .burst-all.locked, .fill-btn.locked, #viewToggle [data-view="3d"].premium-lock { position: relative; overflow: visible; }
+#btnAR.locked::before, #setAR.locked::after, .burst-all.locked::before, .fill-btn.locked::before, #viewToggle [data-view="3d"].premium-lock::after {
   content: ''; position: absolute; top: -9px; right: -7px; width: 22px; height: 19px; margin: 0;
   background: var(--crown-badge); filter: drop-shadow(0 0 4px rgba(255, 190, 60, .85)) drop-shadow(0 1px 1px rgba(0, 0, 0, .6));
   transform: rotate(14deg); pointer-events: none; z-index: 2;
@@ -949,6 +949,15 @@ body.kb-open .card-sheet .modal-head p { display: none; }
 /* ---------- Greeting actions ---------- */
 .g-actions { flex-direction: column; align-items: center; gap: 10px; }
 .g-save { width: min(320px, 100%); padding: 13px 22px; font-size: 1rem; }
+/* Send to <name>: a long name or a long language takes a second line (never a third) instead of running off a narrow phone */
+#btnSendCard, #btnShare { white-space: normal; line-height: 1.2; text-align: center; max-width: 100%; }
+.send-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; min-width: 0; }
+/* The end card is one button taller with Send, and it rises into the sky where the name burns: the pair is kept tight
+   (Save video keeps a full-size touch target) */
+#btnSendCard { padding-top: 8px; padding-bottom: 8px; min-height: 46px; }
+/* Save video under Send: the second button, quieter and a little lower than the first, close under it */
+#btnRecordCard.ghost { min-height: 44px; padding-top: 9px; padding-bottom: 9px; font-size: .92rem; }
+#btnSendCard:not([hidden]) + #btnRecordCard { margin-top: -4px; }
 .g-tools { display: flex; gap: 8px; justify-content: center; }
 .g-tool {
   display: flex; flex-direction: column; align-items: center; gap: 5px;
@@ -1643,6 +1652,7 @@ body.mode-spark .spark-close { display: flex; }
 .premium-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; font-size: .76rem; }
 .premium-links a, .premium-links button { color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
 .premium-links a:hover, .premium-links button:hover { color: var(--ink); }
+.set-link { display: inline-flex; align-items: center; min-height: var(--tap); font-size: .8rem; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
 .premium-links button:disabled { opacity: .5; }
 @media (max-width: 760px) {
   .premium-panel { align-items: flex-end; padding: 0; }
@@ -1800,6 +1810,21 @@ button.bcal-cell:hover { background: rgba(255, 210, 122, .1); }
 .row-avatar.fest .bcal-mark { position: static; font-size: 1.3rem; }
 .row-avatar.fest .bcal-mark.m-rangoli { width: 24px; height: 24px; }
 .bcal-day .sheet-row .row-text b { white-space: normal; }
+/* Remind me beside a festival (game.js occRemindButton): a bell, filled once the reminder is on. The line under the
+   list (and under Home's row) says when the phone would not show it. */
+.occ-remind { flex: none; color: var(--ink-2); }
+/* A festival's row has two buttons. They stay together and, where the phone is too narrow for name and buttons side by
+   side, drop under the name as a pair: the 44px bell must not squeeze the name to a letter or two (Telugu, Russian,
+   German and others at 360px). A person's row, with its one button, is as it was. */
+.bcal-day .sheet-row.has-remind { flex-wrap: wrap; }
+.bcal-day .sheet-row.has-remind .row-text { flex: 1 1 84px; }
+.bcal-day .sheet-row.has-remind .row-text b { overflow: visible; overflow-wrap: anywhere; }
+.row-acts { display: flex; align-items: center; gap: 8px; flex: none; max-width: 100%; margin-inline-start: auto; }
+.occ-remind[hidden] { display: none; }
+.occ-remind.on { color: var(--gold); background: rgba(255, 210, 122, .14); }
+.occ-remind.on svg { fill: currentColor; }
+.ho-note { font-size: .78rem; line-height: 1.35; color: var(--gold); }
+.ho-note[hidden] { display: none; }
 #bdayDayAdd { align-self: flex-start; }
 .bcal-up-row, .bcal-day .btn.small, #bdayDayAdd, #bdayImport .btn.small { min-height: var(--tap); }
 @media (min-width: 700px) { .bcal-day { align-items: center; } .bcal-day-box { border-radius: 22px; border-bottom: 1px solid rgba(255, 210, 122, .3); } }
@@ -1816,6 +1841,7 @@ html.tv .bcal-cell:focus, html.tv .bcal-up-row:focus { outline: 3px solid #fff3d
 .import-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .import-row label.btn { cursor: pointer; }
 .import-row .btn { white-space: normal; text-align: left; max-width: 100%; }
+.import-row > small { flex-basis: 100%; color: var(--ink-2); line-height: 1.45; }
 .import-panel { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: rgba(255, 255, 255, .05); border: 1px solid var(--line-2); }
 .import-panel > small { color: var(--ink-2); line-height: 1.45; }
 .import-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
@@ -2618,6 +2644,32 @@ body.rushing .gem-btn { opacity: .5; pointer-events: none; }
 .fest-days { list-style: none; display: flex; flex-direction: column; gap: 8px; margin: 0 0 14px; padding: 0; }
 .fest-day.done, .fest-day.missed { opacity: .55; }
 .fest-reward { flex: none; color: var(--gold); font-weight: 700; font-size: .875rem; white-space: nowrap; }
+/* The New Year sky (game.js skyPaint, paintSky): Home's row as the country's sky, and its sheet */
+.home-occasion.sky .ho-text, .home-occasion.sky #homeOccMark { cursor: pointer; }
+.home-occasion.sky .ho-text:focus-visible { outline: 3px solid #fff; outline-offset: 2px; border-radius: 6px; }
+.home-occasion .ho-flag { font-size: 1.35rem; line-height: 1; }
+.home-occasion .ho-actions .btn:disabled, #skyGo:disabled { opacity: .55; cursor: default; } /* (the counts being read; the minutes around midnight) */
+.sky-now { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 12px; border-radius: 18px; text-align: center;
+  background: radial-gradient(circle at 50% 0, rgba(255, 210, 122, .2), rgba(255, 95, 162, .06) 70%), rgba(255, 255, 255, .04); border: 1px solid var(--line-2); }
+.sky-big { font-family: Cinzel, Georgia, serif; font-size: 2.2rem; line-height: 1.1; color: #ffd77e; }
+.sky-now small { color: var(--ink-2); font-size: .9rem; }
+.sky-ask { margin: 2px 0 0; font-weight: 600; color: #fff1cf; overflow-wrap: anywhere; }
+.sky-ask:empty, .sky-lit:empty { display: none; }
+.sky-pick { display: flex; flex-direction: column; gap: 6px; font-size: .9rem; color: var(--ink-2); }
+.sky-pick[hidden] { display: none; }
+.sky-lamps { list-style: none; display: grid; grid-template-columns: repeat(10, 1fr); gap: 8px; margin: 0; padding: 0; }
+.sky-lamp { aspect-ratio: 1; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .05); }
+.sky-lamp.lit { border-color: #ffd67a; background: radial-gradient(circle, #fff3c4, #ffc24d 55%, #d9761c); box-shadow: 0 0 10px rgba(255, 196, 77, .7); }
+.sky-lamp.dark { background: rgba(0, 0, 0, .35); border-color: rgba(255, 255, 255, .08); }
+.sky-lamp.tonight:not(.lit) { border: 2px dashed #ffd67a; }
+.sky-lit { margin: -6px 0 0; text-align: center; color: var(--gold); font-weight: 600; font-size: .9rem; }
+.sky-how { margin: 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--ink-2); font-size: .86rem; line-height: 1.4; }
+.sky-board-head { margin: 4px 0 -6px; font-size: 1rem; }
+.sky-board { list-style: none; display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; }
+.sky-board[hidden], .sky-board-head[hidden] { display: none; }
+.sky-rank { flex: none; min-width: 1.6em; text-align: center; font-weight: 700; color: var(--gold); }
+.sky-row .row-avatar { background: rgba(255, 255, 255, .08); font-size: 1.3rem; }
+.sky-note { color: var(--ink-3); font-size: .78rem; line-height: 1.4; text-align: center; }
 .gift-next, .gift-saved { text-align: center; color: rgba(246, 242, 255, .8); font-size: .875rem; margin: 8px 0; }
 .gift-collect { width: 100%; margin-top: 12px; }
 
@@ -3127,8 +3179,8 @@ html[lang="ta"] .shell-chip > span:nth-child(2), html[lang="ta"] .shell-chip > s
 html.tv #btnAR, html.tv #btnFlip, html.tv #setAR, html.tv #arSafety,
 html.tv #btnPhoto, html.tv #btnRec, html.tv #btnShareShow, html.tv #btnFull, html.tv #setFull,
 html.tv [data-mode="spark"], html.tv #btnShapesOpen, html.tv #shapeStrip, html.tv #sparkFloat, html.tv .spark-tools, html.tv #btnSparkBurst,
-html.tv .photo-pick, html.tv .photo-pick + .help, html.tv #btnImportContacts,
-html.tv #rrSave, html.tv #btnRecordCard, html.tv #btnSaveTool, html.tv #btnShareJoy, html.tv #btnRushShare, html.tv #btnRushChallenge,
+html.tv .photo-pick, html.tv .photo-pick + .help,
+html.tv #rrSave, html.tv #btnSendCard, html.tv #btnRecordCard, html.tv #btnSaveTool, html.tv #btnShareJoy, html.tv #btnRushShare, html.tv #btnRushChallenge,
 html.tv #setShareApp { display: none !important; }
 /* Read from across the room: everything a size up. */
 html.tv { font-size: 112%; }
@@ -3218,7 +3270,7 @@ html.tv .diya-play .diya-tools, html.tv .rr-play .diya-tools { display: grid; gr
    (with the sparkler's holder) keeps the row. */
 .ground-tools { display: none !important; }
 
-/* Tap sky: a Premium chip in the scene bar, beside the 2D / 3D switch */
+/* Tap sky: a chip in the scene bar, beside the 2D / 3D switch */
 .scene-bar .tap-sky { padding: 6px 14px; border-radius: 99px; font-size: .8rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #ffe2a8; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .scene-bar .tap-sky[aria-pressed="true"] { color: #1c1004; background: linear-gradient(135deg, #ffe29a, var(--gold-2) 55%, var(--rose)); filter: none; }
 .scene-bar .tap-sky[hidden] { display: none; }
@@ -4412,7 +4464,7 @@ body.mela-watch .chor-marks, body.mela-watch .chor-mcv, body.mela-watch .chor-co
 .wall-posted p { margin: 0; font-weight: 800; color: #ffe2a8; }
 .wall-posted small { color: var(--ink-3); font-size: .75rem; }
 .wall-acts .wall-sky { padding: 0 10px; font-size: 1rem; }
-#btnRecordCard.done { background: var(--jn-case) !important; color: #7dffc0 !important; border: 1px solid var(--jn-rim) !important; box-shadow: var(--jn-shine) !important; min-height: 44px; font-size: .9rem; } #btnRecordCard.done .btn-ico { display: none; }
+#btnRecordCard.done, #btnSendCard.done { background: var(--jn-case) !important; color: #7dffc0 !important; border: 1px solid var(--jn-rim) !important; box-shadow: var(--jn-shine) !important; min-height: 44px; font-size: .9rem; } #btnRecordCard.done .btn-ico, #btnSendCard.done .btn-ico { display: none; }
 .wall-occ { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -4px; padding: 2px 4px; } .wall-occ::-webkit-scrollbar { display: none; } .wall-occ button { flex: none; min-height: 36px; padding: 0 12px; border-radius: 999px; font-size: .8rem; font-weight: 700; color: #ffe2a8; background: rgba(255, 255, 255, .06); border: 1px solid var(--jn-rim); } .wall-occ button[aria-pressed="true"] { color: #2a1404; background: var(--jn-gold); }
 body.card-mode .duel-champ { display: none !important; } /* the card show writes its heading there */
 .home-rival { display: block; margin: 6px auto 0; max-width: calc(100% - 24px); min-height: 34px; padding: 4px 14px; border-radius: 999px; font-weight: 700; font-size: .78rem; line-height: 1.3; color: #fff; background: linear-gradient(90deg, rgba(255, 90, 78, .35), rgba(255, 176, 70, .25)), var(--jn-case); border: 1px solid var(--jn-rim-2); } .home-rival[hidden] { display: none; }
@@ -4712,6 +4764,26 @@ body.live-sky .ui *, body.live-sky .bottom-ui * { pointer-events: none !importan
 .live-exit:hover, .live-exit:focus-visible { opacity: 1; }
 .live-veil { position: fixed; inset: 0; z-index: 35; background: #000; opacity: 0; pointer-events: none; transition: opacity 1.2s ease; }
 .live-veil.on { opacity: 1; }
+/* Live Sky, a first-time watcher: Light this sky yourself, low in the middle while the show plays, clear of the app's
+   mark in the bottom-left corner (.rec-mark, 14px up and about 48px tall on a free player's show) */
+.live-join { position: fixed; z-index: 41; left: 50%; bottom: calc(76px + var(--safe-b, 0px)); transform: translateX(-50%); max-width: calc(100% - 32px); white-space: normal; }
+.live-join[hidden] { display: none; }
+/* Live Sky's tap tabs: what a tap adds to the show (Auto: nothing, only watch). Low in the middle, over the app's mark in
+   the bottom-left corner; Light this sky yourself moves up over them. Quiet until touched, so the show stays the show. */
+.live-tabs { position: fixed; z-index: 41; left: 50%; bottom: calc(70px + var(--safe-b, 0px)); transform: translateX(-50%); display: flex; gap: 2px; padding: 3px;
+  border-radius: 999px; background: rgba(12, 8, 30, .55); border: 1px solid rgba(255, 214, 130, .28); opacity: .78; transition: opacity .3s; max-width: calc(100% - 24px); }
+.live-tabs:hover, .live-tabs:focus-within, .live-tabs:active { opacity: 1; }
+.live-tabs[hidden] { display: none; }
+.live-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 6px 12px; border-radius: 999px;
+  font-size: .8rem; font-weight: 600; color: rgba(255, 255, 255, .82); white-space: nowrap; }
+.live-tabs button[aria-selected="true"] { color: #1c1004; background: linear-gradient(135deg, #ffe29a, var(--gold-2) 55%, var(--rose)); }
+.live-tabs .tab-icon { transform: scale(.85); }
+body.live-tapping .live-join { bottom: calc(126px + var(--safe-b, 0px)); }
+/* While a tap fires, what floats over the sky lets the tap through: an achievement's tap-to-share toast and the caption
+   card (its own button still takes a tap), so firing at the sky never opens a share sheet by accident. */
+body.live-firing .toast.show[data-badge], body.live-firing .live-caption { pointer-events: none; }
+body.live-firing .live-cap-act { pointer-events: auto; }
+html.tv .live-tabs { display: none; }
 .live-gate { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; padding: 16px; background: rgba(4, 3, 12, .55); }
 .live-gate[hidden] { display: none; }
 .live-gate-box { width: min(360px, 100%); display: grid; gap: 10px; padding: 20px; border-radius: 22px; text-align: center;
@@ -4856,7 +4928,19 @@ html.android-webview body.live-sky:not(.native-capture) .rec-mark small { displa
 .live-show.premium-item img { filter: saturate(.75) brightness(.85); }
 .live-today { margin: 0 16px 6px; padding: 8px 12px; border-radius: 12px; font-size: .82rem; color: #ffd77e; background: rgba(255, 210, 122, .1); border: 1px dashed rgba(255, 210, 122, .45); }
 #liveLock { z-index: 72; }
+/* The day's gift on a show's end card (game.js liveGift): the amount, the day in a row, and tomorrow's gift under them.
+   With it the card is taller: on a phone held sideways it scrolls instead of running off the screen. */
+.live-gate { overflow-y: auto; }
+.live-gate-box .live-gift { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 2px 8px; margin: 0; padding: 8px 10px; border-radius: 14px; border: 1px solid rgba(255, 214, 130, .45); color: #fff4dc; background: rgba(255, 210, 122, .1); font-size: .9rem; line-height: 1.35; }
+.live-gate-box .live-gift[hidden], .live-gate-box .live-gift [hidden] { display: none; }
+.live-gate-box .live-gift b { display: inline-flex; gap: 4px; color: #ffd77e; font-size: 1.05rem; }
+.live-gate-box .live-gift small { flex: 1 1 100%; font-size: .8rem; color: var(--ink-2); }
 .live-offer { background: none; border: 0; color: #ffd77e; font-size: .82rem; text-decoration: underline; text-underline-offset: 3px; padding: 8px 4px; min-height: 44px; cursor: pointer; }
+/* The clean line (game.js cleanMoment), said after a free player's card, photo, video or wallpaper went out with the
+   mark. On a card's end card it floats just above the card, so Send, Save video and the card's words stay where they
+   are when it comes; in the wallpapers' sheet it is the last line, under the list. */
+.clean-line { position: absolute; left: 0; right: 0; bottom: 100%; width: max-content; max-width: 100%; margin: 0 auto 6px; padding: 6px 14px; border-radius: 99px; background: rgba(8, 6, 20, .62); text-decoration: none; }
+.clean-wall { align-self: center; }
 /* The live cards fit a 360px phone: the grid column can't grow past the screen, long translations wrap */
 .live-gate { grid-template-columns: minmax(0, 1fr); }
 .live-gate-box { box-sizing: border-box; justify-self: center; min-width: 0; max-width: 100%; }
@@ -4864,7 +4948,7 @@ html.android-webview body.live-sky:not(.native-capture) .rec-mark small { displa
 
 /* ---------- Premium theme pass ---------- */
 /* One PRO crown everywhere: a little larger, tucked inside the button corner so it never hangs off the edge */
-#btnAR.locked::before, #setAR.locked::after, .tap-sky.locked::before, .burst-all.locked::before, .fill-btn.locked::before, #viewToggle [data-view="3d"].premium-lock::after { top: -6px; right: -4px; width: 20px; height: 17px; transform: rotate(10deg); }
+#btnAR.locked::before, #setAR.locked::after, .burst-all.locked::before, .fill-btn.locked::before, #viewToggle [data-view="3d"].premium-lock::after { top: -6px; right: -4px; width: 20px; height: 17px; transform: rotate(10deg); }
 /* Locked light shows: a jewelled gold chip, not a flat pill */
 .live-show .live-lock { background: linear-gradient(180deg, #fff0b8, var(--gold) 45%, var(--gold-2)); color: #3a1e00; border: 1px solid #fff1c4; box-shadow: 0 0 10px rgba(255, 196, 80, .45), inset 0 1px 0 rgba(255, 255, 255, .6); letter-spacing: .02em; }
 #liveLock .premium-cta, #liveLock button { min-height: 44px; border-radius: 99px; }
@@ -4982,6 +5066,8 @@ html.android-webview body.live-sky:not(.native-capture) .rec-mark small { displa
 .coach.spot .coach-ring { border-style: dashed; border-radius: 28px; box-shadow: 0 0 0 9999px rgba(4, 2, 12, .28), 0 0 18px 2px rgba(255, 211, 107, .55); }
 .coach-finger { position: absolute; inset-inline-end: -10px; bottom: -26px; font-size: 34px; font-style: normal; filter: drop-shadow(0 2px 6px #000); animation: coachTap 1.4s ease-in-out infinite; }
 .coach.spot .coach-finger { inset-inline-end: auto; left: 30%; bottom: 30%; animation: coachTrace 2.2s ease-in-out infinite; }
+/* Tap anywhere in the sky: the finger taps in the middle of the ring */
+.coach.spot.taps .coach-finger { left: 46%; bottom: 34%; animation: coachTap 1.4s ease-in-out infinite; }
 .coach.tv .coach-finger { display: none; }
 .coach-label { position: fixed; left: 16px; right: 16px; margin: 0 auto; max-width: 340px; padding: 12px 16px 4px; border-radius: 16px; text-align: center; color: #fff7e0; background: rgba(20, 12, 34, .92); border: 1px solid rgba(255, 211, 107, .55); box-shadow: 0 8px 30px rgba(0, 0, 0, .5); box-sizing: border-box; }
 .coach-text { margin: 0; font: 700 1rem/1.35 Outfit, system-ui, sans-serif; }
@@ -5398,10 +5484,8 @@ body.gears-open:not(.gears-launch) :is(#sky, #flightClouds, #moon, #fx, #city, #
 .rack-tile > span:nth-child(2) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rack-load .ico { border-style: solid; background: linear-gradient(180deg, rgba(255, 210, 122, .24), rgba(255, 210, 122, .08)); }
 .rack-add .ico { color: var(--ink-3, #aaa); border-color: rgba(255, 255, 255, .28); background: none; }
-.rack-lock { color: rgba(255, 255, 255, .72); }
-.rack-lock .ico { border-color: rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .05); font-size: 1.1rem; }
 .shell-chip.rack-guest .ico { outline: 1.5px dashed rgba(255, 210, 122, .7); outline-offset: -2px; }
-@media (max-width: 760px) { .rack-tile { width: 66px; } .rack-tile .ico { height: 50px; } .rack-load { width: 54px; } .rack-lock, .rack-add { width: 56px; } }
+@media (max-width: 760px) { .rack-tile { width: 66px; } .rack-tile .ico { height: 50px; } .rack-load { width: 54px; } .rack-add { width: 56px; } }
 
 .load-body { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: hidden; }
 .load-tray { flex: none; display: grid; gap: 8px; }
@@ -5415,15 +5499,9 @@ body.gears-open:not(.gears-launch) :is(#sky, #flightClouds, #moon, #fx, #city, #
 .load-slot i { position: absolute; top: -5px; right: -5px; width: 16px; height: 16px; border-radius: 50%; background: #1b1540; border: 1px solid var(--gold); font: 700 .75rem/13px Outfit, system-ui, sans-serif; text-align: center; }
 .load-slots { padding-top: 5px; padding-right: 5px; margin-top: -5px; }
 .load-slot.empty { border: 1.5px dashed rgba(255, 255, 255, .35); background: none; color: rgba(255, 255, 255, .55); font-size: 1.1rem; cursor: default; }
-.load-slot.shut { border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .05); font-size: .7rem; line-height: 1.1; }
-.load-slot.shut:not(:disabled) { border-color: rgba(255, 210, 122, .6); }
-.load-slot.shut:disabled { opacity: .55; cursor: default; }
-.load-slot.shut small { font-size: .625rem; font-weight: 600; }
 .load-offer { flex: none; display: grid; gap: 8px; padding: 10px 12px; border: 1px solid rgba(255, 210, 122, .4); border-radius: 14px; background: rgba(255, 210, 122, .09); }
 .load-offer[hidden] { display: none; }
 .load-offer p { margin: 0; font-size: .8125rem; }
-.load-offer > div { display: flex; gap: 8px; flex-wrap: wrap; }
-.load-offer .btn { flex: 1 1 0; min-width: 120px; min-height: 40px; padding: 8px 10px; font-size: .8125rem; white-space: nowrap; }
 .load-filters { flex: none; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .load-filters::-webkit-scrollbar { display: none; }
 .load-filters .chip { flex: none; }
@@ -5710,6 +5788,12 @@ body.countdown-on #btnShareShow, body.countdown-on #btnRec { display: none; }
 @keyframes esGlow { from { filter: brightness(1) saturate(1); } to { filter: brightness(1.18) saturate(1.25); } }
 @media (prefers-reduced-motion: reduce) { #btnEventSky .es-live i, #btnEventSky .tile-art::after, #btnEventSky .tile-art img { animation: none; } }
 
+/* ---------- Photo Mosaic Wall tile (event-sky-boot.js): its heart of photo tiles brightens slowly, like the wall's reveal pulse ---------- */
+#btnMosaic .tile-art { position: relative; overflow: hidden; }
+#btnMosaic .tile-art img { animation: mzPulse 3.2s ease-in-out infinite; }
+@keyframes mzPulse { 0%, 100% { filter: brightness(1) saturate(1); } 50% { filter: brightness(1.16) saturate(1.3); } }
+@media (prefers-reduced-motion: reduce) { #btnMosaic .tile-art img { animation: none; } }
+
 /* For business (game.js biz): goals, example games, the details form, services and the ₹999 concept */
 .biz-body { display: grid; gap: 12px; align-content: start; }
 .biz-ico { display: grid; place-items: center; font-size: 1.7rem; }
@@ -5765,3 +5849,60 @@ body.countdown-on #btnShareShow, body.countdown-on #btnRec { display: none; }
 .grat-share .btn, .grat-actions .btn { min-width: 0; white-space: normal; line-height: 1.2; }
 #gratModal .card-head p.grat-tagline { font-style: italic; color: var(--gold); opacity: 1; }
 .grat-intro { margin: 0 0 10px; font-size: .9rem; opacity: .85; }
+
+/* Your 2026 Sky (game.js recap): a full-screen story over fireworks (above sheets, under the toast), its picture to
+   share, its one invitation on Home, and its rows at the top of My sky (.tl-recap) and of the home menu (.hm-recap). */
+.recap { position: fixed; inset: 0; z-index: 78; display: flex; flex-direction: column; height: var(--app-h); color: #fff; overflow: hidden;
+  background: radial-gradient(130% 80% at 50% 0%, #2c2068 0%, #130f38 55%, #05051a 100%); touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.recap-sky { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.recap-bars { position: relative; display: flex; gap: 4px; padding-block: calc(12px + var(--safe-t)) 0; padding-inline: 14px 62px; }
+.recap-bars i { flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .25); transition: background .3s; }
+.recap-bars i.on { background: var(--gold); }
+.recap-x { position: absolute; top: calc(2px + var(--safe-t)); inset-inline-end: 6px; z-index: 2; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; }
+.recap-x svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; }
+.recap-x:focus-visible, .recap-skip:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.recap-stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: 10px 22px; text-align: center; overflow-wrap: anywhere; }
+.recap-big { font-size: 3.4rem; line-height: 1; animation: recapIn .5s both; }
+.recap-name { font-weight: 700; font-size: 1.15rem; color: #fff; }
+.recap-title { font-family: var(--display); font-weight: 700; font-size: clamp(1.6rem, 8.4vw, 2.6rem); line-height: 1.15; color: var(--gold); text-shadow: 0 0 24px rgba(255, 190, 90, .45); animation: recapIn .5s .1s both; }
+.recap-line { font-size: clamp(1.35rem, 7vw, 2rem); }
+.recap-sub { font-size: 1.02rem; line-height: 1.4; color: var(--ink); max-width: 30ch; animation: recapIn .5s .25s both; }
+.recap-since { font-size: .92rem; color: var(--ink-2); max-width: 32ch; animation: recapIn .5s .4s both; }
+.recap-kicker { font-size: .76rem; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); }
+.recap-facts { list-style: none; display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 340px; }
+.recap-facts li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 14px; padding: 12px 16px; border-radius: 18px; text-align: start;
+  background: rgba(10, 8, 30, .55); border: 1px solid rgba(255, 210, 122, .32); animation: recapIn .5s both; }
+.recap-facts li:nth-child(2) { animation-delay: .3s; }
+.recap-facts li:nth-child(3) { animation-delay: .6s; }
+.recap-ico { grid-row: span 2; font-size: 2rem; line-height: 1; }
+.recap-facts b { min-width: 0; font-family: var(--display); font-size: clamp(1.5rem, 8vw, 2.1rem); line-height: 1.1; color: var(--gold); }
+.recap-facts small { min-width: 0; font-size: .95rem; line-height: 1.25; color: var(--ink); }
+.recap-facts li.wide b { font-size: clamp(1.1rem, 5.6vw, 1.45rem); }
+.recap-card { display: block; height: min(54vh, calc(var(--app-h) - 230px)); width: auto; max-width: 100%; aspect-ratio: 9 / 16; border-radius: 16px; object-fit: contain;
+  background: rgba(255, 255, 255, .05); box-shadow: 0 18px 50px -12px #000, 0 0 0 1px rgba(255, 210, 122, .35); }
+.recap-card.wait { animation: recapWait 1.2s ease-in-out infinite alternate; }
+.recap-go { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; max-width: 340px; }
+.recap-go .btn { flex: 1 1 130px; min-width: 0; min-height: 48px; padding: 10px 14px; white-space: normal; line-height: 1.2; }
+.recap-go .btn:disabled { opacity: .5; }
+.recap-foot { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 0 14px calc(10px + var(--safe-b)); }
+.recap-hint { min-width: 0; font-size: .85rem; color: var(--ink-2); }
+.recap-skip { flex: none; min-height: 44px; padding: 8px 18px; border-radius: 999px; background: rgba(255, 255, 255, .08); border: 1px solid var(--line); font-weight: 600; }
+@keyframes recapIn { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes recapWait { from { opacity: .35; } to { opacity: .8; } }
+@media (prefers-reduced-motion: reduce) { .recap-big, .recap-title, .recap-sub, .recap-since, .recap-facts li { animation: none; } }
+.recap-ask { position: fixed; inset: 0; z-index: 78; display: grid; place-items: center; padding: 16px; background: rgba(4, 4, 16, .7); }
+.recap-ask-box { width: min(340px, 100%); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 22px 18px; border-radius: 24px; text-align: center;
+  background: linear-gradient(160deg, #2c2068, #120f33); border: 1px solid rgba(255, 210, 122, .45); box-shadow: 0 24px 60px -20px #000; overflow-wrap: anywhere; }
+.recap-ask-ico { font-size: 2.6rem; line-height: 1; }
+.recap-ask-box b { font-family: var(--display); font-size: 1.35rem; line-height: 1.2; color: var(--gold); }
+.recap-ask-box p { font-size: .95rem; line-height: 1.4; color: var(--ink); }
+.recap-ask-box .btn { width: 100%; min-height: 48px; white-space: normal; line-height: 1.2; }
+.tl-recap { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 16px; text-align: start; color: #fff; cursor: pointer;
+  background: linear-gradient(135deg, rgba(155, 107, 255, .28), rgba(255, 95, 162, .18)); border: 1px solid rgba(255, 210, 122, .5); }
+.tl-recap:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.tl-recap .tl-card-ico { font-size: 1.8rem; }
+.tl-recap span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tl-recap b { font-family: var(--display); font-size: 1.05rem; color: var(--gold); }
+.tl-recap small { font-size: .82rem; color: var(--ink-2); }
+.hm-recap .hm-ico { background: linear-gradient(135deg, #2c2068, #5a2a6e); }

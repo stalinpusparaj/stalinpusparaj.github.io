@@ -253,6 +253,10 @@
   // Gems come from the game's shared puzzle rule (LUTSGame.reward). The last 3 worlds are Premium; free players can play
   // their first 5 levels. Premium also opens every world now, gives unlimited hints and every past daily.
   const UNLOCK = 2 / 3, HINTS_A_DAY = 1, PREMIUM_WORLDS = 3, TASTER = 5, ARCHIVE_DAYS = 14;
+  const PER_WORLD = 100; // levels in a world of assets/rocket-rush/levels.json (tests/premium-moments-browser.cjs counts the file)
+  // The numbers the Premium page states about this game (game.js premiumFacts), from the lists and rules here.
+  api.facts = { levels: Object.keys(WORLDS).length * PER_WORLD, free: (Object.keys(WORLDS).length - PREMIUM_WORLDS) * PER_WORLD,
+    taster: PREMIUM_WORLDS * TASTER, hints: HINTS_A_DAY, archive: ARCHIVE_DAYS }; // (taster: the first levels of each Premium world, free to play)
   const TUTORIAL = [
     'Tap a rocket. It flies along its body and out the way its arrow points.',
     'A rocket flies only if its arrow’s lane is empty. A blocked tap burns a fuse.',
@@ -1271,6 +1275,8 @@
   api.open = open;
   api.close = close;
   api.run = () => run;
+  // Today's puzzle solved (Home's Play row: its Today badge and its place, home-focus.js).
+  api.playedToday = () => !!load().daily[today()];
   api.tap = tap;
   // The home tile: today's board and the stars so far.
   function tile() {

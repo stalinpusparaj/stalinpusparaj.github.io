@@ -190,6 +190,7 @@
   // Gems come from the game's shared puzzle rule (LUTSGame.reward). The last 3 chapters (8×8) are Premium; free players
   // can play their first 5 levels. Premium also opens every chapter now, gives unlimited hints and every past daily.
   const UNLOCK = 2 / 3, HINTS_A_DAY = 1, PREMIUM_CHAPTERS = 3, TASTER = 5, ARCHIVE_DAYS = 14;
+  const PER_CHAPTER = 100; // levels in a chapter of assets/diya-path/levels.json (tests/premium-moments-browser.cjs counts the file)
   const TUTORIAL = [
     'Drag from a diya to the diya of the same colour.',
     'Paths can’t cross. Fill every square for a perfect light.',
@@ -236,6 +237,11 @@
     scene: [['night', 'Night', false], ['lakshmi', 'Lakshmi', true], ['kubera', 'Kubera', true], ['balaji', 'Balaji', true],
       ['ganesha', 'Ganesha', true], ['lakshmi-ganesha', 'Lakshmi Ganesha', true], ['golden-temple', 'Golden Temple', true],
       ['mahavira', 'Mahavira', true], ['buddha', 'Buddha', true], ['church', 'Church', true], ['mosque', 'Mosque', true]] };
+  // The numbers the Premium page states about this game, from the lists and rules above (game.js premiumFacts), so the
+  // page never says a count the game doesn't keep.
+  api.facts = { levels: Object.keys(CHAPTERS).length * PER_CHAPTER, free: (Object.keys(CHAPTERS).length - PREMIUM_CHAPTERS) * PER_CHAPTER,
+    taster: PREMIUM_CHAPTERS * TASTER, // (the first levels of each Premium chapter, free to play: premiumLocked)
+    hints: HINTS_A_DAY, archive: ARCHIVE_DAYS, scenes: STYLES.scene.filter((x) => x[2]).length };
   const styleOf = (kind) => { const pick = (prog.style || {})[kind], opt = STYLES[kind].find(([id]) => id === pick); return opt && (!opt[2] || isPremium()) ? pick : STYLES[kind][0][0]; };
   function applyStyle() {
     if (!el) return;
@@ -293,14 +299,16 @@
     $('#diyaPreviewName').textContent = name;
     $('#diyaPreviewLeft').textContent = String(left);
     bar.hidden = false;
-    previewTimer = setInterval(() => { left -= 1; if (left <= 0) endPreview(true); else $('#diyaPreviewLeft').textContent = String(left); }, 1000);
+    previewTimer = setInterval(() => { left -= 1; if (left <= 0) endPreview(true, true); else $('#diyaPreviewLeft').textContent = String(left); }, 1000);
   }
-  function endPreview(offer) {
+  // offer: open Premium after (the Unlock button, or the preview running out); auto: it opens by itself (the timer), so
+  // it keeps the automatic page's rules (not on install day, once a day). A tap on Unlock always opens it.
+  function endPreview(offer, auto = false) {
     if (!previewTimer && $('#diyaPreview').hidden) return;
     clearInterval(previewTimer); previewTimer = 0;
     $('#diyaPreview').hidden = true;
     applyStyle();
-    if (offer && game() && !isPremium()) game().openPremium({ scenes: true });
+    if (offer && game() && !isPremium()) game().openPremium(auto ? { scenes: true, auto: true } : { scenes: true });
   }
   const premiumChapter = (i) => i >= data.chapters.length - PREMIUM_CHAPTERS;
   // Free players try the Premium chapters' first levels any time; the star gates still lead through the free chapters.
@@ -1231,6 +1239,8 @@
   api.open = open;
   api.close = close;
   api.board = () => board;
+  // Today's puzzle solved (Home's Play row: its Today badge and its place, home-focus.js).
+  api.playedToday = () => !!load().daily[today()];
   // The home tile: today's puzzle and the stars so far.
   function tile() {
     const note = $('#tileDiya');

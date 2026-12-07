@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="robots" content="noindex">
   <!-- The public web copy only opens shared cards and challenges. Anyone else goes to the landing page and its demo. -->
-  <script>if (location.hostname === 'stalinpusparaj.github.io' && !/(card|vs|duel|heist|rrvs|dpvs|room)=|^#daily\b/.test(location.hash)) location.replace('/');</script>
+  <script>if (location.hostname === 'stalinpusparaj.github.io' && !/(card|vs|duel|heist|rrvs|dpvs|room|wish|grat)=|^#daily\b|^#live=nysky\b/.test(location.hash)) location.replace('/');</script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Light Up the Skies</title>
   <meta name="description" content="Light fireworks in the night sky, count down to your own midnight, and send someone a card with their name written in fireworks.">
@@ -68,7 +68,7 @@
         <button type="button" data-view="2d" aria-pressed="true">2D</button>
         <button type="button" data-view="3d" aria-pressed="false">3D</button>
       </div>
-      <!-- Tap sky (Premium): tap anywhere in the sky to fire (see tapSky in game.js) -->
+      <!-- Tap sky, free for everyone and on from the start: tap anywhere in the sky to fire (see tapFire in game.js) -->
       <button class="tap-sky" id="btnTapSky" type="button" aria-pressed="false"><span id="tapSkyLabel">Tap sky</span></button>
       <!-- Fill the street (Mega Burst, Premium): Ground's chip in the same spot, a full row of crackers in one tap -->
       <button class="tap-sky fill-btn" id="btnFillStreet" type="button" hidden><span>Fill street</span></button>
@@ -172,17 +172,32 @@
   </div>
   <button id="btnShowUi" class="show-ui" aria-label="Show controls">Show controls</button>
   <button id="btnLiveExit" class="live-exit" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.2L12 4l8.5 7.2"/><path d="M6 9.6V20h4.6v-5.4h2.8V20H18V9.6"/></svg><span>Home</span></button>
+  <!-- Live Sky, a first-time watcher: the way into the same sky while the show plays (game.js liveTick, lightThisSky) -->
+  <button id="btnLiveJoin" class="btn primary live-join" type="button" hidden><span aria-hidden="true">🎆</span><span>Light this sky yourself</span></button>
+  <!-- Live Sky on a phone: the show plays on by itself, and a tap adds crackers of the chosen tab to it (Auto: only
+       watch). game.js liveTapDown. -->
+  <div class="live-tabs" id="liveTabs" role="tablist" aria-label="Tap to fire" hidden>
+    <button type="button" role="tab" data-tap="auto" aria-selected="false"><span aria-hidden="true">📺</span>Auto</button>
+    <button type="button" role="tab" data-tap="sky" aria-selected="true"><span class="tab-icon firework-glyph" aria-hidden="true"></span>Sky</button>
+    <button type="button" role="tab" data-tap="ground" aria-selected="false"><span class="tab-icon cracker-glyph" aria-hidden="true"></span>Ground</button>
+  </div>
   <!-- Live Sky: a themed show has ended; light the same sky yourself, watch it again, or choose another (game.js) -->
   <!-- Live Sky's caption card: a place's line, Safe Diwali's question and tip, the gratitude finale (game.js liveCaption) -->
   <div class="live-caption" id="liveCaption" role="status" aria-live="polite" hidden><b id="liveCapHead"></b><span id="liveCapBody"></span><button type="button" class="live-cap-act" id="liveCapAct" hidden></button></div>
   <div class="live-gate" id="liveEnd" role="dialog" aria-modal="true" aria-labelledby="liveEndTitle" hidden>
     <div class="live-gate-box">
       <h2 id="liveEndTitle">What a show!</h2>
-      <p>Now it’s your turn: the same landmark and every cracker in the show are yours to light.</p>
+      <p id="liveEndLine">Now it’s your turn: the same landmark and every cracker in the show are yours to light.</p>
+      <!-- The day's gift, when this show's end earned it (game.js liveGift): the amount, the day in a row, tomorrow's gift -->
+      <p class="live-gift" id="liveGift" hidden><b><span aria-hidden="true">💎</span><span id="liveGiftAmount"></span></b><span id="liveGiftDay"></span><small id="liveGiftNext"></small></p>
+      <!-- The season's first show (game.js SEASON_SHOWS) leads with this: Sparkler Name over the same sky; Light this sky
+           yourself is then the next way in (liveEnd) -->
+      <button type="button" class="btn primary" id="btnLiveName" hidden><span aria-hidden="true">✨</span><span>Put your name in the sky</span></button>
       <button type="button" class="btn primary" id="btnLivePlay"><span aria-hidden="true">🎆</span><span>Light this sky yourself</span></button>
       <button type="button" class="btn ghost" id="btnLiveAgain">Watch again</button>
       <button type="button" class="btn ghost" id="btnLiveMore">Another show</button>
-      <button type="button" class="live-offer" id="btnLiveOffer" hidden><i class="crown-ico" aria-hidden="true"></i>Liked it? Premium plays all 36 shows all night</button>
+      <!-- (data-say: a sentence with a number; game.js sayAll writes it with the number from its own lists, data-facts) -->
+      <button type="button" class="live-offer" id="btnLiveOffer" hidden><i class="crown-ico" aria-hidden="true"></i><span data-say="Liked it? Premium plays all {0} shows all night" data-facts="shows"></span></button>
     </div>
   </div>
   <!-- A 👑 show for a free player: Premium, its gems once, or today's free show; nothing chosen for them (game.js liveLockCard) -->
@@ -201,7 +216,7 @@
   <div class="live-gate" id="liveGate" role="dialog" aria-modal="true" aria-labelledby="liveGateTitle" hidden>
     <div class="live-gate-box">
       <h2 id="liveGateTitle">The sky is waiting for you</h2>
-      <p>Your free preview has ended. Premium unlocks the whole night and all 36 shows.</p>
+      <p data-say="Your free preview has ended. Premium unlocks the whole night and all {0} shows." data-facts="shows"></p>
       <button type="button" class="btn primary" id="btnLivePremium"><i class="crown-ico" aria-hidden="true"></i>Unlock all-night Live Sky</button>
       <button type="button" class="btn ghost" id="btnLiveGateExit">Exit</button>
     </div>
@@ -266,7 +281,11 @@
 
   <div class="shot-flash" id="shotFlash" hidden></div>
 
-  <!-- Home: the app's name, one line and two choices; the game's controls wait until the show starts -->
+  <!-- Home: the app's name and one line, then what to do; the game's controls wait until the show starts. On a phone
+       or tablet home-focus.js arranges it: four tiles (Start the show, Create a love card, Sparkler Name, moved up
+       from the Play section, and Tonight's show, which it adds), the next occasion, Play (every game below in one
+       row that scrolls sideways: the Play section's games, the story card, the Challenges row's cards), and
+       everything else inside More. A TV and the website's card viewer keep the page as it is written here. -->
   <section class="overlay intro" id="intro">
     <!-- The home menu: every mode and screen in one list (home-menu.js) -->
     <button class="intro-gear intro-menu" id="btnHomeMenu" type="button" aria-label="Menu" title="Menu" aria-expanded="false" aria-controls="homeMenu">
@@ -292,12 +311,13 @@
         <button class="update-later" id="btnUpdateLater" type="button" aria-label="Later">Later</button>
       </div>
       <img class="intro-icon" src="assets/icons/icon-192.png" alt="" width="88" height="88">
-      <h1 class="title">Light Up<br>the Skies</h1>
+      <!-- (the space after the break keeps the words apart where the title runs on one line: a short or sideways phone) -->
+      <h1 class="title">Light Up<br> the Skies</h1>
       <p class="lead" id="homeLead">Fireworks over India’s landmarks, and wishes written in the sky.</p>
-      <!-- Diwali Pass offer, first on home while it's on sale and the player has no Premium (game.js syncPassOffer) -->
+      <!-- Diwali Pass offer, on home while it's on sale and the player has no Premium (game.js syncPassOffer); on a
+           phone it is inside More, with the three cards below (home-focus.js) -->
       <button type="button" class="home-pass" id="homePass" hidden><span class="hp-ico" aria-hidden="true">✨</span><span class="hp-text"><b>Celebration Pass</b><small></small></span><span class="hp-go" id="homePassPrice">Get it</span></button>
-      <!-- Nataraja Rescue one tap from home: the next chapter's intro (chor.js syncHomeStory fills it); on a
-           phone it takes the tagline's place, so Start the show and the love card stay where they were -->
+      <!-- Nataraja Rescue from home: the next chapter's intro (chor.js syncHomeStory fills it); on a phone, a card in Play -->
       <button type="button" class="home-story" id="homeStory" hidden></button>
       <button type="button" class="home-today" id="homeToday" hidden></button>
       <button type="button" class="home-rival" id="homeRival" hidden></button>
@@ -306,6 +326,20 @@
         <button class="btn ghost" id="btnIntroCard">Create a love card</button>
         <!-- On the website only (never in the app): the free Android app, for a friend who opened a shared link -->
         <a class="btn ghost get-app" id="btnGetApp" target="_blank" rel="noopener" hidden><span aria-hidden="true">▶</span><span>Get it on Google Play</span></a>
+      </div>
+      <!-- The next occasion: the nearest coming festival or special day where the player is celebrating (festivals.js),
+           with Wish someone and, in the apps on a phone or tablet, Remind me (game.js renderOccasion). Never on a TV
+           or in the website's card viewer. From 18 Dec to 6 Jan, once the New Year sky is switched on, the same row is
+           the player's country's sky (game.js skyPaint): Add my light or Invite friends, and Wish someone. -->
+      <div class="home-occasion" id="homeOccasion" role="group" aria-label="Next occasion" hidden>
+        <span class="row-avatar fest" id="homeOccMark" aria-hidden="true"></span>
+        <span class="ho-text"><b id="homeOccName"></b><small id="homeOccWhen"></small></span>
+        <div class="ho-actions">
+          <button type="button" class="btn small primary" id="homeSkyGo" hidden>Add my light</button>
+          <button type="button" class="btn small" id="homeOccWish">Wish someone</button>
+          <button type="button" class="btn small ghost ho-remind" id="homeOccRemind" aria-pressed="false" hidden><span class="occ-remind-sign" aria-hidden="true">🔔</span><span class="occ-remind-text">Remind me</span></button>
+        </div>
+        <small class="ho-note" id="homeOccNote" role="status" hidden>It can ring only if notifications are allowed for this app.</small>
       </div>
       <div class="home-shop" aria-label="Gems and Premium">
         <button type="button" id="homeGems"><span aria-hidden="true">💎</span><span><b><span data-gems>0</span> gems</b><small>Get gems for special crackers</small></span></button>
@@ -352,7 +386,7 @@
         <!-- Live Sky: a never-ending show, hands off, for a TV on Diwali night (game.js) -->
         <button class="home-tile" id="btnLiveSky" type="button">
           <picture class="tile-ico tile-art" aria-hidden="true"><source type="image/webp" srcset="assets/menu/thumb-livesky.webp"><img src="assets/menu/thumb-livesky.webp" alt="" width="40" height="40" decoding="async"></picture>
-          <span class="tile-text"><b>Live Sky</b><small>A show that never ends</small></span>
+          <span class="tile-text"><b>Live Sky</b><small>Fireworks shows to watch</small></span>
           <span class="tile-badge" aria-hidden="true">New</span>
         </button>
         <!-- Live Wallpapers: the Android app's fireworks wallpapers for the phone's home screen (game.js; Android only) -->
@@ -361,7 +395,8 @@
           <span class="tile-text"><b>Live Wallpapers</b><small>Fireworks on your home screen</small></span>
           <span class="tile-badge" aria-hidden="true">New</span>
         </button>
-        <!-- Sparkler Name: straight into the show's sparkler writing (game.js) -->
+        <!-- Sparkler Name: straight into the show's sparkler writing (game.js). On a phone it is one of Home's four
+             front tiles (home-focus.js moves this button there). -->
         <button class="home-tile wide" id="btnSparkName" type="button">
           <picture class="tile-ico tile-art" aria-hidden="true"><source type="image/webp" srcset="assets/menu/tab-spark.webp"><img src="assets/menu/tab-spark.png" alt="" width="40" height="40" decoding="async"></picture>
           <span class="tile-text"><b>Sparkler Name</b><small>Your name in sparkler light</small></span>
@@ -387,6 +422,13 @@
           <picture class="tile-ico tile-art" aria-hidden="true"><img src="assets/menu/thumb-eventsky.webp" alt="" width="40" height="40" decoding="async"></picture>
           <span class="tile-text"><b>Event Sky</b><small>Guest check-in and a live photo wall for your event</small><small class="tile-live" id="esTotals" hidden></small></span>
           <em class="tile-badge es-live" aria-hidden="true"><i></i>LIVE</em>
+        </button>
+        <!-- Photo Mosaic Wall (event-sky-boot.js): guests' photos become the tiles of one big picture on the event's big
+             screen. In the app only, and only while RTDB es_cfg/mz is on; never on the website, iOS or a TV -->
+        <button class="home-tile wide mosaic-tile" id="btnMosaic" type="button" hidden>
+          <picture class="tile-ico tile-art" aria-hidden="true"><img src="assets/menu/thumb-mosaic.webp" alt="" width="40" height="40" decoding="async"></picture>
+          <span class="tile-text"><b>Photo Mosaic Wall</b><small>Guests’ photos become one big picture</small></span>
+          <em class="tile-badge" aria-hidden="true">NEW</em>
         </button>
         <!-- For business (game.js biz): brand games, add-on services and a ₹999 concept in one day; Android app only -->
         <button class="home-tile wide biz-tile" id="btnBiz" type="button" hidden>
@@ -484,6 +526,8 @@
 
   <!-- Greeting shown during a card show -->
   <section class="greeting" id="greeting" hidden>
+    <!-- The clean line (game.js cleanMoment): shown only after this card was sent or its video saved, for a free player -->
+    <button type="button" class="live-offer clean-line" id="btnCleanCard" hidden><i class="crown-ico" aria-hidden="true"></i><span>With Premium it has no app mark</span></button>
     <div class="greeting-card" id="gCard">
       <img class="g-photo" id="gPhoto" alt="" hidden>
       <p class="g-who" id="gWho" hidden></p>
@@ -497,13 +541,14 @@
         <p class="g-page" id="gPageText" data-no-i18n></p>
       </div>
     </div>
-    <!-- One main action (your show: Save video; a card you received: Send one back), then small tools -->
+    <!-- One main action (your show: Send to <name>, with Save video under it; a card you received: Send one back), then small tools -->
     <div class="g-actions">
       <button class="btn ghost g-save g-reasons" id="btnReasons" hidden>💌 <span id="btnReasonsLabel">Read the reasons</span></button>
       <div class="g-pager" id="gPager" hidden>
         <button class="btn ghost" id="btnPageBack"><svg class="g-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back</button>
         <button class="btn primary" id="btnPageNext">Next<svg class="g-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
+      <button class="btn primary g-save" id="btnSendCard" hidden><span class="btn-ico share-glyph" aria-hidden="true"></span><span class="send-label" id="btnSendLabel">Send</span></button>
       <button class="btn primary g-save" id="btnRecordCard"><span class="btn-ico rec-glyph" aria-hidden="true"></span>Save video</button>
       <button class="btn primary g-save" id="btnSendBack" hidden><span class="btn-ico card-glyph" aria-hidden="true"></span>Send one back</button>
       <button class="btn primary g-save" id="btnMakeCountdown" hidden><span class="btn-ico card-glyph" aria-hidden="true"></span>Make one for someone</button>
@@ -603,6 +648,12 @@
       <div class="set-group">
         <h3 class="set-title">Videos</h3>
         <label class="switch"><span>Sign videos <small>“Made with Light Up the Skies”</small></span><input type="checkbox" id="setSign"><i></i></label>
+      </div>
+
+      <div class="set-group" id="setUsageGroup" hidden>
+        <h3 class="set-title">Privacy</h3>
+        <label class="switch"><span>Usage statistics <small>Counts of what you open and play, sent to Google Analytics without your name. Never names, photos or messages.</small></span><input type="checkbox" id="setUsage"><i></i></label>
+        <a class="set-link" id="setUsagePolicy" target="_blank" rel="noopener">Privacy Policy</a>
       </div>
 
       <div class="set-group">
@@ -743,7 +794,7 @@
         <!-- Diwali Pass: Premium for the festival, one small price, above everything while it is on sale (game.js PASS) -->
         <button class="premium-pass" id="premiumPass" type="button" hidden><span aria-hidden="true">✨</span><b>Celebration Pass</b><small>Everything Premium until 15 Nov, one payment</small><em id="premiumPassPrice"></em></button>
         <ul class="premium-highlights" aria-label="Premium benefits">
-          <li>Every cracker free</li><li>All 1,000 puzzle levels</li><li>Clean photos and videos</li>
+          <li>Every cracker free</li><li>Every light show, all night</li><li>Clean photos and videos</li><li data-say="All {0} puzzle levels" data-facts="levels"></li>
         </ul>
         <p class="premium-easy">Always ad-free for everyone. Premium unlocks more ways to play.</p>
         <!-- Then the plans and the one action -->
@@ -779,14 +830,14 @@
             <li><span aria-hidden="true">📸</span><b>Screen capture</b><small>Save the sky as a photo, no buttons in the way</small></li>
             <li><span aria-hidden="true">🎬</span><b>Video recording</b><small>Record a show and share it with your app link</small></li>
             <li><span aria-hidden="true">🎇</span><b>Sparkler shapes</b><small>Crowns, faces and hearts in sparkler light, then burst them</small></li>
-            <li><span aria-hidden="true">🎭</span><b>Character Festival &amp; Stickman Show</b><small>Free light shows: characters, animals and stickman stories drawn in light</small></li>
+            <li class="no-tv"><span aria-hidden="true">📺</span><b>Tonight’s show</b><small>A new one-minute light show every day, free to its end</small></li>
             <li><span aria-hidden="true">🌌</span><b>Particle Festival</b><small>An animated festival night sky</small></li>
             <li><span aria-hidden="true">💌</span><b>Love cards</b><small>A name written in fireworks, sent as a link or video</small></li>
             <li><span aria-hidden="true">🪔</span><b>Light someone up</b><small>Each day, someone you love written in fireworks</small></li>
             <li><span aria-hidden="true">🎂</span><b>Birthdays</b><small>Reminders, then a fireworks wish on the day</small></li>
             <li><span aria-hidden="true">🎯</span><b>Challenge</b><small>Beat a friend’s Lantern Rush score</small></li>
             <li><span aria-hidden="true">🏮</span><b>Daily Sky</b><small>A new lantern sky to clear every day</small></li>
-            <li><span aria-hidden="true">🪔</span><b>Diya Path &amp; Rocket Rush</b><small>700 puzzle levels and a new daily puzzle, free for everyone</small></li>
+            <li><span aria-hidden="true">🪔</span><b>Diya Path &amp; Rocket Rush</b><small data-say="{0} puzzle levels and a new daily puzzle, free for everyone" data-facts="freeLevels"></small></li>
           </ul>
           <p class="premium-easy">Free for everyone and included with every plan.</p>
         </section>
@@ -798,7 +849,7 @@
           <div class="premium-shots">
             <figure class="premium-shot"><picture><source type="image/webp" srcset="assets/premium/hazaar.webp"><img src="assets/premium/hazaar.webp" alt="" width="450" height="600" loading="lazy" decoding="async"></picture><figcaption><span class="premium-tag">Premium</span><b>Hazaar ladi</b><small>A thousand crackers on a bamboo pole</small></figcaption></figure>
             <figure class="premium-shot"><picture><source type="image/webp" srcset="assets/premium/finale.webp"><img src="assets/premium/finale.webp" alt="" width="450" height="600" loading="lazy" decoding="async"></picture><figcaption><span class="premium-tag">Premium</span><b>Every cracker free</b><small>Finales, saravedi and seven shots, every night</small></figcaption></figure>
-            <figure class="premium-shot"><picture><source type="image/webp" srcset="assets/premium/world-3d.webp"><img src="assets/premium/world-3d.webp" alt="" width="300" height="400" loading="lazy" decoding="async"></picture><figcaption><span class="premium-tag">Premium</span><b>3D landmarks</b><small>All 15 in 3D. Drag to look around</small></figcaption></figure>
+            <figure class="premium-shot"><picture><source type="image/webp" srcset="assets/premium/world-3d.webp"><img src="assets/premium/world-3d.webp" alt="" width="300" height="400" loading="lazy" decoding="async"></picture><figcaption><span class="premium-tag">Premium</span><b>3D landmarks</b><small data-say="All {0} in 3D. Drag to look around" data-facts="landmarks3d"></small></figcaption></figure>
             <figure class="premium-shot no-tv"><picture><source type="image/webp" srcset="assets/premium/ar-room.webp"><img src="assets/premium/ar-room.webp" alt="" width="300" height="400" loading="lazy" decoding="async"></picture><figcaption><span class="premium-tag">Premium</span><b>AR fireworks</b><small>Bursts right in your room</small></figcaption></figure>
             <figure class="premium-shot no-tv"><picture><source type="image/webp" srcset="assets/premium/ar-sparkler.webp"><img src="assets/premium/ar-sparkler.webp" alt="" width="300" height="400" loading="lazy" decoding="async"></picture><figcaption><span class="premium-tag">Premium</span><b>AR sparkler</b><small>Draw light around anyone, then blast it</small></figcaption></figure>
             <figure class="premium-shot"><picture><source type="image/webp" srcset="assets/premium/god-backgrounds.webp"><img src="assets/premium/god-backgrounds.webp" alt="" width="300" height="400" loading="lazy" decoding="async"></picture><figcaption><span class="premium-tag">Premium</span><b>Sacred backgrounds</b><small id="premiumScenesLine">Play Diya Path before Lakshmi, Ganesha, Balaji and more</small></figcaption></figure>
@@ -811,26 +862,9 @@
           <h3 id="premiumGetTitle">What Premium changes</h3>
           <table class="premium-compare">
             <thead><tr><th scope="col"></th><th scope="col">Free</th><th scope="col">Premium</th></tr></thead>
-            <tbody>
-              <tr><th scope="row">Hazaar ladi, saravedi, seven shot and more</th><td>1 free try each</td><td><b>Any time</b></td></tr>
-              <tr><th scope="row">Peacock, butterfly and magic wand shells</th><td>1 free try each</td><td><b>Any time</b></td></tr>
-              <tr><th scope="row">Big crackers: finale, cake, sutli bomb…</th><td>Cost gems</td><td><b>All free</b></td></tr>
-              <tr><th scope="row">Cracker slots in your Sky and Ground bars</th><td>2 each, up to 8 with gems</td><td><b>Every slot</b></td></tr>
-              <tr><th scope="row">Ground crackers at once, and Fill street</th><td>8 (6 on smaller phones)</td><td><b>Up to 20, one tap</b></td></tr>
-              <tr><th scope="row">Diya Path &amp; Rocket Rush levels, each</th><td>700 of 1,000</td><td><b>All 1,000</b></td></tr>
-              <tr><th scope="row">Puzzle chapters</th><td>Open with stars</td><td><b>All open now</b></td></tr>
-              <tr><th scope="row">Puzzle hints</th><td>3 a day</td><td><b>Unlimited</b></td></tr>
-              <tr><th scope="row">Past daily puzzles</th><td>Today’s</td><td><b>Last 14 days</b></td></tr>
-              <tr><th scope="row" id="premiumStylesRow">Golden diyas &amp; royal boards</th><td>Classic</td><td><b>All styles</b></td></tr>
-              <tr><th scope="row">Sacred backgrounds: Lakshmi, Ganesha, Balaji and more</th><td>Night</td><td><b>All 10</b></td></tr>
-              <tr><th scope="row">Your photos, videos, Live Sky and wallpapers</th><td>With our mark</td><td><b>Clean, no mark</b></td></tr>
-              <tr><th scope="row">Live Sky shows</th><td>3 shows + a daily one-minute preview</td><td><b>All 36, all night</b></td></tr>
-              <tr><th scope="row">Star mine, Niagara and 21 more Live Sky crackers</th><td>3 gems a launch</td><td><b>All free</b></td></tr>
-              <tr><th scope="row">Magic Spirals: every gear, pen and 5 signature slots</th><td>1 slot, more with gems</td><td><b>All</b></td></tr>
-              <tr><th scope="row">Streaks forgive a missed day</th><td>Once a week</td><td><b>Twice a week</b></td></tr>
-              <tr><th scope="row">15 landmarks in 3D, look around</th><td>2D</td><td><b>2D &amp; 3D</b></td></tr>
-              <tr class="no-tv"><th scope="row">AR fireworks and sparkler in your room</th><td>–</td><td><b>✓</b></td></tr>
-              <tr><th scope="row">Everyday crackers, sparkler writing, 15 landmarks in 2D</th><td><b>✓</b></td><td><b>✓</b></td></tr>
+            <!-- Every row is drawn by game.js (renderCompare) from the list the short comparison above is drawn from
+                 (vsRows), so the two always agree and every number is the game's own. -->
+            <tbody id="premiumCompare">
             </tbody>
           </table>
         </section>
@@ -840,8 +874,8 @@
 
         <!-- Can it deliver? Real landmarks, shown right here -->
         <section class="premium-sec" aria-labelledby="premiumSeeTitle">
-          <h3 id="premiumSeeTitle">All 15 skylines in 3D (every landmark is free in 2D)</h3>
-          <p class="premium-places">Taj Mahal · India Gate · Golden Temple · Hawa Mahal · Mysore Palace · Gateway of India · Charminar · Red Fort · Konark Sun Temple · Victoria Memorial · Meenakshi Amman Temple · Brihadeeswarar Temple · Vivekananda Rock · Velankanni Basilica · Cross by the Sea</p>
+          <h3 id="premiumSeeTitle" data-say="All {0} skylines in 3D (every landmark is free in 2D)" data-facts="landmarks3d"></h3>
+          <p class="premium-places" id="premiumPlaces"></p><!-- their names, from the game's own list (renderPaywall) -->
         </section>
 
         <!-- How long, and how much work? -->
@@ -850,7 +884,6 @@
           <ol class="premium-steps">
             <li><b>Tap the button</b> above</li>
             <li><b>Confirm</b> with your <span class="premium-store">Google Play account</span></li>
-            <li class="no-tv"><b>Ads disappear</b> straight away, on every screen</li>
           </ol>
           <p class="premium-easy">No sign-up · Plays offline · Restore on any phone with the same account</p>
         </section>
@@ -1006,6 +1039,15 @@
               </div>
               <small class="help">Plays during your show and is saved in videos you record. It stays on this device and isn’t sent in the card link.</small>
             </div>
+            <!-- Sending comes first: the card is made for someone. Share reads Send to <name> once a name is typed -->
+            <div class="field share-row">
+              <span class="label" id="shareLabel">Send it as a link</span>
+              <div class="share-btns">
+                <button type="button" class="btn ghost" id="btnCopyLink"><span class="btn-ico link-glyph" aria-hidden="true"></span>Copy link</button>
+                <button type="button" class="btn ghost" id="btnShare"><span class="btn-ico share-glyph" aria-hidden="true"></span><span class="send-label" id="btnShareLabel">Share…</span></button>
+              </div>
+              <small class="help" id="linkNote">The link carries the card, so nothing is uploaded. Anyone who opens it sees the show.</small>
+            </div>
             <!-- Public Wishes (wishes.js): the two first names and the occasion's own wish, for everyone's Live Sky -->
             <div class="field pub-wish" id="pubWish">
               <span class="label">Public Wishes</span>
@@ -1013,14 +1055,6 @@
               <div class="pub-btns"><button type="button" class="btn ghost small" id="btnPublishWish"><span aria-hidden="true">🎆</span> Publish wish</button><button type="button" class="pub-back" id="btnTakeBackWish" hidden>Take it back</button></div>
               <button type="button" class="btn primary small pub-premium" id="btnWishPremium" hidden><i class="crown-ico" aria-hidden="true"></i> Premium · 10 wishes a day</button>
               <small class="pub-status" id="pubStatus" role="status"></small>
-            </div>
-            <div class="field share-row">
-              <span class="label" id="shareLabel">Or send it as a link</span>
-              <div class="share-btns">
-                <button type="button" class="btn ghost small" id="btnCopyLink"><span class="btn-ico link-glyph" aria-hidden="true"></span>Copy link</button>
-                <button type="button" class="btn ghost small" id="btnShare"><span class="btn-ico share-glyph" aria-hidden="true"></span>Share…</button>
-              </div>
-              <small class="help" id="linkNote">The link contains the whole card, so nothing is uploaded. Anyone who opens it sees the show.</small>
             </div>
           </section>
         </form>
@@ -1197,6 +1231,44 @@
     </div>
   </div>
 
+  <!-- The New Year sky: the player's country's count tonight, its nights (lit, dark, tonight, to come) and the board of
+       countries (game.js openSky, country-sky.js). Opened from Home's row and from a #live=nysky link only. -->
+  <div class="modal sheet-modal" id="skyModal" hidden>
+    <div class="modal-box card-sheet" role="dialog" aria-modal="true" aria-labelledby="skyTitle">
+      <header class="modal-head card-head">
+        <button type="button" class="nav-back" id="skyBack" aria-label="Back">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back
+        </button>
+        <div>
+          <h2 id="skyTitle">New Year sky</h2>
+          <p id="skyWhere" data-no-i18n></p>
+        </div>
+      </header>
+      <div class="modal-body sheet-body">
+        <div class="sky-now" role="status">
+          <b class="sky-big" id="skyBig" data-no-i18n></b>
+          <small id="skyLine"></small>
+          <p class="sky-ask" id="skyAsk"></p>
+        </div>
+        <label class="sky-pick" id="skyPick" hidden><span>Celebrating in</span><select id="skyCountry" data-no-i18n></select></label>
+        <button type="button" class="btn primary" id="skyGo">Add my light</button>
+        <ol class="sky-lamps" id="skyLamps"></ol>
+        <p class="sky-lit" id="skyLit"></p>
+        <ul class="sky-how">
+          <li id="skyGemLine" data-no-i18n></li><!-- (the gems for a lit night, game.js paintSky) -->
+          <li>Every night we light adds fireworks to our midnight show on 31 December.</li>
+          <li>Tonight’s target is the quietest of our last three nights, so every country has the same chance.</li>
+          <li>Ten lit nights bring the drone finale.</li>
+        </ul>
+        <label class="switch live-remind" id="skyRemind" hidden><span><b></b><small></small></span><input type="checkbox"><i></i></label>
+        <button type="button" class="btn ghost" id="skyReplay" hidden>Replay our midnight</button>
+        <h3 class="sky-board-head" id="skyBoardHead" hidden>Leaderboard</h3>
+        <ol class="sky-board" id="skyBoard" hidden></ol>
+        <small class="sky-note">Your light adds 1 to your country’s count for tonight. No name is sent.</small>
+      </div>
+    </div>
+  </div>
+
   <!-- A Premium cracker whose free light is used: buy gems or subscribe to Premium (game.js offerTry) -->
   <div class="modal sheet-modal" id="tryModal" hidden>
     <div class="modal-box card-sheet" role="dialog" aria-modal="true" aria-labelledby="tryTitle">
@@ -1232,10 +1304,6 @@
         <div class="load-tray" id="loadTray"></div>
         <div class="load-offer" id="loadOffer" role="status" hidden>
           <p id="loadOfferLine"></p>
-          <div>
-            <button type="button" class="btn primary" id="btnLoadSlot"></button>
-            <button type="button" class="btn ghost" id="btnLoadPremium"><i class="crown-ico" aria-hidden="true"></i>Every slot</button>
-          </div>
         </div>
         <div class="load-filters" id="loadFilters" role="group" aria-label="Show"></div>
         <div class="load-grid" id="loadGrid" data-filter="all"></div>
@@ -1398,6 +1466,8 @@
         <button type="button" class="btn ghost" data-wall="SkyShow"><img src="assets/menu/thumb-show.webp" alt="" width="52" height="52" loading="lazy" decoding="async"><span><b>Sky Show</b><small>Rockets and shells over the landmarks</small></span></button>
         <button type="button" class="btn ghost" data-wall="Sparkler"><img src="assets/menu/tab-spark.webp" alt="" width="52" height="52" loading="lazy" decoding="async"><span><b>Sparkler</b><small>Hearts and stars in sparkler light</small></span></button>
         <button type="button" class="btn ghost" data-wall="GroundCrackers"><img src="assets/menu/tab-ground.webp" alt="" width="52" height="52" loading="lazy" decoding="async"><span><b>Ground Crackers</b><small>Flowerpots and chakras on the street</small></span></button>
+        <!-- The clean line (game.js cleanMoment): shown once the player is back from the phone's wallpaper preview -->
+        <button type="button" class="live-offer clean-wall" id="btnCleanWall" hidden><i class="crown-ico" aria-hidden="true"></i><span>With Premium it has no app mark</span></button>
       </div>
     </div>
   </div>
@@ -1409,7 +1479,7 @@
         </button>
         <div>
           <h2 id="giftTitle">Your daily gift</h2>
-          <p>Open the app every day and the gift grows.</p>
+          <p id="giftHow">Open the app every day and the gift grows.</p>
         </div>
       </header>
       <div class="modal-body sheet-body">
@@ -1523,6 +1593,7 @@
           <div class="bcal-day-box">
             <div class="bcal-day-head"><b id="bdayDayTitle"></b><button type="button" class="row-icon" id="bdayDayX" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
             <ul class="sheet-list" id="bdayDayList"></ul>
+            <small class="ho-note" id="bdayDayNote" role="status" hidden>It can ring only if notifications are allowed for this app.</small>
             <button type="button" class="btn ghost small" id="bdayDayAdd">Add a birthday on this day</button>
           </div>
         </div>
@@ -1554,9 +1625,9 @@
           </div>
         </form>
         <div class="import-row" id="bdayImport">
-          <button type="button" class="btn ghost small" id="btnImportContacts" hidden>📇 Find birthdays in my contacts</button>
           <label class="btn ghost small" for="bVcf" id="bVcfLabel">📇 Import a contacts file</label>
-          <input type="file" id="bVcf" accept=".vcf,text/vcard,text/x-vcard" hidden>
+          <input type="file" id="bVcf" accept="text/x-vcard,text/vcard,.vcf" hidden>
+          <small id="bVcfHint">Open your Contacts app, export your contacts to a file (.vcf), then choose it here.</small>
         </div>
         <div class="import-panel" id="bdayNotify" hidden>
           <b>Remind me on their birthday</b>
@@ -1564,15 +1635,6 @@
           <div class="bday-form-btns">
             <button type="button" class="btn ghost" id="bdayNotifyNo">Not now</button>
             <button type="button" class="btn primary" id="bdayNotifyYes">Turn on</button>
-          </div>
-        </div>
-        <div class="import-panel" id="importConsent" hidden>
-          <b>Find birthdays in your contacts</b>
-          <small><b>Birthdays are read from your contacts on this phone only. Nothing is uploaded.</b></small>
-          <small>Next, your phone asks to let the app read your contacts and, if you like, your calendar: only the names, birthdays and photos of people with a birthday, and the birthdays in your Google Birthdays calendar. You pick who to add, and they stay on this phone. Not now keeps everything else working.</small>
-          <div class="bday-form-btns">
-            <button type="button" class="btn ghost" id="consentNo">Not now</button>
-            <button type="button" class="btn primary" id="consentYes">Continue</button>
           </div>
         </div>
         <div class="import-panel" id="importPick" hidden>
@@ -1868,6 +1930,7 @@
   <script src="scene-layout.js"></script>
   <script src="mela-night.js"></script>
   <script src="midnight-wave.js"></script>
+  <script src="country-sky.js"></script>
   <script src="game.js"></script>
   <script src="duel.js"></script>
   <script src="wishes.js"></script>

@@ -171,6 +171,17 @@
   function head() {
     const box = $('#tlTop'); if (!box) return;
     box.textContent = '';
+    // Your 2026 Sky (game.js LUTSRecap), first, while it is on (26 December to 10 January, in the app).
+    const R = root.LUTSRecap;
+    if (R && R.available()) {
+      const b = node('button', 'tl-recap'), t = node('span');
+      b.type = 'button'; b.id = 'tlRecap';
+      t.append(node('b', '', 'Your 2026 Sky'), node('small', '', 'Your year in fireworks'));
+      b.append(node('span', 'tl-card-ico', '🎆'), t);
+      b.firstChild.setAttribute('aria-hidden', 'true');
+      b.addEventListener('click', () => R.open('mysky'));
+      box.appendChild(b);
+    }
     // Who are you grateful for? Until someone is lit up today, My sky asks first: the point of it is the people.
     const today = dayKey();
     if (!load().some((e) => (e.k === 'joy' || e.k === 'card') && dayKey(new Date(e.at)) === today)) {

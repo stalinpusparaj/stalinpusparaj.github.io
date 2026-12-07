@@ -9,7 +9,7 @@
   const GROUPS = [
     { title: 'Play', items: [['#btnStart', 'Start the show', 'assets/menu/thumb-show.webp'], ['#btnIntroCard', 'Create a love card', 'assets/menu/thumb-card.webp'], ['#btnChor'], ['#btnHeist'],
       ['#btnDiya'], ['#btnRocket'], ['#btnGears'], ['#btnDailySky'], ['#btnLiveSky'], ['#btnWallpapers'], ['#btnSparkName'], ['#btnBoard']] },
-    { title: 'For your people', items: [['#btnFest'], ['#btnGrat'], ['#btnJoy'], ['#btnBirthdays'], ['#btnWishes'], ['#btnEventSky'], ['#btnBiz'], ['#btnMySky']] },
+    { title: 'For your people', items: [['#btnFest'], ['#btnGrat'], ['#btnJoy'], ['#btnBirthdays'], ['#btnWishes'], ['#btnEventSky'], ['#btnMosaic'], ['#btnBiz'], ['#btnMySky']] },
     // (Street Heist and the Leaderboard are listed once, under Play: the Challenges row's buttons only forward to them)
     { title: 'Challenges', items: [['#btnMela'], ['#btnDuel'], ['#btnRush'], ['#btnChRocket'], ['#btnChDiya']] },
     { title: 'More', items: [['#homeBar [data-open="eventsModal"]'], ['#homeBarCards'], ['#homeBar [data-open="storeModal"]'], ['#sideSpin'], ['#sideGems'],
@@ -19,7 +19,17 @@
   const TINT = { '#btnIntroSettings': 'stroke' };
   let menu = null, btn = null, list = null;
 
-  const shown = (el) => !!el && !el.hidden && !el.closest('[hidden]') && el.getClientRects().length > 0;
+  // A button inside Home's closed More (home-focus.js) is still on Home, one tap away, so it keeps its row. Nothing in
+  // a closed More has a box to measure: there the button's own hidden state and its containers', up to More, are read
+  // from their styles instead.
+  const shown = (el) => {
+    if (!el || el.hidden) return false;
+    const more = el.closest('#homeMore[hidden]');
+    if (!more) return !el.closest('[hidden]') && el.getClientRects().length > 0;
+    if (more.parentElement && more.parentElement.closest('[hidden]')) return false;
+    for (let n = el; n && n !== more; n = n.parentElement) if (n.hidden || getComputedStyle(n).display === 'none') return false;
+    return true;
+  };
   const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
   // the first selector that finds something (a selector list would take whichever comes first in the button)
   const first = (el, sels) => { for (const s of sels) { const f = el.querySelector(s); if (f) return f; } return null; };
@@ -53,8 +63,24 @@
     b.addEventListener('click', () => { close(false); src.click(); });
     return b;
   }
+  // A row that is no button on Home: Your 2026 Sky (game.js LUTSRecap), first, under New Year, while it is on.
+  function extra() {
+    const R = root.LUTSRecap;
+    if (!R || !R.available()) return;
+    const h = document.createElement('h3'); h.textContent = 'New Year';
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'hm-item hm-recap'; b.id = 'hmRecap';
+    const ico = document.createElement('span'); ico.className = 'hm-ico'; ico.setAttribute('aria-hidden', 'true'); ico.textContent = '🎆';
+    const t = document.createElement('span'); t.className = 'hm-text';
+    const n = document.createElement('b'); n.textContent = 'Your 2026 Sky';
+    const s = document.createElement('small'); s.textContent = 'Your year in fireworks';
+    t.append(n, s); b.append(ico, t);
+    b.addEventListener('click', () => { close(false); R.open('menu'); });
+    list.append(h, b);
+  }
   function render() {
     list.textContent = '';
+    extra();
     for (const g of GROUPS) {
       const rows = [];
       for (const [sel, label, icon] of g.items) { const src = $(sel); if (shown(src)) rows.push(row(sel, src, label, icon)); }

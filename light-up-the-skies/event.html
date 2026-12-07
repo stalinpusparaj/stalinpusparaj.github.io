@@ -150,6 +150,23 @@
         <p class="small" id="keepLine"></p>
       </section>
 
+      <!-- Photo mosaic events only (es/{code}/mz/k): where this guest's photos landed in the picture. The colour-block
+           picture (mz/tp) and this seat's cells (mz/h/{n}) are one-off public reads, never a listener. -->
+      <section class="card es-mzbox" id="mzBox" hidden>
+        <h3 id="mzHead" hidden>You're in the picture</h3>
+        <p class="es-state" id="mzLine" aria-live="polite"></p>
+        <p class="small" id="mzWhere" hidden></p>
+        <div class="es-mzview" id="mzView" hidden>
+          <div class="es-mzzoom" id="mzZoom"><canvas id="mzCanvas" aria-hidden="true"></canvas></div>
+          <img class="es-mzphoto" id="mzPhoto" alt="" hidden>
+        </div>
+        <div class="es-row">
+          <button class="es-btn ghost" id="mzShow" type="button" hidden>See it in the picture</button>
+          <button class="es-btn ghost" id="mzFind" type="button" hidden>Find my photo</button>
+        </div>
+        <p class="msg" id="mzMsg" role="status" aria-live="polite"></p>
+      </section>
+
       <section class="card" id="wishesBox" hidden>
         <h3>My wishes</h3>
         <p class="small">Up to 10 wishes. Each one becomes its own page in the book.</p>
@@ -172,7 +189,7 @@
         </div>
         <p id="revealLine" hidden><a class="es-btn ghost" id="revealLink" href="#">Revealed! See all the photos</a></p>
         <p class="es-left" id="photosLeft"></p>
-        <label class="es-btn" id="addPhotos"><input type="file" class="es-file" id="photoIn" accept="image/*" multiple>Add photos</label>
+        <label class="es-btn" id="addPhotos"><input type="file" class="es-file" id="photoIn" accept="image/*" multiple><span id="addPhotosText">Add photos</span></label>
         <label class="es-btn" id="takeShot" hidden><input type="file" class="es-file" id="shotIn" accept="image/*" capture="environment">Take a photo</label>
         <label class="es-btn ghost" id="addVideo" hidden><input type="file" class="es-file" id="videoIn" accept="video/*" capture="environment">Add a 15-second video</label>
         <p class="msg" id="closedLine" hidden>Uploads have closed for this event.</p>
@@ -255,6 +272,7 @@
     <h2 id="composeHead">Add photos</h2>
     <p class="es-left" id="composeLeft"></p>
     <div class="es-items" id="composeItems"></div>
+    <p class="small es-mzconsent" id="mzConsent" hidden>Your photo becomes a tile in this event's photo mosaic, shown on the big screen and in the host's videos.</p>
     <div id="videoBox" hidden>
       <video class="es-video" id="videoPrev" playsinline preload="metadata"></video>
       <div class="es-trim" id="trimBox" hidden>
@@ -332,7 +350,8 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- event-guest.js runs first only to set the language hooks for i18n.js (no inline scripts under the CSP); the page
-     itself starts on DOMContentLoaded, after every script below has run. -->
+     itself starts on DOMContentLoaded, after every script below has run. On a photo mosaic event (es/{code}/mz/k)
+     event-guest.js adds event-mosaic.js and event-mosaic-view.js itself, so ordinary events never download them. -->
 <script src="event-config.js"></script>
 <script src="event-ideas.js"></script>
 <script src="event-guest.js"></script>

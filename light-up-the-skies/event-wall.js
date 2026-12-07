@@ -20,11 +20,23 @@
      slideshow with a 60 s back-off on governor level 3 or a 429.
    - The packer (event-packer.js, window.ESPacker) runs on the window that holds the network, when this screen's role
      allows (host, co-host or wall); the packer itself takes the lk/pack lease.
+   - Photo mosaic events (reports/Photo mosaic events design.md §5-§7, Phase 1 build plan P7): an event with
+     events/{code}.mz (and its public copy es/{code}/mz/k, which wins once read) draws the true mosaic (event-mosaic-view.js,
+     window.ESMV) in md 'mosaic', its default there, under every act (the EFX backdrop; the light show goes round it).
+     The window that holds the network also runs the mosaic leader for roles h, c and w (event-mosaic-lead.js,
+     window.ESMLead, lease lk/mz: places the photos and publishes es/{code}/mz), fed from this wall's own items; every
+     other screen reads the layout when the staff bell 'z' rings (meta, then ids and a when s moved, tg once), keeps it
+     in IndexedDB (`${code}/w/mz`) and posts it to the other windows. A new photo's hero slide flies into its home cell
+     (more than 5 waiting: they rain into their cells), starters get none; an idle wall drifts into the guests' photos
+     and pops one out; mz/rv plays the reveal (a countdown, the art completed, a zoom out from one guest's photo,
+     fireworks, the title), and so does the finale there. On mosaic events one child or rude report also hides a photo.
+     Without event-mosaic.js and event-mosaic-view.js (a stale cached page) the collage stays.
    Page order: event-config.js, event-wall.js (the language hooks below must exist before i18n.js), i18n.js,
-   event-sky.js, tv.js, drone-show.js, event-fx.js, event-media.js, event-packer.js. The wall starts on DOMContentLoaded.
+   event-sky.js, tv.js, drone-show.js, event-fx.js, event-cine.js, event-book.js, event-stage.js, event-mosaic.js,
+   event-mosaic-view.js, event-media.js, event-packer.js, event-mosaic-lead.js. The wall starts on DOMContentLoaded.
 
    Test hooks: EventWall.state(), .bursts, .denied, .setMode(), .toggleQr(), .finale(), .reveal(), .schedule(),
-   .at(t), .chimes, .tune({...}), .softReload(), ._stage().
+   .at(t), .chimes, .tune({...}), .softReload(), ._stage(), .mosaic(), .mzCam(t), .mzReveal(), ._mzView().
 
 STRINGS:
 Event Sky – big screen
@@ -112,6 +124,11 @@ This invite link no longer works. Ask the hosts for a new one.
 This event has ended. Photos were kept until {0}.
 No connection. Trying again…
 Something went wrong. Try again.
+The big reveal
+{0}% of the picture is you
+Mosaic picture missing, open the host app
+Only the hosts can reveal the picture
+The picture is {0}% filled. Press R again to reveal it now.
 */
 (function () {
   'use strict';
@@ -139,6 +156,11 @@ Something went wrong. Try again.
   const DEV_MS = 9000, DEV_SLIDE = 2500, DEV_MAX = 20;    // disposable camera: developing mosaic, then a slideshow burst
   const CH_MOSAIC = 20000, WIN_MS = 5000;                 // challenge: 20 s mosaic of the tagged photos, then the winner
   const BANNER_MS = 20000;
+  // Photo mosaic: the reveal sequence (mz/rv, and the finale on a mosaic event) is MZREV_MS long: a MZ_CD countdown, the
+  // full frame on one guest's photo (1.5 s) and the zoom out (9 s, ESMV.camera), then fireworks at MZ_BURST and the title
+  // at MZ_TITLE. More than MZ_RAIN heroes waiting: the next photos rain into their cells. A drift cut short by a new
+  // entrance eases back to the whole picture over MZ_EASE.
+  const MZREV_MS = 20000, MZ_CD = 3000, MZ_BURST = 13700, MZ_TITLE = 15200, MZ_RAIN = 5, MZ_EASE = 1200;
   const MODES = ['mix', 'reveal', 'slide', 'mosaic', 'book'];
   const MODE_NAMES = { mix: 'Mix', reveal: 'Fireworks', slide: 'Slideshow', mosaic: 'Mosaic', book: 'Love Book' };
   const LOVE_TPL = ['proposal', 'anniversary', 'valentine'];
@@ -155,7 +177,7 @@ Something went wrong. Try again.
   // Timings a test may shorten (EventWall.tune); the defaults are the spec's.
   // maxBitmaps is the hard ceiling (§3.6); keepBitmaps the working set kept beyond what is on screen (a TV has little
   // memory: a 1080 px photo decodes to 3.5 MB).
-  const TUNE = { quotaBackoff: 60e3, softEvery: 3 * HOUR, watchdog: 10e3, maxBitmaps: 150, keepBitmaps: P.get('tv') === '1' ? 24 : 60, saveEvery: 10e3, lazyGap: 30e3, syncGap: 1200 };
+  const TUNE = { quotaBackoff: 60e3, softEvery: 3 * HOUR, watchdog: 10e3, maxBitmaps: 150, keepBitmaps: P.get('tv') === '1' ? 24 : 60, saveEvery: 10e3, lazyGap: 30e3, syncGap: 1200, mzIdle: 20000 };
 
   // ================================================================================================= small helpers ===
   const $ = (id) => document.getElementById(id);
@@ -433,12 +455,18 @@ Something went wrong. Try again.
         if (pic) { const m = clamp(Math.min((t - a.t) / 600, (a.end - t) / 600), 0, 1); if (m >= mix) { photo = pic; mix = m; } }
       } else if (a.type === 'finale' && t >= a.t && t < a.t + 20000) finale = true;
     }
+    // the photo mosaic's art: the light show goes round it as round a slide's photo
+    const art = mzArtAt(t) ? mzRect(w, h) : null;
+    if (!hole && art) hole = { x: art.x, y: art.y, w: art.w, h: art.h };
     stF = { t, w, h, look: lookAt(t), pic: arenaPref() || undefined, seed: S.seed, boost, finale, hole, photo, mix, reduced, cy: box.y };
+    if (art) stF.art = art;
     return stF;
   }
   function stageBack(ctx, w, h, t) {
     const f = stageFrame(w, h, t);
-    if (f.look !== 'sky') window.EStage.back(ctx, w, h, t, f);
+    // (a TV draws the mosaic over the plain sky: the set and the art together cost too much there)
+    if (f.look !== 'sky' && !(f.art && S.tv)) window.EStage.back(ctx, w, h, t, f);
+    if (f.art) mzDraw(ctx, t, f.art);
   }
   function lightShow(ctx, w, h, t) {
     if (S.role === 'slides') return;
@@ -533,11 +561,467 @@ Something went wrong. Try again.
   }
   function drawMark(ctx) { if (markSprite) ctx.drawImage(markSprite.c, markSprite.x, markSprite.y, markSprite.w, markSprite.h); }
 
+  // ========================================================================================= the photo mosaic ===
+  // A photo mosaic event (reports/Photo mosaic events design.md §5-§7, build plan P7). Its layout (es/{code}/mz: ids, a,
+  // n, s…) comes from the mosaic leader: this window's own (window.ESMLead, its onLayout) or another screen's, read when
+  // the staff bell z rings (pullMz). It is kept in IndexedDB (`${code}/w/mz`, with the target picture tg, so a reload
+  // offline draws it again) and posted to this machine's other windows, which draw it without a request. The art is
+  // the EFX backdrop (stageBack), so heroes, words, fireworks and the brand mark stay on top. Every helper here does
+  // nothing without window.ESM, and nothing is drawn without window.ESMV (a stale cached page keeps the collage).
+  const MZ = {
+    n: 0, u: null,              // the packed settings (events/{code}.mz, then mz/k) and ESM.unpackMz of them
+    rec: null,                  // {v, k, s, ids, a, x, f, q, n, rv, c, tg, noTg, rvSeen}: the last layout and marks
+    view: null,                 // the ESMV view: made when the art is about to show, dropped a minute after it stops
+    tgFor: '', tgBmp: null,     // mz/tg decoded, and the data URL it came from
+    applied: '', statSig: '', ids: [], cells: [], pct: 0, // the layout in the view; its ids; the guests' home cells; "…% is you"
+    tiles: new Map(), tilesV: -1, loading: false, again: false, tileT: 0, // ESM id → 'ok' | 'none' (tried again on new data)
+    lead: null, leadState: null,
+    masked: new Set(), heroes: [], from: new Map(), cam: null, noTg: false, firstIn: new Map(), // id → when a layout first held it
+    tgReads: new Map(),         // grid 'colsxrows' → reads of mz/tg made because the picture on hand was another size
+    rectMemo: null, rectAt: 0, drawW: 0, drawH: 0, artAt: -Infinity, saveT: 0, finC: '',
+    askAt: 0,                   // when R last asked "press R again" (a Reveal under 60 % filled)
+  };
+  const MZ_KEYS = ['k', 's', 'ids', 'a', 'x', 'f', 'q', 'n', 'rv', 'c', 'tg', 'noTg', 'rvSeen'];
+  const mzLib = () => !!(window.ESM && typeof window.ESM.unpackMz === 'function' && typeof window.ESM.decodeAssignment === 'function');
+  const mzRenderer = () => mzLib() && !!(window.ESMV && typeof window.ESMV.create === 'function');
+  const mzOn = () => !!MZ.u && mzRenderer(); // a photo mosaic event this page can draw
+  const mzSeqOf = (s) => !!s && (s.type === 'mzrev' || (s.type === 'finale' && !!s.mz)); // the reveal sequence, or the finale playing it
+  const mzDims = () => (MZ.u ? ESM.gridDims(MZ.u.grid, MZ.u.portrait) : null);
+  function mzSetN(n) {
+    if (!mzLib()) return false;
+    const u = ESM.unpackMz(+n);
+    if (!u) return false;
+    const old = MZ.u;
+    if (old && +n === MZ.n) return true;
+    MZ.n = +n; MZ.u = u;
+    // another grid or orientation (Settings, before the first placement): a new view; a portrait flip keeps the count
+    if (old && (old.grid !== u.grid || old.portrait !== u.portrait)) { mzDropView(); MZ.rectMemo = null; } else if (MZ.view) MZ.view.setTint(u.tint);
+    bump();
+    if (MZ.lead) { try { MZ.lead.update({ mz: MZ.n }); } catch (e) { warn('mosaic leader', e); } }
+    return true;
+  }
+  // New layout or marks (from pullMz, the leader on this window, another window, or IndexedDB at boot).
+  function mzMerge(patch, o) {
+    if (!patch || typeof patch !== 'object' || !mzLib()) return;
+    const old = MZ.rec || { v: 1 }, rec = Object.assign({}, old, { v: 1 });
+    for (const k of MZ_KEYS) if (patch[k] !== undefined) rec[k] = patch[k];
+    // when this screen first heard of a Reveal: heard late, it plays from the top (the finale's rule)
+    if (+rec.rv > 0 && !(rec.rvSeen && +rec.rvSeen.at === +rec.rv)) rec.rvSeen = { at: +rec.rv, seen: now() };
+    MZ.rec = rec;
+    MZ.noTg = !!rec.noTg; // (k is set and mz/tg was absent at the last read)
+    if (rec.k != null) mzSetN(rec.k);
+    if (typeof rec.tg === 'string' && rec.tg && rec.tg !== MZ.tgFor) mzTarget(rec.tg);
+    if (old.rv !== rec.rv || old.c !== rec.c) bump();
+    mzApplyLayout();
+    mzLeadStart();
+    if (!(o && o.quiet) && S.leader) { post({ t: 'mz', mz: rec }); mzSave(); }
+  }
+  function mzSave() {
+    clearTimeout(MZ.saveT);
+    MZ.saveT = setTimeout(() => { if (MZ.rec && S.code && !S.ended) putBytes('mz', MZ.rec).catch(noop); }, 800);
+  }
+  async function mzRestore() {
+    if (!mzLib() || MZ.rec) return;
+    let rec = null;
+    try { rec = await ES.idb.get('blobs', blobKey('mz')); } catch (e) { rec = null; }
+    if (rec && typeof rec === 'object' && !MZ.rec) mzMerge(rec, { quiet: true });
+  }
+  async function mzTarget(tg) {
+    MZ.tgFor = tg;
+    let bmp = null;
+    try {
+      const b = atob(tg.slice(tg.indexOf(',') + 1)), u8 = new Uint8Array(b.length);
+      for (let i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i);
+      bmp = await createImageBitmap(new Blob([u8], { type: sniff(u8) }));
+    } catch (e) { warn('mosaic picture', e); return; }
+    if (MZ.tgFor !== tg) { try { bmp.close(); } catch (e) { /* closed */ } return; }
+    if (MZ.tgBmp) { try { MZ.tgBmp.close(); } catch (e) { /* closed */ } }
+    MZ.tgBmp = bmp;
+    if (MZ.view) MZ.view.setTarget(bmp);
+  }
+  // Bell z, on the window that holds the network: the marks (k, s, f, q, n, rv, c); ids and a only when s moved (and the
+  // leader on this window has not just handed them over); tg once (again while it is missing or of another grid's size).
+  async function pullMz() {
+    const code = S.code, m = await ES.mosaic.meta(code);
+    const cur = MZ.rec || {}, patch = { rv: m.rv, c: m.c };
+    if (m.k != null && ESM.unpackMz(+m.k)) patch.k = +m.k;
+    if (!patch.k && !MZ.u) return; // not a photo mosaic (a stray z): nothing to keep
+    const mine = MZ.lead && MZ.lead.state().lead ? MZ.lead.layout() : null;
+    if (m.s != null && m.s !== cur.s && !(mine && +mine.s >= +m.s)) {
+      const L = await ES.mosaic.layout(code, { s: m.s });
+      if (typeof L.ids === 'string' && typeof L.a === 'string') Object.assign(patch, { ids: L.ids, a: L.a, x: L.x, s: L.s, f: m.f, q: m.q, n: m.n });
+    } else if (m.s != null && m.s === cur.s) Object.assign(patch, { f: m.f, q: m.q, n: m.n }); // (colour match moves q alone)
+    // tg: once, again while it is missing, and again while the picture on hand is not this grid's (cols·3)×(rows·3):
+    // the host's Settings changed the grid before the first placement and send the picture again at the new size
+    // (at most 3 reads a grid, so a picture of another size from some other host costs nothing more)
+    const k = patch.k || cur.k, u = k ? ESM.unpackMz(+k) : null;
+    if (u) {
+      const g = ESM.gridDims(u.grid, u.portrait), b = MZ.tgBmp, gk = `${g.cols}x${g.rows}`;
+      const stale = !!cur.tg && !MZ.noTg && !(b && b.width === g.cols * 3 && b.height === g.rows * 3);
+      if (!cur.tg || MZ.noTg || (stale && (MZ.tgReads.get(gk) || 0) < 3)) {
+        if (stale) MZ.tgReads.set(gk, (MZ.tgReads.get(gk) || 0) + 1);
+        const tg = await ES.mosaic.target(code);
+        patch.noTg = !tg; // (kept in the record: the second windows and an offline reload say so too)
+        if (tg) patch.tg = tg;
+      }
+    }
+    mzMerge(patch);
+    if (MZ.lead) { try { MZ.lead.update({ mz: patch.k, rv: m.rv, c: m.c }); } catch (e) { warn('mosaic leader', e); } }
+  }
+
+  // ---------- the mosaic leader (event-mosaic-lead.js): on the window that holds the network, roles h, c and w ----------
+  // Its source is this wall's own items: ESM ids (g<seat> a selfie, else the media id), t = the server `at`, and every
+  // removal (st 2 hidden, 3 erased). An expiry after fu (st 4) is not one; a report-hidden photo is `hidden`.
+  const mzSource = {
+    items() {
+      const out = [];
+      for (const it of S.items.values()) {
+        const id = ESM.esmIdOf(it.coll, it.id);
+        if (id) out.push({ id, kind: ESM.kindOfId(id).kind, seat: it.s >= 0 ? it.s : null, t: it.at, st: 1, rv: it.rv, kd: it.kind === 'v' ? 'v' : '', hidden: reportHidden(it) });
+      }
+      for (const [key, g] of S.gone) {
+        if (g.st === 4) continue;
+        const id = ESM.esmIdOf(key);
+        if (id) out.push({ id, kind: ESM.kindOfId(id).kind, st: g.st, t: g.mt });
+      }
+      return out;
+    },
+    async thumb(id) {
+      const key = ESM.wallKeyOf(id), r = key ? await bytesOf(key) : null;
+      return r ? ((r.t && isImage(r.t)) ? r.t : ((r.d && isImage(r.d)) ? r.d : null)) : null;
+    },
+    on: (f) => cacheApi.on(f),
+    pub: () => S.pub,
+    ready: () => !!S.synced0, // the first delta sync since boot is done (a cold cache must not wipe the published art)
+  };
+  function mzLeadStart() {
+    if (MZ.lead || !S.leader || !S.netStarted || !S.running || S.ended || !MZ.u || !mzLib()) return;
+    if (!window.ESMLead || typeof window.ESMLead.start !== 'function' || !['h', 'c', 'w'].includes(S.staffRole)) return;
+    const p = S.pub || {};
+    try {
+      MZ.lead = window.ESMLead.start(S.code, { mz: MZ.n, cap: p.cap && +p.cap.lim > 0 ? p.cap : undefined, closesAt: +p.c || 0, prio: S.role === 'main' ? 'main' : 'wall', source: mzSource,
+        onState: (st) => { MZ.leadState = st; },
+        onLayout: (Lt) => { if (Lt) mzMerge({ ids: Lt.ids, a: Lt.a, x: Lt.x, s: Lt.s, f: Lt.f, q: Lt.q, n: Lt.n }); } });
+    } catch (e) { warn('mosaic leader', e); MZ.lead = null; }
+  }
+  function mzLeadStop() { const h = MZ.lead; MZ.lead = null; MZ.leadState = null; if (h) { try { h.stop().catch(noop); } catch (e) { /* stopped */ } } }
+
+  // ---------- the view and its tiles ----------
+  function mzView() {
+    if (MZ.view) return MZ.view;
+    if (!mzOn() || !stage || !S.running) return null;
+    const g = mzDims();
+    try { MZ.view = ESMV.create({ cols: g.cols, rows: g.rows, seed: S.seed, tier: S.tv ? 'tv' : undefined }); } catch (e) { warn('mosaic view', e); MZ.view = null; return null; }
+    MZ.applied = ''; MZ.tiles.clear(); MZ.tilesV = -1; MZ.masked.clear(); MZ.drawW = MZ.drawH = 0;
+    MZ.view.setTint(MZ.u.tint);
+    if (MZ.tgBmp) MZ.view.setTarget(MZ.tgBmp);
+    mzApplyLayout();
+    return MZ.view;
+  }
+  function mzDropView() {
+    if (MZ.view) { try { MZ.view.dispose(); } catch (e) { /* gone */ } }
+    MZ.view = null; MZ.applied = ''; MZ.tiles.clear(); MZ.tilesV = -1; MZ.masked.clear(); MZ.cam = null; MZ.drawW = MZ.drawH = 0;
+  }
+  function mzApplyLayout() {
+    const r = MZ.rec, v = MZ.view;
+    if (!r || typeof r.ids !== 'string' || typeof r.a !== 'string') return;
+    const sig = `${r.x}|${r.s}|${r.n ? `${r.n.i},${r.n.c}` : ''}|${MZ.n}`;
+    if (v && sig !== MZ.applied) {
+      MZ.applied = sig;
+      v.setLayout({ ids: r.ids, a: r.a, n: r.n || null }); // (null for another grid's layout: placeholders until the leader re-solves)
+      MZ.statSig = '';
+      mzTilesSoon();
+    }
+    if (MZ.statSig !== `${sig}|${!!v}`) { MZ.statSig = `${sig}|${!!v}`; mzStats(v); }
+  }
+  // The layout's ids, the share of its cells holding the guests' photos and selfies, and the guests' home cells.
+  function mzStats(v) {
+    const r = MZ.rec;
+    let d = null;
+    try { d = ESM.decodeAssignment({ ids: r.ids, a: r.a }); } catch (e) { d = null; }
+    if (!d) { MZ.ids = []; MZ.cells = []; MZ.pct = 0; return; }
+    const ids = d.ids.map(String), kinds = ids.map((id) => ESM.kindOfId(id).kind), C = d.cells.length;
+    let you = 0;
+    for (let c = 0; c < C; c++) { const x = d.cells[c]; if (x !== ESM.EMPTY && (x >> 2) < ids.length && kinds[x >> 2] !== 's') you++; }
+    MZ.ids = ids; MZ.pct = C ? Math.round((100 * you) / C) : 0;
+    const t = now(), keep = new Set(ids);
+    for (const id of ids) if (!MZ.firstIn.has(id)) MZ.firstIn.set(id, t);
+    for (const id of [...MZ.firstIn.keys()]) if (!keep.has(id)) MZ.firstIn.delete(id);
+    MZ.cells = v ? ids.filter((id, i) => kinds[i] !== 's').map((id) => v.home(id)).filter((c) => c >= 0) : [];
+  }
+  // Hidden, erased, or a video: never a tile on this screen (an expiry keeps it).
+  function mzHiddenKey(key) {
+    const g = S.gone.get(key);
+    if (g && g.st !== 4) return true;
+    const it = S.items.get(key);
+    return !!(it && (it.kind === 'v' || reportHidden(it)));
+  }
+  function mzUntile(key) {
+    if (!MZ.view || !mzLib()) return;
+    const id = ESM.esmIdOf(key);
+    if (id && MZ.tiles.get(id) === 'ok') { MZ.view.setTile(id, null); MZ.tiles.set(id, 'none'); }
+  }
+  function mzRetile(key) {
+    if (!MZ.view || !mzLib()) return;
+    const id = ESM.esmIdOf(key);
+    if (id && MZ.tiles.has(id)) { MZ.tiles.delete(id); mzTilesSoon(); }
+  }
+  async function mzKeepThumb(key) { // a photo past its full-size window: its thumbnail stays for the mosaic, its display copy goes
+    const r = await bytesOf(key);
+    if (r && r.t && isImage(r.t)) { if (r.d) await putBytes(key, { t: r.t }); } else await delBytes(key);
+  }
+  // The next frame (a hidden page has none: a short timeout then), or at most a second.
+  function nextFrame() {
+    return new Promise((r) => {
+      let done = false;
+      const go = () => { if (!done) { done = true; r(); } };
+      if (!document.hidden) { try { requestAnimationFrame(go); } catch (e) { setTimeout(go, 16); } } else setTimeout(go, 16);
+      setTimeout(go, 1000);
+    });
+  }
+  function mzTilesSoon() { if (!MZ.tileT) MZ.tileT = setTimeout(() => { MZ.tileT = 0; mzTiles().catch((e) => warn('mosaic tiles', e)); }, 50); }
+  // Every source of the layout from this wall's own thumbnails (IndexedDB, decoded and closed one by one; the view keeps
+  // a 64 px copy). One with no picture here yet is tried again when the wall's items change.
+  async function mzTiles() {
+    const v = MZ.view;
+    if (!v) return;
+    if (MZ.loading) { MZ.again = true; return; }
+    MZ.loading = true;
+    try {
+      if (MZ.tilesV !== S.version) { MZ.tilesV = S.version; for (const [id, st] of [...MZ.tiles]) if (st === 'none') MZ.tiles.delete(id); }
+      let t0 = performance.now();
+      for (const id of MZ.ids.slice()) {
+        if (MZ.view !== v || !S.running) return;
+        // a few milliseconds a frame (each tile is drawn and measured on the CPU): a TV keeps its frame rate while
+        // hundreds go in after a soft reload
+        if (performance.now() - t0 > 6) { await nextFrame(); t0 = performance.now(); if (MZ.view !== v || !S.running) return; }
+        if (MZ.tiles.has(id)) continue;
+        const key = ESM.wallKeyOf(id);
+        if (!key || mzHiddenKey(key)) { MZ.tiles.set(id, 'none'); continue; }
+        const r = await bytesOf(key);
+        const bytes = r && ((r.t && isImage(r.t)) ? r.t : ((r.d && isImage(r.d)) ? r.d : null));
+        if (!bytes) { MZ.tiles.set(id, 'none'); continue; }
+        let bmp = null;
+        try { bmp = await createImageBitmap(new Blob([bytes], { type: sniff(bytes) })); } catch (e) { MZ.tiles.set(id, 'none'); continue; }
+        try {
+          if (MZ.view !== v || mzHiddenKey(key)) continue;
+          if (v.setTile(id, bmp)) {
+            MZ.tiles.set(id, 'ok');
+            const d = MZ.lead && MZ.lead.descriptor ? MZ.lead.descriptor(id) : null; // the leader's own measure, when it has one
+            if (d) v.setDescriptor(id, d);
+          } else MZ.tiles.set(id, 'none');
+        } finally { try { bmp.close(); } catch (e) { /* closed */ } }
+      }
+    } finally { MZ.loading = false; if (MZ.again) { MZ.again = false; mzTilesSoon(); } }
+  }
+
+  // ---------- the show ----------
+  // The art is on screen in md 'mosaic' (under an announcement too) and during the reveal sequence in any mode.
+  function mzArtAt(T) {
+    if (!mzOn() || !S.pub) return false;
+    const p = plan();
+    let sp = null;
+    for (const s of p.sp) if (s.block && s.t <= T && T < s.end) sp = s;
+    if (sp) return mzSeqOf(sp) || (sp.type === 'ann' && effMode() === 'mosaic');
+    return effMode() === 'mosaic';
+  }
+  function mzSeqAt(p, T) { let out = null; for (const s of p.sp) if (mzSeqOf(s) && s.t <= T && T < s.end) out = s; return out; }
+  function mzSeqNow() { return mzOn() && !!S.pub && !!mzSeqAt(plan(), now()); }
+  // The Reveal's start: mz/rv, or 1.2 s after this screen heard of it when that was late (the finale's rule).
+  function mzRevAt() {
+    const r = MZ.rec, rv = r ? +r.rv || 0 : 0;
+    if (!rv) return 0;
+    const seen = r.rvSeen && +r.rvSeen.at === rv ? +r.rvSeen.seen || 0 : 0;
+    return seen > rv + 300 && seen < rv + MZREV_MS ? seen + 1200 : rv;
+  }
+  // Where the art goes: as big as fits under the title (the faces strip steps aside), the grid's aspect kept, with the
+  // fill line under it.
+  function mzRect(w, h) {
+    const g = mzDims();
+    if (!g || !(w > 0 && h > 0) || !window.ESMV) return null;
+    const m = MZ.rectMemo;
+    if (m && m.w === w && m.h === h && m.n === MZ.n && Date.now() - MZ.rectAt < 1000) return m.r;
+    let top = 0.08 * h;
+    try {
+      const hd = $('wHead'), nm = $('wNames'), ti = $('wTitle'), el = nm && !nm.hidden && nm.textContent ? nm : ti;
+      if (hd && !hd.hidden && el) top = clamp(el.getBoundingClientRect().bottom + 0.012 * h, 0.04 * h, 0.3 * h);
+    } catch (e) { top = 0.08 * h; }
+    // (a strip under it for the fill line)
+    const pad = 0.02 * w, f = ESMV.fit(g.cols, g.rows, w - 2 * pad, h - Math.max(36, 0.055 * h) - top);
+    const r = { x: pad + f.x, y: top + f.y, w: f.w, h: f.h, cw: w, ch: h };
+    MZ.rectMemo = { w, h, n: MZ.n, r }; MZ.rectAt = Date.now();
+    return r;
+  }
+  function mzDraw(ctx, t, R) {
+    const v = MZ.view;
+    if (!v) return;
+    if (MZ.drawW !== R.w || MZ.drawH !== R.h) { MZ.drawW = R.w; MZ.drawH = R.h; try { v.resize(R.w, R.h, stage ? stage.dpr : 1); } catch (e) { warn('mosaic size', e); } }
+    let cam = null;
+    try { cam = mzCam(t); } catch (e) { cam = null; }
+    MZ.cam = cam;
+    v.draw(ctx, R, t, cam);
+  }
+  // The camera: a pure function of server time, the plan and the seed (ESMV.camera), so two screens in a room move together.
+  // The reveal: full frame on one guest's photo, the zoom out, the pulse. Otherwise rest, then 20 s after the last
+  // entrance (or reveal) the idle drift and pop-out; a new entrance that cuts a drift short eases back to the whole art.
+  function mzCam(T) {
+    const v = MZ.view, p = plan();
+    const seq = mzSeqAt(p, T);
+    if (seq) { const f = mzFrom(seq); return v.camera(T, { rv: seq.t + MZ_CD, from: f ? f.cell : -1, since: seq.t }); }
+    const m = p.mzMarks || [];
+    let lo = 0, hi = m.length;
+    while (lo < hi) { const k = (lo + hi) >> 1; if (m[k] <= T) lo = k + 1; else hi = k; }
+    const since = lo ? m[lo - 1] : 0, prev = lo > 1 ? m[lo - 2] : null;
+    const cam = v.camera(T, { since, cells: MZ.cells, pulse: true, idle: TUNE.mzIdle });
+    if (prev == null || T - since >= MZ_EASE) return cam;
+    const c0 = v.camera(since - 1, { since: prev, cells: MZ.cells, pulse: true, idle: TUNE.mzIdle });
+    if (c0.kind !== 'drift') return cam;
+    const u = clamp((T - since) / MZ_EASE, 0, 1), k = u * u * (3 - 2 * u);
+    return Object.assign({}, cam, { x: c0.x + (cam.x - c0.x) * k, y: c0.y + (cam.y - c0.y) * k, s: c0.s + (cam.s - c0.s) * k, kind: 'ease' });
+  }
+  // The photo the reveal starts on: a guest's photo (a starter only when there is none), the same on every screen. Never
+  // one this screen does not show (hidden, erased, reported: mzHiddenKey, as mzTiles): after closesAt, or for a few seconds
+  // after a Hide, the layout can still hold it, and its cells are placeholders.
+  function mzFrom(s) {
+    if (MZ.from.has(s.id)) return MZ.from.get(s.id);
+    const v = MZ.view;
+    if (!v || !MZ.ids.length) return null;
+    const shows = (id) => { const key = ESM.wallKeyOf(id); return !!key && !mzHiddenKey(key); };
+    const placed = MZ.ids.filter((id) => v.home(id) >= 0 && shows(id)), guests = placed.filter((id) => ESM.kindOfId(id).kind === 'g');
+    const pool = (guests.length ? guests : placed).slice().sort(cmpStr);
+    if (!pool.length) return null;
+    const id = pool[hash(S.seed, `${s.id}:from`) % pool.length], r = { id, cell: v.home(id) };
+    if (now() >= s.t - 1500) MZ.from.set(s.id, r); // fixed once the sequence is about to start
+    return r;
+  }
+  // The reveal sequence (mz/rv; the finale on a mosaic event): the lights dim for 3-2-1 while the leader completes the
+  // art, the camera starts full frame on one photo and zooms out to the whole picture, fireworks in the stage's show
+  // burst over it (the flash gate spaces them), then the title in sparks.
+  function mzSeq(s, T, need, base) {
+    const g = s.id, E = window.EFX;
+    addAct(E.countdown({ id: `${g}:cd`, t: s.t, endsAt: s.t + MZ_CD, label: fill('The big reveal'), style: 'full', finish: 0 }),
+      Object.assign({}, base, { sig: `cd|${lang()}`, type: 'cd', end: s.t + MZ_CD + 800 }));
+    const sh = showAt(s.t);
+    [0.2, 0.8, 0.36, 0.64].forEach((x, i) => {
+      const h = hash(S.seed, `${g}:b${i}`), at = s.t + MZ_BURST + i * 800;
+      addAct(E.burst({ id: `${g}:b${i}`, t: at, x, y: 0.17 + (h % 9) / 100, kind: sh.kinds[(h >>> 8) % sh.kinds.length], hue: sh.hues[(h >>> 16) % sh.hues.length], size: 1.1, bright: true, rocket: true }),
+        Object.assign({}, base, { sig: 'b', type: 'burst', t: at - 1200, end: at + 4000 }));
+    });
+    const title = finaleTitle();
+    if (title) addAct(E.textSparks({ id: `${g}:tt`, t: s.t + MZ_TITLE, text: title, x: 0.5, y: 0.5, size: 0.1, ms: 4500 }),
+      Object.assign({}, base, { sig: `${title}|${lang()}`, type: 'text', t: s.t + MZ_TITLE, end: s.t + MZ_TITLE + 4500 }));
+    // the full frame needs the photo itself (the art holds 64 px of it): its display copy, while the zoom runs
+    const f = MZ.view ? mzFrom(s) : null, it = f ? S.items.get(ESM.wallKeyOf(f.id)) : null;
+    // (not one hidden since it was picked: a report can arrive during the sequence)
+    if (it && T < s.t + MZ_CD + 10500 && !mzHiddenKey(it.key)) { const ph = photoOf(it, need); if (ph) MZ.view.setDetail(f.id, ph); }
+  }
+  // A hero's slot: its home cell (mz/n's cell for the newest placement, else its first), as EFX.reveal's {x, y, r}.
+  function mzSlot(key) {
+    const v = MZ.view;
+    if (!v || !stage || !mzLib()) return null;
+    const id = ESM.esmIdOf(key), home = id ? v.home(id) : -1;
+    if (home < 0) return null;
+    const R = mzRect(stage.width, stage.height), b = R ? v.cellBox(home, R) : null;
+    return b ? { x: b.x, y: b.y, r: b.r } : null;
+  }
+  // Once per entrance: its cells wait for the photo to land (the flash gate may have moved the whole slide). Not a photo
+  // the picture has shown for a while (its entrance waited behind a reveal or a queue): that one stays where it is.
+  function mzHero(e, s, a, slot) {
+    const id = mzLib() ? ESM.esmIdOf(e.key) : null, act = `rv:${e.key}:${s}`;
+    if (!id) return;
+    let h = MZ.heroes.find((x) => x.act === act);
+    if (!h) { h = { act, key: e.key, id, t: a, slot: null, home: -1 }; MZ.heroes.push(h); if (MZ.heroes.length > 30) MZ.heroes.shift(); }
+    h.slot = slot ? { x: slot.x, y: slot.y, r: slot.r } : null;
+    h.home = MZ.view ? MZ.view.home(id) : -1;
+    if (!MZ.view || MZ.masked.has(act) || !ACTS.has(act)) return;
+    MZ.masked.add(act);
+    const shown = MZ.firstIn.get(id);
+    if (shown !== undefined && now() - shown > 2000) return;
+    let start = a;
+    try { const w = stage.when({ id: act }), u = w && w.units && w.units[0]; if (u) start = u.t - window.EFX.REVEAL.rise; } catch (x) { start = a; }
+    MZ.view.mask(id, start + REV_DONE);
+  }
+  // Every director tick: the view while the art shows (or is about to), its tiles, and the finale's Complete.
+  function mzTick(T, p, mode) {
+    if (!mzOn()) { if (MZ.view) mzDropView(); return; }
+    const want = mode === 'mosaic' || p.sp.some((s) => mzSeqOf(s) && s.t - 8000 <= T && T < s.end);
+    if (want) MZ.artAt = T;
+    if (want || (MZ.view && T - MZ.artAt < 60e3)) { if (mzView() && MZ.tilesV !== S.version) mzTilesSoon(); } else if (MZ.view) mzDropView();
+    // the finale on a mosaic event completes the art, as a Reveal does (the leader on this window takes the hint)
+    const fin = p.sp.find((s) => s.type === 'finale' && s.mz && s.t - 6000 <= T && T < s.end);
+    if (fin && MZ.lead && MZ.finC !== fin.id) { MZ.finC = fin.id; try { MZ.lead.update({ c: fin.t }); } catch (e) { warn('mosaic leader', e); } }
+  }
+  // The fill line under the art, the name card during a drift, and the line when the target picture is missing.
+  function mzLines(T, p) {
+    const line = $('wMzLine'), card = $('wMzName');
+    if (!line || !card) return;
+    const art = mzArtAt(T) && MZ.view && stage ? mzRect(stage.width, stage.height) : null;
+    let text = '', name = '';
+    if (art && !mzSeqAt(p, T)) {
+      if (MZ.noTg) text = 'Mosaic picture missing, open the host app';
+      else if (MZ.pct > 0) text = fillEn('{0}% of the picture is you', MZ.pct);
+      const cam = MZ.cam;
+      if (cam && cam.kind === 'drift' && cam.hold && cam.cell >= 0) name = mzNameAt(cam.cell);
+    }
+    setText(line, text);
+    if (text) line.style.top = `${Math.round(Math.max(0, Math.min(art.y + art.h + 6, innerHeight - (line.offsetHeight || 32) - 4)))}px`;
+    setText(card, name);
+    if (name) {
+      const b = MZ.view.cellBox(MZ.cam.cell, art, MZ.cam);
+      if (b) { card.style.left = `${Math.round(b.box.x + b.box.w / 2)}px`; card.style.top = `${Math.round(clamp(b.box.y + b.box.h + 8, art.y, art.y + art.h - 44))}px`; }
+    }
+  }
+  function mzNameAt(c) {
+    const at = MZ.view ? MZ.view.at(c) : null, key = at ? ESM.wallKeyOf(at.id) : null, it = key ? S.items.get(key) : null;
+    if (!it) return '';
+    if (it.kind === 'g') return it.nm || '';
+    // (the card is data-no-i18n: the pattern is translated here and the guest's name goes in as it is, never through
+    // the dictionary, which would turn a guest called "Party" into the word)
+    const n = nameOf(it.s);
+    return n ? fillEn(tr('Photo by {0}'), n) : '';
+  }
+  // The hosts' Reveal from the big screen (R): a co-host writes mz/rv; a screen asks the hosts. Under 60 % filled the
+  // first R only says so, as the console asks first (design §7.2.5): a second R within 8 s reveals.
+  async function mzReveal(fromKey) {
+    if (!MZ.u || !window.ES || !ES.mosaic) return 'none';
+    if (!canLive()) { if (fromKey) toast('Only the hosts can reveal the picture'); return 'denied'; }
+    const f = MZ.rec && MZ.rec.f != null && Number.isFinite(+MZ.rec.f) ? +MZ.rec.f : 0;
+    if (fromKey && f < 600 && !(MZ.askAt && Date.now() - MZ.askAt < 8000)) {
+      MZ.askAt = Date.now();
+      toast(fillEn('The picture is {0}% filled. Press R again to reveal it now.', Math.floor(f / 10)));
+      return 'ask';
+    }
+    MZ.askAt = 0;
+    await ES.mosaic.reveal(S.code);
+    dirty.mz = true; schedSync();
+    return 'live';
+  }
+  function mzState() {
+    const r = MZ.rec || {}, v = MZ.view, T = now(), ls = MZ.lead ? MZ.lead.state() : null;
+    const p = S.pub && mzOn() ? plan() : null, seq = p ? mzSeqAt(p, T) : null, shown = mzArtAt(T);
+    return {
+      on: mzOn(), lib: mzLib(), renderer: mzRenderer(), mz: MZ.n || 0, grid: MZ.u ? MZ.u.key : null, tint: MZ.u ? MZ.u.tint : null, selfies: MZ.u ? !!MZ.u.selfies : null,
+      s: r.s == null ? null : r.s, x: r.x || null, f: r.f == null ? null : r.f, q: r.q == null ? null : r.q, n: r.n || null, rv: r.rv || null, c: r.c || null,
+      target: !!MZ.tgBmp, targetSize: MZ.tgBmp ? [MZ.tgBmp.width, MZ.tgBmp.height] : null, noTarget: MZ.noTg, ids: MZ.ids.slice(), pct: MZ.pct, tiles: [...MZ.tiles.values()].filter((x) => x === 'ok').length,
+      shown, art: shown && stage ? Object.assign({}, mzRect(stage.width, stage.height)) : null,
+      cam: MZ.cam ? { kind: MZ.cam.kind, s: MZ.cam.s, x: MZ.cam.x, y: MZ.cam.y, cell: MZ.cam.cell, hold: !!MZ.cam.hold, pulse: MZ.cam.pulse || 0 } : null,
+      view: v ? v.stats() : null, lead: ls, leading: !!(ls && ls.lead), heroes: MZ.heroes.map((h) => Object.assign({}, h, { slot: h.slot ? Object.assign({}, h.slot) : null })),
+      seq: seq ? { type: seq.type, id: seq.id, t: seq.t, end: seq.end } : null, revAt: mzOn() ? mzRevAt() : 0, from: seq && MZ.from.has(seq.id) ? Object.assign({}, MZ.from.get(seq.id)) : null,
+      line: $('wMzLine') && !$('wMzLine').hidden ? $('wMzLine').textContent : '', name: $('wMzName') && !$('wMzName').hidden ? $('wMzName').textContent : '',
+    };
+  }
+
   // =================================================================================================== the plan ===
   // A pure function of the data (items, pub, live, wall settings) and the seed; evaluated at a server time.
   const cmpMt = (a, b) => (a.mt0 - b.mt0) || cmpStr(a.id, b.id) || cmpStr(a.key, b.key);
   const cmpEff = (a, b) => (a._eff - b._eff) || cmpStr(a.id, b.id) || cmpStr(a.key, b.key);
-  function reportHidden(it) { const r = it.coll === 'media' ? S.reports.get(it.id) : null; return !!(r && r.n >= 3 && r.at > it.mt); }
+  // Three reports hide a photo until a moderator decides (a decision moves mt past the reports). On a photo mosaic event
+  // one child or rude report is enough (build plan Q7: a later report's reason replaces the earlier one's).
+  function reportHidden(it) {
+    const r = it.coll === 'media' ? S.reports.get(it.id) : null;
+    if (!(r && r.at > it.mt)) return false;
+    return r.n >= 3 || (!!MZ.u && (r.why === 'child' || r.why === 'rude'));
+  }
   function revAt() { return Math.max((S.live.rev && +S.live.rev.at) || 0, S.localRev || 0); }
   function t0Of() { return +S.wall.t0 || (S.pub && +S.pub.o) || 0; }
   function effMode() {
@@ -545,6 +1029,8 @@ Something went wrong. Try again.
     if (S.paused || Date.now() < S.quotaUntil) return 'slide'; // the cached slideshow (quotaUntil is device time)
     // a love occasion opens in the Love Book until the hosts choose a mode
     if (!(S.live && S.live.wall && S.live.wall.md) && S.pub && LOVE_TPL.includes(S.pub.tp) && S.wall.md === 'mix') return 'book';
+    // a photo mosaic event opens on its mosaic, too (the wizard also sets live.wall.md)
+    if (!(S.live && S.live.wall && S.live.wall.md) && MZ.u && S.wall.md === 'mix') return 'mosaic';
     return MODES.includes(S.wall.md) ? S.wall.md : 'mix';
   }
   // ---------- the Love Book mode: the guests' wishes as the pages of a book (event-book.js) ----------
@@ -587,8 +1073,13 @@ Something went wrong. Try again.
     }
     // ---------- special sequences (they hold the sky; entrances wait) ----------
     const sp = [];
-    const fin = finAt();
-    if (fin) sp.push({ type: 'finale', id: `fin:${fin}`, t: fin, end: fin + FINALE_MS, block: true, mosaic: true });
+    const fin = finAt(), mzE = mzOn();
+    // On a photo mosaic event the finale plays the mosaic's reveal sequence (no photo heart, no dimmed sky: Q14)
+    if (fin) sp.push(mzE ? { type: 'finale', id: `fin:${fin}`, t: fin, end: fin + MZREV_MS, block: true, mosaic: true, mz: true }
+      : { type: 'finale', id: `fin:${fin}`, t: fin, end: fin + FINALE_MS, block: true, mosaic: true });
+    // The mosaic's Reveal (mz/rv, a co-host's tap, about 6 s ahead; it can be done again)
+    const mzr = mzE ? mzRevAt() : 0;
+    if (mzr) sp.push({ type: 'mzrev', id: `mzr:${mzr}`, t: mzr, end: mzr + MZREV_MS, block: true });
     const anns = new Map();
     for (const a of ((S.pub && Array.isArray(S.pub.an)) ? S.pub.an : [])) if (a && a.id && a.t) anns.set(a.id, a);
     if (S.live.ann && S.live.ann.id && S.live.ann.t) anns.set(S.live.ann.id, S.live.ann);
@@ -630,10 +1121,19 @@ Something went wrong. Try again.
     // ---------- the entrance chain ----------
     const ent = items.filter((it) => !it._disp && (it.kind === 'g' || it.s >= 0)).sort(cmpMt);
     const slotOf = new Map(), bySlot = new Map();
+    // The true mosaic on screen: a photo with more than MZ_RAIN heroes still waiting at its own slot rains into its cells.
+    const rain = mzE && effMode() === 'mosaic', taken = [];
     let prev = -Infinity;
     for (const it of ent) {
-      let s = Math.max(Math.ceil((it.mt0 + LEAD - t0) / L), prev + 1);
+      const own = Math.ceil((it.mt0 + LEAD - t0) / L);
+      let s = Math.max(own, prev + 1);
       for (let g = 0; g < 20000 && blocked(s); g++) s++;
+      if (rain) {
+        let lo = 0, hi = taken.length;
+        while (lo < hi) { const m = (lo + hi) >> 1; if (taken[m] < own) lo = m + 1; else hi = m; }
+        if (taken.length - lo >= MZ_RAIN) continue;
+        taken.push(s);
+      }
       slotOf.set(it.key, s); bySlot.set(s, it); prev = s;
     }
     for (const it of items) {
@@ -645,7 +1145,9 @@ Something went wrong. Try again.
     const poolEff = pool.map((it) => it._eff);
     const joins = items.slice().sort((a, b) => (a._join - b._join) || cmpStr(a.key, b.key));
     const mosaicEnds = sp.filter((s) => s.mosaic).map((s) => s.end).sort((a, b) => a - b);
-    return { t0, seed, items, sp, blocked, slotOf, bySlot, pool, poolEff, joins, mosaicEnds, last: prev };
+    // the photo mosaic's idle camera starts again from each entrance and from the end of each reveal sequence
+    const mzMarks = mzE ? [...bySlot.keys()].map((s) => t0 + s * L).concat(sp.filter(mzSeqOf).map((s) => s.end)).sort((a, b) => a - b) : [];
+    return { t0, seed, items, sp, blocked, slotOf, bySlot, pool, poolEff, joins, mosaicEnds, last: prev, mzMarks };
   }
   function plan() { if (S.planV !== S.version || !S.plan) { S.plan = buildPlan(); S.planV = S.version; } return S.plan; }
   // How many pool items were approved by time T (binary search on the sorted effective times).
@@ -708,10 +1210,11 @@ Something went wrong. Try again.
       const it = pick(p, 'ss', k, p.t0 + k * sl, p.t0 + (k - 1) * sl);
       return { slot, kind: it ? 'slide' : 'idle', current: it ? `slide:${it.key}` : null, item: it, special: null };
     }
-    if (mode === 'mosaic') return { slot, kind: 'mosaic', current: 'mosaic', item: null, special: null };
+    // (the true photo mosaic has its heroes: a new photo's slide flies into its home cell)
+    if (mode === 'mosaic' && !mzOn()) return { slot, kind: 'mosaic', current: 'mosaic', item: null, special: null };
     const e = p.bySlot.get(slot);
     if (e && T < p.t0 + slot * L + REV_DONE) return { slot, kind: 'entrance', current: e.key, item: e, special: null };
-    if (e) return { slot, kind: mode === 'reveal' ? 'mosaic' : 'idle', current: mode === 'reveal' ? 'mosaic' : null, item: null, special: null };
+    if (e) return { slot, kind: mode === 'reveal' || mode === 'mosaic' ? 'mosaic' : 'idle', current: mode === 'reveal' || mode === 'mosaic' ? 'mosaic' : null, item: null, special: null };
     if (mode === 'mix') {
       const h = vidHold(p, slot), it = h ? h.it : mixPick(p, slot);
       return { slot, kind: it ? 'slide' : 'idle', current: it ? `slide:${it.key}` : null, item: it, special: null };
@@ -760,12 +1263,16 @@ Something went wrong. Try again.
     const T = now(), p = plan(), mode = effMode(), cur = Math.floor((T - p.t0) / L);
     const need = new Set(), keepCells = new Set(), want = new Set();
     const pre = S.pub && T < +S.pub.o;
+    // the true photo mosaic in this mode: its heroes fly into their home cells and the collage stays away
+    const mzShow = mode === 'mosaic' && mzOn();
+    mzTick(T, p, mode);
     // ---------- specials: announcements, the challenge, the disposable reveal, the finale ----------
     for (const s of p.sp) {
       if (s.end < T - 2000 || s.t > T + 6000) continue;
       want.add(s.id);
       const base = { keys: [], t: s.t, end: s.end, group: s.id };
-      if (s.type === 'ann') addAct(window.EFX.countdown({ id: s.id, t: s.t, endsAt: s.cdEnd, label: s.text, style: 'full', finish: 3 }), Object.assign(base, { sig: `${s.cdEnd}|${s.text}`, type: 'ann' }));
+      if (mzSeqOf(s)) mzSeq(s, T, need, base);
+      else if (s.type === 'ann') addAct(window.EFX.countdown({ id: s.id, t: s.t, endsAt: s.cdEnd, label: s.text, style: 'full', finish: 3 }), Object.assign(base, { sig: `${s.cdEnd}|${s.text}`, type: 'ann' }));
       else if (s.type === 'ring') addAct(window.EFX.countdown({ id: s.id, t: s.t, endsAt: s.end, label: fill('Challenge: {0}', s.text), style: 'corner', corner: ringCorner(), finish: 0 }), Object.assign(base, { sig: `${s.end}|${s.text}|${ringCorner()}|${lang()}`, type: 'ring' }));
       else if (s.type === 'chmosaic') mosaicAct(s.id, s.t, s.list, keepCells, { ms: CH_MOSAIC, end: s.end, group: s.id });
       else if (s.type === 'winner' && s.item) {
@@ -797,7 +1304,7 @@ Something went wrong. Try again.
     // A special that is no longer planned (an announcement replaced, a challenge cancelled) leaves the sky.
     for (const [id, a] of [...ACTS]) if (a.group && !want.has(a.group) && a.end > T) dropAct(id);
     // ---------- one act per slot: entrance, slide or an ambient burst ----------
-    if (mode === 'mix' || mode === 'reveal') {
+    if (mode === 'mix' || mode === 'reveal' || mzShow) {
       laneClear('ss', T);
       for (let s = cur - VS; s <= cur + 3; s++) {
         const a = p.t0 + s * L;
@@ -813,10 +1320,11 @@ Something went wrong. Try again.
           if (mode === 'reveal') {
             const mem = membersAt(p, a + REV_LEAVE), i = mem.indexOf(e);
             if (i >= 0) { const g = window.EFX.grid(mem.length, { aspect: aspect(), box: BOX, gap: 0.08 }); slotPos = g[i] || null; }
-          }
+          } else if (mzShow) slotPos = mzSlot(e.key); // its home cell (none until the layout holds it: added again then)
           const up = e.kind !== 'g';
           lane('slot', s, window.EFX.reveal({ id: `rv:${e.key}:${s}`, t: a, photo: ph, name: up ? nameOf(e.s) : e.nm, wish: up ? '' : e.wi, caption: up ? e.cp : '', mission: up ? missionOf(e.m) : '', upload: up, slot: slotPos, salute: !up }),
-            { sig: `${!!ph}|${slotPos ? `${slotPos.x.toFixed(4)},${slotPos.y.toFixed(4)}` : '-'}|${nameOf(e.s)}|${lang()}`, keys: [e.key], t: a, end: a + REV_DONE, type: 'rv', item: e });
+            { sig: `${!!ph}|${slotPos ? `${slotPos.x.toFixed(4)},${slotPos.y.toFixed(4)},${slotPos.r.toFixed(4)}` : '-'}|${nameOf(e.s)}|${lang()}`, keys: [e.key], t: a, end: a + REV_DONE, type: 'rv', item: e, slot: slotPos || undefined });
+          if (mzShow) mzHero(e, s, a, slotPos);
         } else if (mode === 'mix' && !pre) {
           // fireworks keep going over the slideshow: a burst high in the sky, above the photo, most slides
           if (s >= cur - 1) for (const side of [0, 1]) { const sky = slideSkyAct(p, s, a, side); lane('amb', `${s}:${side}`, sky, sky ? { sig: 'a', keys: [], t: a, end: a + 6000, type: 'burst' } : undefined); }
@@ -826,7 +1334,7 @@ Something went wrong. Try again.
           const ph = photoOf(it, need), n = vidSpan(p, s, it), ms = n * L;
           lane('slot', s, window.EFX.slide({ id: `sl:${s}:${it.key}${n > 1 ? `:${n}` : ''}`, t: a, photo: ph, ms, seed: `sl:${s}`, caption: it.cp, name: nameOf(it.s), mission: missionOf(it.m), video: it.kind === 'v' }),
             { sig: `${!!ph}|${lang()}`, keys: [it.key], t: a, end: a + ms, type: 'slide', item: it });
-        } else if (mode === 'reveal' || pre) {
+        } else if (mode === 'reveal' || pre || mzShow) {
           const amb = ambientAct(p, s, a);
           if (amb) lane('slot', s, amb, { sig: 'a', keys: [], t: a, end: a + 6000, type: 'burst' }); else lane('slot', s, null);
         } else lane('slot', s, null);
@@ -847,7 +1355,8 @@ Something went wrong. Try again.
       if (mode === 'book') for (let s = cur - 1; s <= cur + 3; s++) { const amb = ambientAct(p, s, p.t0 + s * L); lane('amb', `b${s}`, amb, amb ? { sig: 'a', keys: [], t: p.t0 + s * L, end: p.t0 + s * L + 6000, type: 'burst' } : undefined); }
     }
     // ---------- the mosaic (reveal and mosaic modes): everyone who has arrived, newest last ----------
-    if (mode === 'reveal' || mode === 'mosaic') {
+    // (a photo mosaic event draws its true mosaic instead, under every act: stageBack)
+    if ((mode === 'reveal' || mode === 'mosaic') && !mzShow) {
       const T2 = T + 1500, mem = membersAt(p, T2);
       let tc = 0;
       for (const it of mem) tc = Math.max(tc, it._join);
@@ -944,6 +1453,7 @@ Something went wrong. Try again.
     const opens = $('wOpens');
     if (pre) { opens.hidden = false; setText(opens, fillEn('Opens in {0}', fmtLeft(+S.pub.o - T))); } else opens.hidden = true;
     statusLine();
+    mzLines(T, p);
     if (S.countV !== S.version) { S.countV = S.version; renderCount(); }
   }
 
@@ -1149,7 +1659,7 @@ Something went wrong. Try again.
   const muKey = () => `luts:es-wall-music:${S.code}`;
   function musicPref() { try { const v = JSON.parse(localStorage.getItem(muKey()) || 'null'); if (v && typeof v.on === 'boolean') MU.on = v.on; } catch (e) { /* defaults */ } }
   function musicSave() { try { localStorage.setItem(muKey(), JSON.stringify({ on: MU.on })); } catch (e) { /* storage full */ } }
-  const musicLevel = () => (finAt() && now() >= finAt() && now() < finAt() + FINALE_MS ? 0.55 : 0.3);
+  const musicLevel = () => (finAt() && now() >= finAt() && now() < finAt() + FINALE_MS ? 0.55 : (mzSeqNow() ? 0.55 : 0.3));
   function musicButtons() { const b = $('wBtnMusic'); if (b) b.setAttribute('aria-pressed', String(MU.on)); }
   async function musicStart() {
     if (S.role !== 'main' || !MU.on || MU.src || MU.busy || !S.running) return;
@@ -1199,8 +1709,8 @@ Something went wrong. Try again.
   }
 
   // ---------- the guests' faces along the top ----------
-  // Everyone who checked in, oldest first, as round photos with their names, drifting right to left in a seamless loop
-  // (two copies of the row, the track moving by one copy); still with reduced motion, or when they all fit. The newest
+  // Everyone who checked in, oldest first, as round photos with their names, sliding to the end of the row and back
+  // when they don't all fit (never a second copy of anyone); still with reduced motion, or when they all fit. The newest
   // glows for a few seconds. Hidden in the finale, which writes in that part of the sky.
   let facesSig = '';
   function renderFaces(T) {
@@ -1210,35 +1720,38 @@ Something went wrong. Try again.
     const list = [...S.items.values()].filter((it) => it.kind === 'g' && it.st === 1 && !reportHidden(it) && it.mt0 <= T).sort((a, b) => a.mt0 - b.mt0);
     const ready = list.map((it) => { const b = bitmapNow(`t:${it.key}`); if (!b) wantBitmap(it.key, 't'); return b; });
     const newest = list.length ? list[list.length - 1] : null, glow = newest && T - newest.mt0 < 8000 ? newest.key : '';
-    box.classList.toggle('away', !!inFinale);
+    box.classList.toggle('away', !!inFinale || mzArtAt(T)); // (the true mosaic takes that part of the screen)
     const sig = `${list.map((it, i) => `${it.key}:${!!ready[i]}:${it.nm || ''}`).join('|')}|${glow}`;
     if (sig === facesSig) return;
     facesSig = sig;
     box.hidden = !list.length || S.role === 'slides';
     if (box.hidden) return;
-    const chip = (it, b, copy) => {
+    const chip = (it, b) => {
       const d = document.createElement('span'); d.className = `w-face${it.key === glow ? ' new' : ''}`;
       const Z = 256, c = document.createElement('canvas'); c.width = c.height = Z; // (sharp up to 190 CSS px on a 1.35x screen)
       const g = c.getContext('2d');
       g.beginPath(); g.arc(Z / 2, Z / 2, Z / 2 - 2, 0, Math.PI * 2); g.closePath(); g.save(); g.clip();
-      if (b) { const s = Math.max(Z / (b.width || Z), Z / (b.height || Z)), w = (b.width || Z) * s, h = (b.height || Z) * s; g.drawImage(b, (Z - w) / 2, (Z - h) / 2, w, h); }
-      else { g.fillStyle = '#2a1f4d'; g.fillRect(0, 0, Z, Z); g.fillStyle = '#ffe2a6'; g.font = `700 ${Z * 0.46}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(Array.from(String(it.nm || '?'))[0].toUpperCase(), Z / 2, Z * 0.54); }
+      let drawn = false;
+      if (b) { try { const s = Math.max(Z / (b.width || Z), Z / (b.height || Z)), w = (b.width || Z) * s, h = (b.height || Z) * s; g.drawImage(b, (Z - w) / 2, (Z - h) / 2, w, h); drawn = true; } catch (e) { drawn = false; } } // (closed meanwhile: a soft reload)
+      if (!drawn) { g.fillStyle = '#2a1f4d'; g.fillRect(0, 0, Z, Z); g.fillStyle = '#ffe2a6'; g.font = `700 ${Z * 0.46}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(Array.from(String(it.nm || '?'))[0].toUpperCase(), Z / 2, Z * 0.54); }
       g.restore();
       const n = document.createElement('span'); n.className = 'w-face-name'; n.textContent = String(it.nm || '');
       d.append(c, n);
-      if (copy) d.setAttribute('aria-hidden', 'true');
       return d;
     };
     track.textContent = '';
-    list.forEach((it, i) => track.append(chip(it, ready[i], false)));
-    // scroll only when the row is wider than the screen: then a second copy makes the loop seamless
+    list.forEach((it, i) => track.append(chip(it, ready[i])));
+    // When the row is wider than the screen it slides to its end and back, so everyone is seen and each face is there
+    // once. (It used to loop with a second copy of the row: with four to eight guests on a phone both copies were on
+    // screen together, and a host saw every guest twice: the owner, 5 Dec 2026.)
     requestAnimationFrame(() => {
-      const wide = track.scrollWidth > box.clientWidth * 0.92;
+      const over = track.scrollWidth - box.clientWidth;
       let reduce = false; try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { reduce = false; }
-      box.classList.toggle('moving', wide && !reduce);
-      if (wide && !reduce) {
-        list.forEach((it, i) => track.append(chip(it, ready[i], true)));
-        track.style.setProperty('--w-faces-dur', `${Math.max(18, Math.round(track.scrollWidth / 2 / 45))}s`); // about 45 px a second
+      const move = over > 4 && !reduce;
+      box.classList.toggle('moving', move);
+      if (move) {
+        track.style.setProperty('--w-faces-shift', `${-Math.round(over)}px`);
+        track.style.setProperty('--w-faces-dur', `${Math.max(8, Math.round(over / 45))}s`); // about 45 px a second, each way
       }
     });
   }
@@ -1258,14 +1771,14 @@ Something went wrong. Try again.
   function markLive() { dirty.live = true; dirty.media = 'now'; schedSync(); }
 
   // =========================================================================================== network (leader) ===
-  const dirty = { pub: false, live: false, media: false, guests: false, reports: false, key: false };
+  const dirty = { pub: false, live: false, media: false, guests: false, reports: false, key: false, mz: false };
   let watcher = null, syncTimer = 0, packer = null, galleryKey = '';
   function onBell(changed, b, info) {
     S.bell = b || {}; renderCount();
     post({ t: 'bell', bell: S.bell });
     S.offline = false;
     const first = info && info.first;
-    if (first) { Object.assign(dirty, { pub: true, live: true, media: 'now', guests: 'now', reports: true, key: !!packer }); }
+    if (first) { Object.assign(dirty, { pub: true, live: true, media: 'now', guests: 'now', reports: true, key: !!packer }); S.bellFirst = true; if (MZ.u) dirty.mz = true; }
     const ap = !!(S.pub && S.pub.ap);
     for (const k of changed) {
       if (k === 'o' || k === 'g' || k === 'e') { dirty.media = 'now'; }
@@ -1274,6 +1787,7 @@ Something went wrong. Try again.
       if (k === 'r') dirty.reports = true;
       if (k === 's') { dirty.pub = true; dirty.key = !!packer; }
       if (k === 'l' || k === 'w') dirty.live = true;
+      if (k === 'z') dirty.mz = true; // the photo mosaic moved (a publish, Reveal, Complete, new settings)
     }
     schedSync();
   }
@@ -1285,7 +1799,7 @@ Something went wrong. Try again.
     if (t < S.quotaUntil) wait = Math.max(wait, S.quotaUntil - t);
     if (S.level === 2) wait = Math.max(wait, S.lastSync + 30e3 - t); // governor level 2: arrivals in batches every 30 s
     if (S.paused) wait = Math.max(wait, S.lastSync + 60e3 - t);      // es_cfg.pause: the cached slideshow, a look a minute
-    const urgent = dirty.pub || dirty.live || dirty.media === 'now' || dirty.guests === 'now' || dirty.reports || dirty.key;
+    const urgent = dirty.pub || dirty.live || dirty.media === 'now' || dirty.guests === 'now' || dirty.reports || dirty.key || dirty.mz;
     if (!urgent && (dirty.media === 'lazy' || dirty.guests === 'lazy')) wait = Math.max(wait, S.lastSync + TUNE.lazyGap - t);
     else wait = Math.max(wait, S.lastSync + TUNE.syncGap - t);
     syncTimer = setTimeout(sync, Math.max(0, wait));
@@ -1308,6 +1822,11 @@ Something went wrong. Try again.
         if (dirty.reports) { // reports only hide items; a failure here never holds up the photos
           try { await pullReports(); dirty.reports = false; } catch (e) { if (e && e.code === 'DENIED') dirty.reports = false; else throw e; }
         }
+        if (dirty.mz) { // the photo mosaic (RTDB only; refused before its rules are published: then nothing to show)
+          if (!mzLib() || !ES.mosaic) dirty.mz = false;
+          else { try { await pullMz(); dirty.mz = false; } catch (e) { if (e && e.code === 'DENIED') dirty.mz = false; else throw e; } }
+        }
+        if (S.bellFirst && !dirty.media && !dirty.guests) S.synced0 = true; // caught up since boot (the mosaic leader's ready())
         if (S.quotaUntil) { S.quotaUntil = 0; ES.gov.refresh().catch(noop); bump(); }
         S.offline = false;
         postNet();
@@ -1340,7 +1859,7 @@ Something went wrong. Try again.
       S.cursors[coll] = r.cursor || S.cursors[coll];
       S.everSynced = true;
       if (upd.length) post({ t: 'items', items: upd });
-      if (gone.length) post({ t: 'gone', keys: gone });
+      if (gone.length) post({ t: 'gone', keys: gone, sts: gone.map((k) => (S.gone.get(k) || {}).st || 2) });
       if (upd.length || gone.length) { bump(); saveSoon(); notifyPacker(); }
       if (r.items.length < LIMIT[coll]) break;
     }
@@ -1370,7 +1889,7 @@ Something went wrong. Try again.
     if (coll === 'guests') { if (it.nm) S.names.set(it.s, it.nm); }
     if (!S.firstSeen.has(key)) S.firstSeen.set(key, now());
     if (it.kind === 'v' && it.fl == null) queueFlash(key);
-    if (prev) { dropBitmaps(key); clearCell(key); } // a changed copy (a purge, a re-show): draw it afresh
+    if (prev) { dropBitmaps(key); clearCell(key); mzRetile(key); } // a changed copy (a purge, a re-show): draw it afresh
     return it;
   }
   function removeItem(key, mt, st) {
@@ -1382,18 +1901,25 @@ Something went wrong. Try again.
     dropBitmaps(key); clearCell(key);
     if (stage) removeActsWith(key);
     if (VID.key === key) stopVideo();
-    if (S.leader) delBytes(key);
+    // A photo mosaic keeps a photo past its full-size window (st 4 is no removal there): its thumbnail stays for the art.
+    // Hidden or erased (st 2, 3): out of the picture on this screen at once, before the leader's next layout.
+    if (S.leader) { if (st === 4 && MZ.u) mzKeepThumb(key); else delBytes(key); }
+    if (st !== 4) mzUntile(key);
     S.firstSeen.delete(key);
     bump();
   }
   async function pullReports() {
-    const docs = await ES.fs.query(`events/${S.code}`, { from: 'reports', where: [['n', '>=', 3]], select: ['n', 'at'], limit: 300, auth: true });
-    S.reports = new Map(docs.map((d) => [d._id, { n: +d.n || 0, at: +d.at || 0 }]));
+    // On a photo mosaic event one child or rude report hides a photo (Q7), so every report is read, with its reason.
+    const mz = !!MZ.u;
+    const docs = await ES.fs.query(`events/${S.code}`, { from: 'reports', where: [['n', '>=', mz ? 1 : 3]], select: mz ? ['n', 'at', 'why'] : ['n', 'at'], limit: 300, auth: true });
+    S.reports = new Map(docs.map((d) => [d._id, mz ? { n: +d.n || 0, at: +d.at || 0, why: String(d.why || '') } : { n: +d.n || 0, at: +d.at || 0 }]));
     post({ t: 'reports', reports: [...S.reports] }); bump(); saveSoon();
     hideReported();
+    if (mz) notifyPacker(); // the mosaic leader takes a hidden photo out of the picture
   }
   // Three reports hide a photo here until a moderator decides (§4.12): every act showing it leaves the stage now.
   function hideReported() {
+    if (MZ.view) for (const it of S.items.values()) if (reportHidden(it)) mzUntile(it.key);
     if (!stage) return;
     for (const it of S.items.values()) if (reportHidden(it)) { removeActsWith(it.key); if (VID.key === it.key) stopVideo(); }
   }
@@ -1402,6 +1928,7 @@ Something went wrong. Try again.
     S.pub = p; renderPub(); bump(); post({ t: 'pub', pub: p }); saveSoon();
     if (watcher && watcher.setOpensAt) watcher.setOpensAt(+p.o);
     if (prevX && prevX !== p.x && packer && packer.poke) packer.poke();
+    if (MZ.lead) { try { MZ.lead.update({ cap: p.cap && +p.cap.lim > 0 ? p.cap : undefined, closesAt: +p.c || 0 }); } catch (e) { warn('mosaic leader', e); } }
     checkEnded();
   }
   function setLive(l) {
@@ -1513,12 +2040,13 @@ Something went wrong. Try again.
   function post(m) { if (bc && S.leader) { try { bc.postMessage(m); } catch (e) { /* closed */ } } }
   function onMessage(ev) {
     const m = ev.data || {};
-    if (m.t === 'hello') { if (S.leader) { try { bc.postMessage({ t: 'snap', snap: snapshot() }); } catch (e) { /* closed */ } } return; }
+    if (m.t === 'hello') { if (S.leader) { try { bc.postMessage({ t: 'snap', snap: snapshot() }); if (MZ.rec) bc.postMessage({ t: 'mz', mz: MZ.rec }); } catch (e) { /* closed */ } } return; }
     if (S.leader) { if (m.t === 'wallset' && m.patch) setWall(m.patch); return; }
     switch (m.t) {
       case 'snap': absorb(m.snap, true); S.gotSnap = true; startShow(); break;
-      case 'items': for (const it of m.items || []) { const prev = S.items.get(it.key); S.items.set(it.key, Object.assign({}, it)); if (it.coll === 'guests' && it.nm) S.names.set(it.s, it.nm); if (!S.firstSeen.has(it.key)) S.firstSeen.set(it.key, now()); if (prev && prev.mt !== it.mt) { dropBitmaps(it.key); clearCell(it.key); recent.delete(it.key); } } bump(); break;
-      case 'gone': for (const k of m.keys || []) removeItem(k, now()); break;
+      case 'items': for (const it of m.items || []) { const prev = S.items.get(it.key); S.items.set(it.key, Object.assign({}, it)); if (it.coll === 'guests' && it.nm) S.names.set(it.s, it.nm); if (!S.firstSeen.has(it.key)) S.firstSeen.set(it.key, now()); if (prev && prev.mt !== it.mt) { dropBitmaps(it.key); clearCell(it.key); recent.delete(it.key); mzRetile(it.key); } } bump(); break;
+      case 'gone': (m.keys || []).forEach((k, i) => removeItem(k, now(), (m.sts || [])[i])); break;
+      case 'mz': mzMerge(m.mz, { quiet: true }); break;
       case 'pub': S.pub = m.pub; renderPub(); bump(); checkEnded(); break;
       case 'live': S.live = m.live || {}; if (m.winSeen) S.winSeen = m.winSeen; if (m.finSeen) S.finSeen = m.finSeen; if (S.live.wall) applyWall(S.live.wall); bump(); break;
       case 'wall': applyWall(m.wall); break;
@@ -1575,6 +2103,7 @@ Something went wrong. Try again.
       // Another window of this browser already shows this event: take everything from it, ask for nothing.
       S.leader = false;
       await restoreState(true);
+      await mzRestore();
       if (S.pub) renderPub();
       try { bc.postMessage({ t: 'hello' }); } catch (e) { /* closed */ }
       setTimeout(() => { if (!S.running && S.pub) startShow(); }, 2500);
@@ -1588,6 +2117,7 @@ Something went wrong. Try again.
     S.leader = true;
     const code = S.code;
     const had = S.gotSnap ? true : await restoreState(!S.pub);
+    await mzRestore();
     let pub = null;
     try { pub = await ES.pub.get(code); } catch (e) {
       if (!(e && e.code === 'OFFLINE')) warn('pub', e);
@@ -1602,6 +2132,8 @@ Something went wrong. Try again.
     try {
       const ev = await ES.events.get(code), uid = ES.staff.uid();
       S.uid = uid; S.staffRole = ev.host === uid ? 'h' : ((ev.roles || {})[uid] || null);
+      // a photo mosaic event (events/{code}.mz; es/{code}/mz/k wins once pullMz has read it)
+      if (ev && ev.mz && mzSetN(ev.mz) && !(MZ.rec && MZ.rec.k)) mzMerge({ k: MZ.n });
     } catch (e) { if (e && e.code === 'DENIED') S.staffRole = null; else if (!had) warn('event', e); }
     if (!S.staffRole || !['h', 'c', 'm', 'w'].includes(S.staffRole)) { if (!(S.offline && had && S.staffRole)) { notLinked(); return; } }
     // After the role check: the server-time probe (es/{code}/sync/{uid}) is refused for anyone outside the team, so an
@@ -1620,7 +2152,8 @@ Something went wrong. Try again.
     window.addEventListener('es:gov', (e) => { S.level = (e.detail && e.detail.level) || 0; S.paused = !!ES.cfg.cached().pause; bump(); });
     window.addEventListener('online', () => { if (watcher) watcher.poke(); });
     startPacker().catch((e) => warn('packer', e));
-    try { bc && bc.postMessage({ t: 'snap', snap: snapshot() }); } catch (e) { /* closed */ }
+    mzLeadStart();
+    try { bc && bc.postMessage({ t: 'snap', snap: snapshot() }); if (bc && MZ.rec) bc.postMessage({ t: 'mz', mz: MZ.rec }); } catch (e) { /* closed */ }
     setInterval(() => { ES.staff.token().catch(noop); }, 45 * MIN);                                  // keep the sign-in fresh
     setInterval(() => { ES.clock.sync(code).then(() => postNet()).catch(noop); }, 30 * MIN);        // clocks drift
   }
@@ -1677,6 +2210,8 @@ Something went wrong. Try again.
     stopVideo();
     if (watcher) { watcher.stop(); watcher = null; }
     if (packer) { try { packer.stop(); } catch (e) { /* stopped */ } packer = null; }
+    mzLeadStop();
+    mzDropView();
     if (stage) { stage.dispose(); stage = null; }
     closeAllBitmaps();
     if (S.releaseLead) S.releaseLead();
@@ -1699,6 +2234,9 @@ Something went wrong. Try again.
   // No frame for 10 s while visible: rebuild the stage from the cache; if that does not help, reload the page.
   function watchdog() {
     if (!S.running || document.hidden) { S.lastFrameAt = Date.now(); return; }
+    // a soft reload under way is the recovery itself (it waits for IndexedDB with no frames): its time does not count,
+    // unless it hangs
+    if (softReload.busy && Date.now() - (softReload.at || 0) < TUNE.watchdog * 4) { S.lastFrameAt = Date.now(); return; }
     if (Date.now() - S.lastFrameAt <= TUNE.watchdog) return;
     S.watchdogFires++;
     if (S.lastDog && Date.now() - S.lastDog < TUNE.watchdog * 4) { S.hardReloads++; saveState().catch(noop).then(() => location.reload()); return; }
@@ -1708,12 +2246,13 @@ Something went wrong. Try again.
   // Drops everything drawn (stage, pictures, atlas) and rebuilds it from the state saved in IndexedDB.
   async function softReload(why) {
     if (!S.running || softReload.busy) return;
-    softReload.busy = true;
+    softReload.busy = true; softReload.at = Date.now();
     try {
       S.softReloads++; S.lastSoft = Date.now(); S.lastSoftWhy = why; S.softBy[why] = (S.softBy[why] || 0) + 1;
       cancelAnimationFrame(raf);
       stopVideo();
       if (stage) { stage.dispose(); stage = null; }
+      mzDropView(); // drawn again from the layout and the cached thumbnails
       ACTS.clear(); LANES.slot.clear(); LANES.ss.clear(); closeAllBitmaps(); recent.clear(); atlasReset();
       // The window that owns the data saves and reads it back; another window keeps what its leader sent it.
       if (S.leader) { await saveState().catch(noop); await restoreState(false); }
@@ -1800,7 +2339,7 @@ Something went wrong. Try again.
 
   // ========================================================================================== keys, remote, touch ===
   const overlayOpen = () => !$('wHelp').hidden || !$('wCard').hidden || !$('wBar').hidden;
-  function openHelp() { $('wHelp').hidden = false; hideBar(); setTimeout(() => { try { $('wHelpClose').focus(); } catch (e) { /* none */ } }, 30); }
+  function openHelp() { { const r = $('wHelpMz'); if (r) r.hidden = !MZ.u; } $('wHelp').hidden = false; hideBar(); setTimeout(() => { try { $('wHelpClose').focus(); } catch (e) { /* none */ } }, 30); }
   function closeHelp() { $('wHelp').hidden = true; }
   let barT = 0;
   function showBar() { $('wBar').hidden = false; clearTimeout(barT); barT = setTimeout(hideBar, 6000); }
@@ -1838,6 +2377,7 @@ Something went wrong. Try again.
       case 's': case 'S': toggleSound(); break;
       case 'u': case 'U': toggleMusic(); break;
       case 'v': case 'V': cycleLook(); break;
+      case 'r': case 'R': if (!MZ.u) return; mzReveal(true).catch((x) => warn('reveal', x)); break; // photo mosaic: the hosts' Reveal
       case 'ArrowLeft': if (onButton) return; dpad('left'); break;
       case 'ArrowRight': if (onButton) return; dpad('right'); break;
       case 'ArrowUp': if (onButton) return; dpad('up'); break;
@@ -1886,9 +2426,10 @@ Something went wrong. Try again.
       const q = new URLSearchParams({ e: c }); if (S.tv) q.set('tv', '1'); if (P.get('screen')) q.set('screen', P.get('screen')); if (P.get('l')) q.set('l', P.get('l'));
       location.href = `event-wall.html?${q.toString()}`;
     });
-    window.addEventListener('resize', () => { if (stage) { stage.resize(); buildMark(); bump(); if (VID.key) { const it = S.items.get(VID.key); if (it) placeVideo($('wVid'), it); } } });
+    window.addEventListener('resize', () => { MZ.rectMemo = null; facesSig = ''; /* (the faces strip's slide is measured again) */ if (stage) { stage.resize(); buildMark(); bump(); if (VID.key) { const it = S.items.get(VID.key); if (it) placeVideo($('wVid'), it); } } });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { wake(); S.lastFrameAt = Date.now(); } });
-    window.addEventListener('pagehide', () => { if (S.leader) saveState().catch(noop); });
+    window.addEventListener('pagehide', () => { if (S.leader) saveState().catch(noop); mzLeadStop(); }); // (hands the lk/mz lease back)
+    window.addEventListener('pageshow', (e) => { if (e.persisted) mzLeadStart(); });
   }
 
   // ================================================================================================= test hooks ===
@@ -1927,7 +2468,11 @@ Something went wrong. Try again.
     _snapshot: () => snapshot(),
     sync: () => sync(),
     _stage: () => stage,
-    _acts: () => [...ACTS.entries()].map(([id, a]) => ({ id, type: a.type, t: a.t, end: a.end, keys: a.keys })),
+    _acts: () => [...ACTS.entries()].map(([id, a]) => ({ id, type: a.type, t: a.t, end: a.end, keys: a.keys, slot: a.slot || null })),
+    mosaic: () => mzState(),
+    mzCam(t) { if (!MZ.view || !S.pub) return null; const c = mzCam(+t); return c ? { kind: c.kind, x: c.x, y: c.y, s: c.s, cell: c.cell, hold: !!c.hold } : null; },
+    mzReveal: () => mzReveal(false),
+    _mzView: () => MZ.view,
   };
 
   document.addEventListener('DOMContentLoaded', () => { boot().catch((e) => { warn('boot', e); try { card({ title: 'Something went wrong. Try again.', retry: true }); } catch (x) { /* no page */ } }); });

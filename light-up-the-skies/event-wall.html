@@ -13,7 +13,8 @@
 <link rel="stylesheet" href="event-wall.css">
 </head>
 <body class="es-wall">
-<!-- Event Sky wall: event-wall.js (engine and screens), event-packer.js (gallery pages). Build spec §3.6, §4.13. -->
+<!-- Event Sky wall: event-wall.js (engine and screens), event-packer.js (gallery pages), event-mosaic*.js (photo mosaic
+     events: the engine, the renderer and the leader). Build spec §3.6, §4.13; Photo mosaic phase 1 build plan P7. -->
 <div id="wBg" aria-hidden="true"></div>
 <canvas id="wSky" aria-hidden="true"></canvas>
 <video id="wVid" muted playsinline preload="auto" disablepictureinpicture aria-hidden="true" hidden></video>
@@ -30,6 +31,8 @@
 <p id="wOpens" class="w-opens" role="timer" hidden></p>
 <p id="wSpecial" class="w-special" role="status" hidden></p>
 <div id="wTicker" class="w-ticker" role="status" aria-live="polite" hidden><span id="wTickerText" data-no-i18n></span></div>
+<p id="wMzLine" class="w-mzline" role="status" hidden></p>
+<p id="wMzName" class="w-mzname" aria-hidden="true" data-no-i18n hidden></p>
 
 <div id="wQr" class="w-qr br m" hidden>
   <canvas id="wQrCanvas" width="132" height="132" role="img" aria-label="QR code to join the event"></canvas>
@@ -65,6 +68,7 @@
       <tr><th>S</th><td>Arrival sound</td></tr>
       <tr><th>U</th><td>Music on or off</td></tr>
       <tr><th>V</th><td>Stage look</td></tr>
+      <tr id="wHelpMz" hidden><th>R</th><td>Reveal the picture (hosts)</td></tr>
       <tr><th>?</th><td>This help</td></tr>
     </table>
     <p class="small">TV remote: OK shows or hides the QR, left and right change the mode, up and down change the QR size.</p>
@@ -110,7 +114,10 @@
 <script src="event-cine.js"></script>
 <script src="event-book.js"></script>
 <script src="event-stage.js"></script>
+<script src="event-mosaic.js"></script>
+<script src="event-mosaic-view.js"></script>
 <script src="event-media.js"></script>
 <script src="event-packer.js"></script>
+<script src="event-mosaic-lead.js"></script>
 </body>
 </html>

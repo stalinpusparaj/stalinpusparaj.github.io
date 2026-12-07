@@ -3,6 +3,49 @@
   'use strict';
   // Saved before this run wrote anything: a player from an older build (it decides who keeps all light shows).
   const LUTS_OLD = (() => { try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('luts:') && !k.startsWith('luts:live')) return true; } } catch (e) { /* none */ } return false; })();
+  // The first launch of this install, kept once (luts:born, a time). A phone that played before this was kept gets 0:
+  // its first day is long over. No storage: 0 as well. A kept time that is later than now (the phone's clock was ahead
+  // at the first launch and has been put right) is kept again as now: left alone it would cancel install day today and
+  // start it on the day the clock catches up.
+  const BORN = (() => {
+    try {
+      let b = localStorage.getItem('luts:born');
+      if (b === null || +b > Date.now()) { b = String(b === null && LUTS_OLD ? 0 : Date.now()); localStorage.setItem('luts:born', b); }
+      return +b || 0;
+    } catch (e) { return 0; }
+  })();
+  // Install day, the first 24 hours: the first evening is for the fireworks, so nothing is offered for sale by itself
+  // (no offer line on a show's end card, no Premium sheet or Premium toast after a show, no offer card on Home). Every
+  // shop still opens from the player's own tap, and a locked Premium feature still says so when tapped. From the second
+  // day everything is as it was. (The daily gift's sheet sells nothing and goes by the calendar day: see dailyGems.)
+  const installDay = () => { const age = Date.now() - BORN; return age >= 0 && age < 864e5; };
+
+  // ---------- Remote switches (config.json on the web site) ----------
+  // So a prompt that annoys players in Diwali week can be turned down without a release. The game starts with the
+  // built-in values, then the last copy fetched, and fetches a fresh copy for the next start; a failed fetch changes nothing.
+  const CFG_KEY = 'luts:config', CFG_URL = 'https://stalinpusparaj.github.io/light-up-the-skies/config.json';
+  const CFG_DEFAULTS = {
+    premiumAfterShows: 3, premiumMax: 10, // the first automatic Premium sheet, and how many in all
+    notifyAsk: true,
+    promptsPerSession: 1, promptsPerDay: 2, promptQuietSecs: 90,
+    giftByWin: true, // the day's gift is earned by a show or level and Home's tile carries the streak; false: on opening the app, as before
+    nysky: true, // the New Year sky (false: phones stop asking Firebase from their next start; its own switch is nys_cfg.on)
+    recap: true, // Your 2026 Sky, 26 Dec to 10 Jan (false: its rows and its one invitation are gone from the next start)
+    seasonFirst: true, // a new install's first show from 1 Dec to 6 Jan is Christmas or the New Year (SEASON_SHOWS); false: Royal Red all year, as before
+  };
+  function readConfig(raw) {
+    const c = { ...CFG_DEFAULTS };
+    if (raw && typeof raw === 'object') for (const k of Object.keys(CFG_DEFAULTS)) if (typeof raw[k] === typeof CFG_DEFAULTS[k]) c[k] = raw[k];
+    return c;
+  }
+  let CFG = CFG_DEFAULTS;
+  try { CFG = readConfig(JSON.parse(localStorage.getItem(CFG_KEY) || 'null')); } catch (e) { CFG = { ...CFG_DEFAULTS }; }
+  // cfgNow: the copy fetched at this start, once it has come. Only a new install's first show reads it (seasonFirst):
+  // that install has no copy kept yet, and its first show is the one thing the switch is for. cfgFetched settles either way.
+  let cfgNow = null;
+  const cfgFetched = fetch(CFG_URL, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((raw) => {
+    if (raw && typeof raw === 'object') { cfgNow = readConfig(raw); try { localStorage.setItem(CFG_KEY, JSON.stringify(raw)); } catch (e) { /* storage unavailable */ } }
+  }).catch(() => { /* offline: keep what we have */ });
 
   // ---------- Helpers ----------
   const $ = (s) => document.querySelector(s);
@@ -10,6 +53,10 @@
   const ANDROID_WEBVIEW = !!(window.LUTSNative && window.LUTSNative.platform === 'android');
   if (ANDROID_WEBVIEW) document.documentElement.classList.add('android-webview');
   const rand = (a, b) => a + Math.random() * (b - a);
+  // Settings → Privacy → Usage statistics, kept by the Android app (on where no agreement is needed first, off in the
+  // EEA, the UK and Switzerland, then whatever the player chose): true or false as it is now, null where the app has no
+  // such switch (the website, an older app), and the row stays hidden.
+  const usageStats = () => { try { const a = window.LUTSAndroid; return a && typeof a.usageStats === 'function' ? a.usageStats() === 'on' : null; } catch (e) { return null; } };
   // Anonymous usage events for Google Analytics for Firebase (the Android app only: window.LUTSAndroid.logEvent; a no-op
   // on the website and in tests). Only fixed ids, counts and enums: never a name, card text, contact, birthday or photo.
   const track = window.LUTSTrack = (() => {
@@ -34,7 +81,8 @@
     send.once = (name, params, key) => { const k = `${name}|${key}`; if (!once.has(k)) { once.add(k); send(name, params); } };
     // A level: start (a run still open in that mode ends as a quit), then end once with win, lose or quit.
     send.level = (mode, level) => { send.levelEnd(mode, 'quit'); runs[mode] = { level: String(level), at: Date.now() }; send('level_start', { mode, level }); };
-    send.levelEnd = (mode, result) => { send.last = { mode, result, at: Date.now() }; const r = runs[mode]; if (!r) return; delete runs[mode]; send('level_end', { mode, level: r.level, result, seconds: Math.round(((r.paused || Date.now()) - r.at) / 1000) }); };
+    // (played: a level that was started has ended; the day's gift listens for one played to its end, giftWin.)
+    send.levelEnd = (mode, result) => { send.last = { mode, result, at: Date.now() }; const r = runs[mode]; if (!r) return; delete runs[mode]; send('level_end', { mode, level: r.level, result, seconds: Math.round(((r.paused || Date.now()) - r.at) / 1000) }); if (send.played) send.played(mode, result); };
     // Backgrounded mid-level: level_pause (seconds so far), the clock stops; pagehide (swiped away) ends it as 'background'.
     const away = () => { const now = Date.now(); for (const [mode, r] of Object.entries(runs)) if (!r.paused) { r.paused = now; send('level_pause', { mode, level: r.level, seconds: Math.round((now - r.at) / 1000) }); } };
     const back = () => { const now = Date.now(); for (const r of Object.values(runs)) if (r.paused) { r.at += now - r.paused; r.paused = 0; } };
@@ -118,6 +166,9 @@
     for (const k in DEFAULTS) if (k in saved && typeof saved[k] === typeof DEFAULTS[k]) settings[k] = saved[k];
   } catch (e) { /* storage unavailable */ }
   const saveSettings = () => { try { localStorage.setItem('luts:settings', JSON.stringify(settings)); } catch (e) { /* ignore */ } };
+  // Tap sky (a tap in the sky fires a shell, see tapFire): on for everyone until they switch it off themselves.
+  let tapSky = true;
+  try { tapSky = localStorage.getItem('luts:tapsky') !== '0'; } catch (e) { /* ignore */ }
   saveSettings(); // Discard legacy auto/finale preferences during migration.
   // The festival the player celebrates (Settings → Festival; New Year by default): the neon sign that writes itself in
   // the sky after a show (#diwaliReveal), the wish after "Your first firework!" and the words the drones write.
@@ -267,7 +318,8 @@
     { id: 'cross-by-the-sea', name: 'Cross by the Sea', place: 'Tamil Nadu coast', image: 'cross-by-the-sea', scene: true, sceneRoof: 0.45, sacred: true,
       preset: { name: 'Sea of light', colors: ['#ffd36b', '#fff4e0', '#ff5fa2', '#4aa8ff', '#ffb347'] } },
     // Not a landmark: a country house and its garden, built only in code; in 3D its evening turns to night.
-    { id: 'golden-manor', name: 'Golden Manor', place: 'Garden estate', image: 'golden-manor', scene: true, sceneRoof: 0.3,
+    // (made: not a real place, so the Premium page does not count it among the landmarks: premiumFacts)
+    { id: 'golden-manor', name: 'Golden Manor', place: 'Garden estate', image: 'golden-manor', scene: true, sceneRoof: 0.3, made: true,
       preset: { name: 'Golden hour', colors: ['#ffd36b', '#ffb070', '#fff1c9', '#ff8fb8', '#c9a6ff'] } },
     // Not a landmark either: a made-up harbour city at night, the free countdown skyline outside India (country.js sky()).
     // global: left out of the daily landmark and the Daily Rocket rotation, so those stay the same on every version.
@@ -315,8 +367,10 @@
   // own. No country.js (an old page): India, as before.
   const abroad = () => !!(window.LUTSCountry && !LUTSCountry.india());
   // Streaks forgive one missed day a week; Premium forgives one every 3 days (up to two a week).
-  const graceDays = () => (premium.active ? 3 : 7);
+  const GRACE_FREE = 7, GRACE_PREMIUM = 3;
+  const graceDays = () => (premium.active ? GRACE_PREMIUM : GRACE_FREE);
   const CROWN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18l-1.6-10-4.6 4.2L12 5l-2.8 7.2L4.6 8z"/></svg>';
+  let ownGround = false, ownShare = 0; const ownStat = { made: 0, drop: 0 }; // (ownShare: about 110 sparks a cracker, at most the budget again)
   let runningGroundEffect = false, frameRaf = 0, rewardBusy = false, lastLaunchState = 'READY', scaleStrokes = () => {};
   const camera = { x: 0, y: 0, zoom: 1, travel: 0 };
   const launch = new window.LUTSLaunchController({
@@ -706,7 +760,16 @@
     // Scripted picture stars (the tiger, the flag) may go 200 past the budget: a picture needs its points, and they
     // are cheap (no glitter, no tails, no physics while scripted). A word's stars too (o.word), up to 700: they come row by
     // row from the top, so a full sky cut a name to the tops of its letters (seen in a Live Sky finale).
-    if (stars.length + sparks.length + smokes.length + confettis.length >= Q().maxStars + (o.word ? 700 : o.follow ? 200 : 0)) return null;
+    // The player's own ground crackers in a Live Sky show (ownGround) have a share kept for them: the show's shells fill
+    // the budget, and a tapped flower pot then threw a few thin sparks (seen 5 Dec 2026: 5 in 6 of its sparks dropped).
+    if (stars.length + sparks.length + smokes.length + confettis.length >= Q().maxStars + (o.word ? 700 : o.follow ? 200 : ownGround ? ownShare : 0)) { if (ownGround) ownStat.drop++; return null; }
+    // ...and that share thins out evenly as it fills, so each of them keeps a steady stream from its mouth (a hard stop
+    // gave the nearest one everything and the others clumps of sparks floating above the pot).
+    if (ownGround) {
+      const fill = (stars.length + sparks.length + smokes.length + confettis.length) / (Q().maxStars + ownShare);
+      if (fill > 0.55 && Math.random() < (fill - 0.55) / 0.45) { ownStat.drop++; return null; }
+      ownStat.made++;
+    }
     const p = starPool.pop() || {};
     p.x = p.px = x; p.y = p.py = y;
     p.vx = vx; p.vy = vy;
@@ -1731,17 +1794,21 @@
   // ---------- Text written in fireworks ----------
   const textCanvas = document.createElement('canvas');
   const tctx = textCanvas.getContext('2d', { willReadFrequently: true });
-  function textPoints(text, maxW, maxH, target) {
+  // stack: the text's line breaks are lines one under the other, in one burst (the season's greeting on two lines shares
+  // one word's stars instead of two words racing for the sky's budget). Asked for by that greeting alone: any other text,
+  // a wish's name with a line break in it included, is one line as it always was.
+  function textPoints(text, maxW, maxH, target, stack = false) {
     const font = (px) => `800 ${px}px Outfit, "Segoe UI", system-ui, sans-serif`;
+    const lines = stack ? String(text).split('\n') : [text], widest = () => Math.max(...lines.map((l) => tctx.measureText(l).width));
     let fs = Math.max(14, maxH);
     tctx.font = font(fs);
-    let w = tctx.measureText(text).width;
-    if (w > maxW) { fs = Math.max(14, (fs * maxW) / w); tctx.font = font(fs); w = tctx.measureText(text).width; }
-    const cw = Math.ceil(w + fs * 0.4), ch = Math.ceil(fs * 1.5);
+    let w = widest();
+    if (w > maxW) { fs = Math.max(14, (fs * maxW) / w); tctx.font = font(fs); w = widest(); }
+    const lh = fs * 1.15, cw = Math.ceil(w + fs * 0.4), ch = Math.ceil(fs * 1.5 + lh * (lines.length - 1));
     textCanvas.width = cw; textCanvas.height = ch;
     tctx.font = font(fs);
     tctx.textAlign = 'center'; tctx.textBaseline = 'middle'; tctx.fillStyle = '#fff';
-    tctx.fillText(text, cw / 2, ch / 2);
+    lines.forEach((l, i) => tctx.fillText(l, cw / 2, ch / 2 + (i - (lines.length - 1) / 2) * lh)); // (one line: at ch / 2, as ever)
     const data = tctx.getImageData(0, 0, cw, ch).data;
     let filled = 0;
     for (let i = 3; i < data.length; i += 16) if (data[i] > 128) filled++;
@@ -1760,7 +1827,7 @@
   function textBurst(x, y, s) {
     if (s.sparkler) { sparklerWrite(x, y, s); return; }
     const target = Math.min(1500, 950 * Q().count);
-    const { pts, step, width } = textPoints(s.text, W * 0.9, s.textH, target);
+    const { pts, step, width } = textPoints(s.text, W * 0.9, s.textH, target, s.stack);
     // In random order: when the sky's star budget runs short (a weak phone, another word still up) the whole word comes
     // out a little sparser, instead of its last rows (descenders, the bottom of every letter) never appearing.
     for (let i = pts.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [pts[i], pts[j]] = [pts[j], pts[i]]; }
@@ -2420,7 +2487,7 @@
     const t = -vy / g;
     shells.push({
       x: sx, y: sy, px: sx, py: sy, vx: (tx - sx) / t, vy, g, age: 0,
-      type: o.type, size: sz * z, z, c1: o.c1, c2: o.c2, text: o.text, textH: o.textH, hold: o.hold, user: !!o.user, sparkler: !!o.sparkler, where: o.where || '', wish: o.wish || '', sign: o.sign || '',
+      type: o.type, size: sz * z, z, c1: o.c1, c2: o.c2, text: o.text, textH: o.textH, stack: !!o.stack, hold: o.hold, user: !!o.user, sparkler: !!o.sparkler, where: o.where || '', wish: o.wish || '', sign: o.sign || '',
       img: o.img, r: o.r, L: o.L || 0, aim: o.aim, tint: !!o.tint, soft: o.soft,
       drone: o.drone, // the Drone Show's god: this cracker breaks into its lights (drone-show.js)
       pts: o.type === 'drawing' ? o.pts : undefined, // a Sky Gears drawing: [x, y, colour] in a unit box (drawingBurst)
@@ -3053,8 +3120,10 @@
   let toastTimer = 0, toastHeld = null; // (a film playing: toasts wait in toastHeld till it ends, holdToasts)
   function toast(msg, ms = 2400, badge) {
     if (toastHeld) { toastHeld.push([msg, ms, badge]); return; }
-    delete el.toast.dataset.badge; // only achievement and upsell toasts are tappable (achieve passes its id, upsell 'premium')
+    delete el.toast.dataset.badge; // only achievement and upsell toasts are tappable (achieve passes its id, upsell 'premium', the clean line 'clean:<what>')
     if (badge) el.toast.dataset.badge = badge;
+    if (badge === 'premium') offerSeen('toast'); // (here, not where it was asked for: a held toast is seen when it plays)
+    else if (typeof badge === 'string' && badge.startsWith('clean:')) offerSeen(`clean_${badge.slice(6)}`);
     el.toast.textContent = msg;
     el.toast.classList.add('show');
     clearTimeout(toastTimer);
@@ -3357,9 +3426,9 @@
   function domOpen() {
     const t = performance.now();
     if (t - domOpenAt > 200) { domOpenAt = t; domOpenV.chor = !!document.querySelector('.chor-pick:not([hidden])'); domOpenV.sheet = !!document.querySelector('.sheet-modal:not([hidden])');
-      // Any menu over the sky (Premium, a dialog, Settings, Worlds, Share) holds the show like an Android app's
-      // dialog: no fireworks and no sound behind it, both carrying on as it closes.
-      domOpenV.menu = domOpenV.sheet || !!document.querySelector('.modal:not([hidden]), .premium-panel:not([hidden]), #worldPanel:not([hidden]), #shareApps:not([hidden]), #settings.open'); }
+      // Any menu over the sky (Premium, a dialog, Settings, Worlds, Share, Your 2026 Sky and its invitation) holds the
+      // show like an Android app's dialog: no fireworks and no sound behind it, both carrying on as it closes.
+      domOpenV.menu = domOpenV.sheet || !!document.querySelector('.modal:not([hidden]), .premium-panel:not([hidden]), #worldPanel:not([hidden]), #shareApps:not([hidden]), #settings.open, #recap:not([hidden]), #recapAsk:not([hidden])'); }
     return domOpenV;
   }
   function frame(now) {
@@ -3438,6 +3507,7 @@
       return;
     }
     if (paused || pointer) return;
+    if (live.on && liveTapDown(e)) return; // Live Sky: the player's own crackers with the show (the tab under it)
     // A tap while a show winds down skips straight back (the camera glides home at once, Happy Diwali cut short). The
     // Grand show's director is still firing through FADING, so a tap never cuts that short.
     { const q = launch.sequence; if (q && gameTime >= directorUntil && (launch.state === 'FADING' || launch.state === 'RETURNING')) { q.skip = true; return; } }
@@ -3451,7 +3521,7 @@
     if (kind === 'sky' && tapSkyOn()) { tapFire((e.clientX - arPan.x), (e.clientY - arPan.y)); return; }
     if (kind !== 'spark' && !rush.on) {
       if (nativeRecording === 'recording') userLaunch((e.clientX - arPan.x), (e.clientY - arPan.y));
-      // A sky tap that fires nothing isn't dead: it says how to fire (at most every 10 s)
+      // A sky tap that fires nothing (Tap sky switched off) isn't dead: it says how to fire (at most every 10 s)
       else if (kind === 'sky' && mode === 'play' && !live.on && Date.now() - skyTapHintAt > 10000) { // (not in Live Sky: a show is watched, not fired)
         skyTapHintAt = Date.now(); toast('✨ Drag the sparkler to a fuse to fire'); }
       return;
@@ -3663,6 +3733,7 @@
     lighter.quiet = busy ? 0 : lighter.quiet + dt;
     if (lighter.quiet < 0.8) return;
     lighter.show = false; lighter.quiet = 0;
+    giftWin('show'); // (the first show of the day earns the day's gift)
     if (triedNow) { afterTry(); return; }
     setTimeout(showEndedForRating, 1500);
     afterShow(showEndedForPremium, 4000);
@@ -3671,13 +3742,33 @@
   // another mode), so it never opens over a screen they went to since.
   const showSpot = () => [mode, chor.on, live.on, rush.on, playMode, document.body.classList.contains('home')].join();
   function afterShow(fn, ms) { const at = showSpot(); setTimeout(() => { if (showSpot() === at) fn(); }, ms); }
-  // A show that used a free try ends on the Premium sheet naming that cracker, with no rating ask beside it.
+  // Tapping the sky (tapFire): when the last tap came, and how many taps fired in this spell of tapping. A tap fires for
+  // everyone now, so a finger is often on the sky just after a show: while it is (a tap in the last 2 seconds, or a shell
+  // still in the air) nothing that sells and nothing tappable may come up under it. The Premium sheet after a free try
+  // and after a show, and the Premium toast, all wait for a quiet sky (afterTry, showEndedForPremium, upsell).
+  let tapAt = -1e9, tapSpell = 0;
+  const skyBusy = () => shells.length > 0 || performance.now() - tapAt < 2000;
+  // A spell of tapping has ended once a second has passed since the last tap with nothing left in flight. Three taps or
+  // more make it a show of the player's own for the rating ask (a phone player who only taps would otherwise never reach
+  // that break). It is never counted toward the Premium sheet: tapping is not a moment to sell at.
+  function tapSpellEnded() {
+    if (!tapSpell || shells.length || performance.now() - tapAt < 1000) return;
+    const n = tapSpell;
+    tapSpell = 0;
+    if (n >= 3) { giftWin('show'); setTimeout(showEndedForRating, 1500); } // (as after a Fire show; it does not ask if the tapping has started again)
+  }
+  // A show that used a free try ends on the Premium sheet naming that cracker, with no rating ask beside it. Not under a
+  // tapping finger: while the sky is busy it looks again a little later. It is dropped once the player leaves the spot
+  // or presses Fire again (they have moved on, as before).
   function afterTry() {
-    const type = triedNow;
+    const type = triedNow, at = showSpot();
     triedNow = null;
-    afterShow(() => {
-      if (mode === 'play' && launch.state === 'READY' && premiumPanel.hidden && sheets.every((x) => x.hidden) && !rewardBusy && !premium.active && !document.hidden) openPremium({ tried: type });
-    }, 1200);
+    const ask = () => {
+      if (showSpot() !== at || launch.state !== 'READY') return;
+      if (skyBusy()) { setTimeout(ask, 1200); return; }
+      if (mode === 'play' && launch.state === 'READY' && premiumPanel.hidden && sheets.every((x) => x.hidden) && !rewardBusy && !premium.active && !document.hidden) openPremium({ tried: type, auto: true });
+    };
+    setTimeout(ask, 1200);
   }
   // Something the sparkler lit is still going: a cracker burning, a Sky tube's fuse, or its shells in the air. Fire waits
   // till it is over, or it would clear the street and fire the same cracker again (and charge for it twice), or send a
@@ -3688,6 +3779,7 @@
   let sweepWasBusy = false;
   function updateLighter(dt) {
     sweepEnded(dt);
+    tapSpellEnded();
     const busyNow = sweepBusy();
     if (busyNow !== sweepWasBusy) { sweepWasBusy = busyNow; syncLaunchUi(); } // Fire greys out while it lasts
     const on = lighterOn();
@@ -3997,6 +4089,7 @@
     $('#setLong').checked = settings.longExposure;
     $('#set3d').checked = settings.view3d;
     $('#setSign').checked = settings.signVideos;
+    if ($('#setUsageGroup')) { const usage = usageStats(); $('#setUsageGroup').hidden = usage === null; $('#setUsage').checked = usage === true; }
     $('#setSkyline').checked = settings.skyline;
     $('#setSound').checked = settings.sound;
     $('#setVolume').value = settings.volume;
@@ -4053,6 +4146,7 @@
   bind('#setLong', 'change', (t) => { settings.longExposure = t.checked; });
   bind('#set3d', 'change', (t) => { settings.view3d = t.checked; if (t.checked) askMotion(); });
   bind('#setSign', 'change', (t) => { settings.signVideos = t.checked; });
+  bind('#setUsage', 'change', (t) => { try { window.LUTSAndroid.setUsageStats(t.checked); } catch (e) { /* no such switch here */ } });
   bind('#setSkyline', 'change', (t) => { settings.skyline = t.checked; drawCity(); });
   bind('#setSound', 'change', (t) => { settings.sound = t.checked; Sound.resume(); Sound.apply(); });
   bind('#setVolume', 'input', (t) => { settings.volume = +t.value; Sound.apply(); });
@@ -4102,7 +4196,7 @@
     const set = (sel, inIndia, elsewhere) => { const el = $(sel); if (el) el.textContent = t(india ? inIndia : elsewhere); };
     set('#fbFollowLine', 'Diwali wishes, new crackers and updates', 'Festival wishes, new fireworks and updates');
     set('#premiumScenesLine', 'Play Diya Path before Lakshmi, Ganesha, Balaji and more', 'Play Diya Path before glowing sacred backgrounds');
-    set('#premiumStylesRow', 'Golden diyas & royal boards', 'Golden lamps & royal boards');
+    set('#premiumStylesRow', 'Golden diyas & royal boards', 'Golden lamps & royal boards'); // (a row of the table renderCompare draws)
     set('#wallLead', 'Fireworks on your home screen, over India’s landmarks. Tap your screen to light more.', 'Fireworks on your home screen, over a midnight skyline. Tap your screen to light more.');
     const mela = $('#melaCount'); // (rooms.js swaps in a live count once enough are playing)
     if (mela && !/^🟢/.test(mela.textContent)) mela.textContent = t(india ? 'Up to 4 at a temple' : 'Up to 4 friends together');
@@ -4239,7 +4333,7 @@
     composite(g, c.width, c.height);
     drawDiwaliReveal(g, c.width / W, c.height / H);
     drawBrandMark(g, c.width / W);
-    c.toBlob((b) => { if (b) { download(b, 'light-up-the-skies.png'); toast('Photo saved'); } }, 'image/png');
+    c.toBlob((b) => { if (b) { download(b, 'light-up-the-skies.png'); if (!cleanMoment('photo', 'Photo saved')) toast('Photo saved'); } }, 'image/png');
   }
   // The same mark as on recorded videos (#recMark): the app's icon, name and where to get it, bottom-left.
   function drawBrandMark(g, k) {
@@ -4328,13 +4422,14 @@
   // first three hashtags above the title and searches the description; tags can't be set from outside, so they go in
   // as hashtags), and the Play link. The app also copies it, for apps that ignore shared text (Facebook, Instagram).
   // The words follow the season and the country: Christmas until 25 Dec, New Year from 26 Dec to 7 Jan, and the rest of
-  // the year Diwali in India and plain fireworks elsewhere. The local greeting (country.js) joins the keywords.
-  function shareSeason(now = new Date()) {
+  // the year Diwali in India and plain fireworks elsewhere. The local greeting (country.js) joins the keywords. kind
+  // 'newyear': the New Year's words whatever the date (the New Year sky's invite, Christmas week included).
+  function shareSeason(now = new Date(), kind = '') {
     const m = now.getMonth(), d = now.getDate(), y = m === 11 ? now.getFullYear() + 1 : now.getFullYear();
     const C = window.LUTSCountry, india = !C || C.india(), loc = (k) => (C && C.greet(k) ? ` · ${C.greet(k)}` : '');
-    if (m === 11 && d <= 25) return { title: 'Christmas fireworks in the sky 🎄 Merry Christmas wishes', words: `Christmas fireworks game · Merry Christmas wishes video · Christmas greeting with name · Christmas lights${loc('christmas')}`,
+    if (kind !== 'newyear' && m === 11 && d <= 25) return { title: 'Christmas fireworks in the sky 🎄 Merry Christmas wishes', words: `Christmas fireworks game · Merry Christmas wishes video · Christmas greeting with name · Christmas lights${loc('christmas')}`,
       tags: ['#MerryChristmas', '#Christmas', '#ChristmasWishes', '#Fireworks', '#ChristmasLights', '#HappyHolidays', '#NewYear' + y, '#LightUpTheSkies'] };
-    if (m === 11 || (m === 0 && d <= 7)) return { title: `New Year ${y} fireworks 🎆 Happy New Year wishes`, words: `New Year fireworks game · Happy New Year ${y} wishes with name · New Year countdown · virtual fireworks${loc('newyear')}`,
+    if (kind === 'newyear' || m === 11 || (m === 0 && d <= 7)) return { title: `New Year ${y} fireworks 🎆 Happy New Year wishes`, words: `New Year fireworks game · Happy New Year ${y} wishes with name · New Year countdown · virtual fireworks${loc('newyear')}`,
       tags: [`#HappyNewYear${y}`, '#HappyNewYear', '#NewYear', '#NYE', '#Fireworks', '#NewYearCountdown', '#NewYearWishes', '#LightUpTheSkies'] };
     if (india && (m === 9 || m === 10)) return { title: 'Diwali fireworks in the sky 🎆 Happy Diwali wishes', words: SHARE_WORDS, tags: SHARE_TAGS };
     return { title: 'Fireworks in the sky 🎆 fireworks greeting with name', words: 'Fireworks game · virtual fireworks · fireworks greeting with name · sparkler name · celebration video',
@@ -4342,13 +4437,18 @@
   }
   const SHARE_WORDS = 'Diwali fireworks game · sparkler name · Diwali wishes video · online patakhe · Deepavali greetings';
   const SHARE_TAGS = ['#Diwali', '#HappyDiwali', '#Diwali2026', '#Fireworks', '#DiwaliFireworks', '#Patakhe', '#Deepavali', '#DiwaliWishes', '#FestivalOfLights', '#LightUpTheSkies'];
+  // The apps of the share row where a video becomes a public post (the others, and More, are chats or the phone's own
+  // sheet). A card's or a dedication's own link is for the one it was made for, so a post's text doesn't carry it.
+  const POST_APPS = new Set(['instagram', 'facebook', 'fbpage', 'threads', 'youtube', 'x', 'snapchat', 'moj', 'sharechat', 'josh']);
   function shareTemplate(key) {
     const short = key === 'youtube' || key === 'moj' || key === 'josh' || key === 'instagram';
     const season = shareSeason(), SHARE_TAGS = season.tags, SHARE_WORDS = season.words;
     const title = season.title + (short ? ' #Shorts' : '');
     const tags = (key === 'youtube' ? ['#Shorts', ...SHARE_TAGS] : key === 'x' || key === 'threads' ? SHARE_TAGS.slice(0, 4) : SHARE_TAGS).join(' ');
     const words = SHARE_WORDS;
-    const own = (shareCaption || '').trim();
+    // The season's words and hashtags follow the caption here, so the caption is sized again knowing their length:
+    // the whole text, not the caption alone, has to stay within what chat apps keep (CAPTION_KEEP).
+    const own = (shareCaptionFit ? shareCaptionFit(words.length + tags.length + 4, POST_APPS.has(key)) : shareCaption || '').trim();
     const link = playLink(key);
     const text = [own || (/Diwali/.test(season.title) ? 'I lit up the sky for Diwali with Light Up the Skies ✨' : 'I lit up the sky with Light Up the Skies ✨'), own.includes('play.google.com') ? '' : `Make yours free: ${link}`, words, tags].filter(Boolean).join('\n\n');
     return { title, text };
@@ -4365,15 +4465,17 @@
       const i = document.createElement('i'); i.style.background = bg; i.textContent = mark; if (key === 'snapchat') i.style.color = '#000';
       const l = document.createElement('span'); l.textContent = name;
       b.append(i, l);
-      b.addEventListener('click', () => { const tpl = shareTemplate(key); window.LUTSAndroid.shareVideo(key, tpl.title, tpl.text); track('share', { kind: 'video', app: key }); if (key !== 'more') setTimeout(() => toast(window.LUTSLang ? LUTSLang.t('Title, hashtags and link copied: paste them in your post') : 'Title, hashtags and link copied: paste them in your post', 4000), 600); funnel(`share_${key}`); closeShareApps(); countLight(); });
+      b.addEventListener('click', () => { const tpl = shareTemplate(key); window.LUTSAndroid.shareVideo(key, tpl.title, tpl.text); cleanAway = cleanWait || 'video'; cleanWait = null; cleanAt = Date.now(); track('share', { kind: 'video', app: key }); shareOut(tpl.text); if (key !== 'more') setTimeout(() => toast(window.LUTSLang ? LUTSLang.t('Title, hashtags and link copied: paste them in your post') : 'Title, hashtags and link copied: paste them in your post', 4000), 600); funnel(`share_${key}`); closeShareApps(); countLight(); });
       row.append(b);
     }
     $('#shareApps').hidden = false;
+    // The recording is saved (with the mark, for a free player): the clean line waits until this row is done with.
+    cleanHide(); cleanWait = 'video'; cleanAt = Date.now();
   });
-  $('#btnShareAppsX').addEventListener('click', closeShareApps);
+  $('#btnShareAppsX').addEventListener('click', () => { closeShareApps(); if (cleanWait && Date.now() - cleanAt <= CLEAN_KEEP) cleanMoment(cleanWait); else cleanWait = null; });
   function toggleRecording() {
     if (nativeRecorder && !rec) { // (a countdown's clip records the canvas, the app's too: it stops as on the web, below)
-      if (nativeRecording === 'idle' && mode === 'card' && currentCard) { if (!cdBusy()) { setShareCaption(cardCaption(currentCard)); recordShow(currentCard); } return; }
+      if (nativeRecording === 'idle' && mode === 'card' && currentCard) { if (!cdBusy()) { setCardCaption(currentCard); recordShow(currentCard); } return; }
       // Record on the street: the chosen cracker fires as soon as recording starts (the buttons hide while the screen records),
       // and the video stops and goes to the share sheet when the sky clears, with the greeting and the Play link.
       if (nativeRecording === 'idle' && mode === 'play' && !rush.on && launch.state === 'READY' && !shotShare) { shareShow(); return; }
@@ -4393,7 +4495,8 @@
   // quiet: no REC badge or toast, and the finished file goes to onDone(blob, name, type) instead of being saved.
   // web: the canvas recorder even in the Android app (its WebView makes MP4 too), for a video the screen recorder can't
   // shape. aspect: the video's own width / height (9 / 16: a phone-shaped clip), the screen cover-cropped into it.
-  // clean: no mark, corner text or closing card (Premium). layer(g, sx, sy): more drawn over each frame (recordFrame).
+  // clean: no mark, corner text or closing card. A Premium player's videos are always clean (Premium's outputs carry no
+  // mark of the app; a free player's carry it). layer(g, sx, sy): more drawn over each frame (recordFrame).
   function startRecording(msg, { quiet = false, onDone = null, web = false, aspect = 0, clean = false, layer = null } = {}) {
     if (nativeRecorder && !web) { if (!quiet) window.LUTSAndroid.recording('start'); return; }
     if (!canRecord()) { if (!quiet) toast('Video recording is not supported in this browser'); return; }
@@ -4418,7 +4521,7 @@
     const mime = types.find((t) => MediaRecorder.isTypeSupported(t)) || '';
     let mr;
     try { mr = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: recMax > 1280 ? 16e6 : 6e6 } : undefined); } catch (e) { if (!quiet) toast('Could not start recording'); return; }
-    const chunks = [], r = { mr, rc, g: rc.getContext('2d'), start: performance.now(), quiet, discard: false, aspect, clean, layer };
+    const chunks = [], r = { mr, rc, g: rc.getContext('2d'), start: performance.now(), quiet, discard: false, aspect, clean: clean || premium.active, layer };
     mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     mr.onstop = () => {
       // Stop audio as well as video. Leaving the MediaStream audio track alive on Android
@@ -4465,33 +4568,62 @@
   };
   $('#btnShareVideo').addEventListener('click', async () => {
     if (!pendingShare) return;
-    try { await navigator.share({ files: [pendingShare.file], title: 'Light Up the Skies', text: shareCaption || undefined }); closeShare(); countLight(); } catch (e) { /* cancelled */ }
+    try { await navigator.share({ files: [pendingShare.file], title: 'Light Up the Skies', text: shareCaption || undefined }); shareOut(shareCaption); closeShare(); countLight(); videoOut(); } catch (e) { /* cancelled */ }
   });
-  $('#btnSaveVideo').addEventListener('click', () => { if (pendingShare) { download(pendingShare.blob, pendingShare.name); countLight(); } closeShare(); });
+  $('#btnSaveVideo').addEventListener('click', () => { const had = !!pendingShare; if (pendingShare) { download(pendingShare.blob, pendingShare.name); countLight(); } closeShare(); if (had) videoOut(); });
+  // A video made on the page has just been saved or sent. It carries the mark only with Sign videos on (Settings), so
+  // only then is there a mark for Premium to leave out.
+  function videoOut() { if (settings.signVideos) cleanMoment('video'); }
   $('#btnCloseShare').addEventListener('click', closeShare);
 
   // ---------- Share a show: record it, then open the share sheet with the app's name and link ----------
   // A single shot records the flight, the burst and Happy Diwali; a card (birthdays included) records its card show.
-  let shareCaption = '';
-  function setShareCaption(text) {
-    shareCaption = text;
+  // fit(extra, post): the same caption for the app's share row (shareTemplate), which puts extra letters after it;
+  // post: for a public post. Only a card's and a dedication's captions, which carry a link of their own, need it.
+  let shareCaption = '', shareCaptionFit = null;
+  function setShareCaption(text, fit = null) {
+    shareCaption = text; shareCaptionFit = fit;
     try { if (window.LUTSAndroid && typeof window.LUTSAndroid.shareCaption === 'function') window.LUTSAndroid.shareCaption(text); } catch (e) { /* older app */ }
   }
-  function cardCaption(c) {
-    const link = appLink(), name = (c.t || '').trim();
+  // The caption a card's video goes out with. extra: letters that will follow it (the app's share row adds the season's
+  // words and hashtags); link false: without the card's own link (a public post).
+  function cardCaption(c, { extra = 0, link = true } = {}) {
+    const name = (c.t || '').trim();
     if (c.kind === 'grat' && window.LUTSGratitude) return LUTSGratitude.caption();
-    const get = getApp(c.kind === 'joy' ? 'dedication' : 'card');
-    if (c.o === 'birthday') return `🎂 Happy Birthday${name ? `, ${name}` : ''}! A fireworks wish from Light Up the Skies 🎆\nMake your own: ${link}${get}`;
-    return `✨ ${c.h || 'A fireworks greeting'}${name ? ` for ${name}` : ''}, made with Light Up the Skies 🎆\nMake your own: ${link}${get}`;
+    if (c.kind === 'joy') return joyCaption(c, { extra, link }); // a dedication's video goes with its own words and link
+    const head = c.o === 'birthday' ? `🎂 Happy Birthday${name ? `, ${name}` : ''}! A fireworks wish from Light Up the Skies 🎆`
+      : `✨ ${c.h || 'A fireworks greeting'}${name ? ` for ${name}` : ''}, made with Light Up the Skies 🎆`;
+    const makeOf = (u) => `\nMake your own: ${u}`, make = makeOf(appLink()), get = getApp('card', undefined, true);
+    const fits = (s) => s.length + extra <= CAPTION_KEEP;
+    // Your own card's video carries the card's link too, so whoever gets the video can open the show with their name
+    // (a countdown's clip has its own caption). The link is the short kind (captionLink: no watched code, and without
+    // the message when that is what it takes: the video shows it). When the two links don't both fit, Make your own
+    // gives way: the card's link opens the same site, and the Play line stays. A card too long even so keeps the
+    // caption it always had.
+    const lead = '\nWatch your name light up: ';
+    const show = link && c.own && !cdOf(c) && !noLinks ? captionLink(c, 'video', CAPTION_KEEP - extra - head.length - lead.length - get.length, { watch: false, bare: true }) : '';
+    // Make your own is the website's address tagged as the card's link is (homeLink), so its open and the install after
+    // it are counted with the card; the tags are the first thing given up when the caption is full. With no card link
+    // it carries the day's share id (else the Play link does, where that fits).
+    // Your own card whose link is too long for the caption (or an app that can make no links): the Play link is then
+    // the only way to the card, so it carries the card's short form (shortItem), where that fits, and the app's first
+    // start after an install from it offers to send one back (landOn). Never in a public post. The day's share id rides
+    // one link: the website's tagged address, else (that address bare, to fit) the Play link itself.
+    const short = link && c.own && !cdOf(c) ? { item: shortItem(c, 'card') } : null;
+    if (!show) return [...(short ? [`${head}${makeOf(homeLink('card'))}${getApp('card', short, true)}`, `${head}${make}${getApp('card', short)}`] : []),
+      `${head}${makeOf(homeLink('card'))}${get}`, `${head}${make}${getApp('card')}`].find(fits) || `${head}${make}${get}`;
+    return [`${head}${lead}${show}${makeOf(homeLink('card', { sid: false }))}${get}`, `${head}${lead}${show}${make}${get}`].find(fits) || `${head}${lead}${show}${get}`;
   }
+  // A card's caption for its video, and how to size it again for the app's share row.
+  const setCardCaption = (c) => setShareCaption(cardCaption(c), (extra, post) => cardCaption(c, { extra, link: !post }));
   const shotCaption = () => {
-    if (chor.on) return `🧨 I sneaked crackers past Seth-ji in Fireworks Street, Light Up the Skies 🎆\nCatch me if you can: ${appLink()}${getApp('chor')}`;
-    if (document.body.classList.contains('dueling')) return `⚔️ A Sky Duel in Light Up the Skies: whose fireworks win? 🎆\nDuel me: ${appLink()}${getApp('duel')}`;
-    return `✨ I lit up the sky with Light Up the Skies 🎆\nLight yours: ${appLink()}${getApp('share')}`;
+    if (chor.on) return `🧨 I sneaked crackers past Seth-ji in Fireworks Street, Light Up the Skies 🎆\nCatch me if you can: ${homeAndApp('chor')}`;
+    if (document.body.classList.contains('dueling')) return `⚔️ A Sky Duel in Light Up the Skies: whose fireworks win? 🎆\nDuel me: ${homeAndApp('duel')}`;
+    return `✨ I lit up the sky with Light Up the Skies 🎆\nLight yours: ${homeAndApp('share')}`;
   };
   let shotShare = null; // set while a single shot is being recorded for sharing
   function shareShow() {
-    if (mode === 'card' && currentCard) { if (!cdBusy()) { setShareCaption(cardCaption(currentCard)); recordShow(currentCard); } return; } // (a countdown waiting or playing goes on)
+    if (mode === 'card' && currentCard) { if (!cdBusy()) { setCardCaption(currentCard); recordShow(currentCard); } return; } // (a countdown waiting or playing goes on)
     if (mode !== 'play' || rush.on || launch.state !== 'READY' || shotShare) { toast('Wait for the sky to clear, then tap Share'); return; }
     if (!nativeRecorder && !canRecord()) { toast('Video recording is not supported in this browser'); return; }
     setShareCaption(shotCaption());
@@ -4562,7 +4694,7 @@
   }
 
   // Saved videos say where they came from: a small mark in the corner, and for card shows a closing card in the last
-  // two seconds, so everyone a video is shared with can make their own. Settings can turn it off.
+  // two seconds, so everyone a video is shared with can make their own. Settings can turn it off; Premium has none.
   const brandIcon = new Image();
   brandIcon.src = 'assets/icons/icon-192.png';
   function signVideo(g, w, h, outro) {
@@ -4630,12 +4762,13 @@
     g.restore();
   }
   // In the Android app the screen itself is recorded, so the closing card goes on the screen for the video's last
-  // moments (over everything, and it takes the taps), then the recording stops. With "Sign videos" off it just stops.
+  // moments (over everything, and it takes the taps), then the recording stops. With "Sign videos" off, and for a
+  // Premium player (whose videos carry no mark of the app, as on the web: startRecording's clean), it just stops.
   const endCardEl = $('#endCard');
   function nativeOutro(ms = 1800) {
     if (nativeRecording !== 'recording') return;
     const stop = () => { if (nativeRecording === 'recording') window.LUTSAndroid.recording('stop'); };
-    if (!settings.signVideos) { setTimeout(stop, 800); return; }
+    if (!settings.signVideos || premium.active) { setTimeout(stop, 800); return; }
     const k = Math.min(2, window.devicePixelRatio || 1), w = Math.round(innerWidth * k), h = Math.round(innerHeight * k);
     endCardEl.width = w; endCardEl.height = h; endCardEl.hidden = false;
     const g = endCardEl.getContext('2d'), t0 = performance.now();
@@ -6024,6 +6157,10 @@
   Object.values(IDEAS).forEach((by) => Object.values(by).flat().forEach((m) => TEMPLATE_MSGS.add(m)));
   // Text the game writes into a field is in the player's language; either wording still counts as untouched.
   const inLang = (s) => (window.LUTSLang ? LUTSLang.t(s) : s);
+  // A festival's heading from the calendar or Home (festWish) is the game's own too: another occasion's chip replaces
+  // it. Its message is not added: a festival's own message must outlast picking who the card is for (pickRelation
+  // would swap it for the borrowed occasion's line, "Happy Pongal!" under Maghe Sankranti).
+  if (window.LUTSFestivals) for (const fe of window.LUTSFestivals.list) TEMPLATE_HEADS.add(fe.head);
   for (const set of [TEMPLATE_HEADS, TEMPLATE_MSGS]) [...set].forEach((s) => set.add(inLang(s)));
   const REL_WORDS = new Set(RELATIONS.filter(fillsName).flatMap((r) => [r.word, inLang(r.word)])); // names the game fills in
   const OCC_BY_ID = Object.fromEntries(OCCASIONS.map((o) => [o.id, o]));
@@ -6599,6 +6736,7 @@
     setImg($('#cPhotoPrev'), card.img);
     $('#cPhotoRemove').hidden = !card.img;
     $('#cPhotoLabel').textContent = card.img ? 'Change photo' : 'Add photo';
+    $('#btnShareLabel').textContent = card.t ? `Send to ${card.t}` : 'Share…'; // the last step's Share, by name once there is one
     const sky = document.querySelector('.preview-sky'), wcfg = WORLD_BY_ID[card.w];
     sky.style.setProperty('--pv-grad', `linear-gradient(90deg, ${cols.join(', ')})`);
     sky.style.setProperty('--pv-world', wcfg && wcfg.image ? `url("${thumbSrc(wcfg, 'webp')}")` : 'none');
@@ -6899,18 +7037,50 @@
   // The app is served from a private origin, so links point at the public web copy of the game instead.
   const linkBase = () => (window.LUTSNative && window.LUTSNative.shareBase ? window.LUTSNative.shareBase
     : location.origin === 'null' ? location.href.split('#')[0] : location.origin + location.pathname);
-  // medium: how the link goes out (share, copy, calendar), for its utm tags (tagLink).
-  function cardUrl(c = card, medium = 'share') {
-    const { img, imgFull, friend, id, rel, pg, rm, d, dr, ...data } = c; // the link carries the card, not this device's own bookkeeping (nor your reminder)
+  // An app that wasn't told the game's web address can't make a card link anyone could open: its creator hides Copy
+  // link and Share, and its end card keeps Save video first.
+  const noLinks = !!(window.LUTSNative && !window.LUTSNative.shareBase);
+  // medium: how the link goes out (share, copy, calendar, video: in a saved video's caption), for its utm tags (tagLink).
+  // What a link inside a caption may leave out to stay short (captionLink):
+  // photo false: the card's photo (the show still plays, with the name);
+  // watch false: the watched code and this device's id. A saved video is forwarded and posted, so whoever opens its
+  //   link is not known to be the one the card was sent to: no "watched your sky" from it, and no code is made for it;
+  // content false: the occasion among its utm tags (it only sorts our counts);
+  // msg false: the message, for a video's caption only: the video itself shows it;
+  // sid false: the day's share id (shareId): it only joins our counts, so in a caption it is the first thing left out.
+  function cardUrl(c = card, medium = 'share', { photo = true, watch = true, content = true, msg = true, sid = true } = {}) {
+    // The link carries the card, not this device's own bookkeeping (nor your reminder, nor what the end card notes on
+    // the card it is showing: yours, saved, sent).
+    const { img, imgFull, friend, id, rel, pg, rm, d, dr, own, kind, saved, sent, ...data } = c;
     if (rel) data.rel = rel; // Anyone adds nothing to the link
     if (pagesOf(c).length) data.pg = pagesOf(c); // nor does a card without reasons
     if (d) { data.d = d; if (dr) data.dr = 1; } // nor does any card but a countdown, so the others' links stay as they were
-    return tagLink(`${linkBase()}#card=${encodeCard(data)}${img ? `&photo=${toB64url(img)}` : ''}${watchCode(id)}`, d ? 'countdown' : 'card', { medium, content: OCC_IDS.has(c.o) ? c.o : '' });
+    if (!msg) delete data.m;
+    return tagLink(`${linkBase()}#card=${encodeCard(data)}${img && photo ? `&photo=${toB64url(img)}` : ''}${watch ? watchCode(id) : ''}`, d ? 'countdown' : 'card', { medium, content: content && OCC_IDS.has(c.o) ? c.o : '', sid });
+  }
+  // A caption that goes out with a picture or a video has to stay short: WhatsApp keeps 1,024 letters of it and cuts
+  // the rest, the end of the Play line and the tag line with it. A card's link holds the whole card: a photo alone is
+  // thousands of letters, and a letter of Hindi or Tamil takes four in a link, so a plain card in those languages is
+  // already near that wall. CAPTION_MAX is what a caption aims for: only below it does the link keep the photo.
+  // CAPTION_KEEP is the wall no caption passes. Up to it the picture or the video still goes out with the link, which
+  // gives up, in turn: the photo, the occasion tag, and (bare: a video's caption only) the message. A card that still
+  // doesn't fit gets no link there. room: the letters left for the link up to the wall. A link sent on its own, and
+  // Copy link, keep the whole card as before.
+  const CAPTION_MAX = 900, CAPTION_KEEP = 1020;
+  function captionLink(c, medium, room, { watch = true, bare = false } = {}) {
+    if (room <= 0) return '';
+    const tries = [{ photo: false }, { photo: false, content: false }];
+    if (c.img) tries.unshift({ max: room - (CAPTION_KEEP - CAPTION_MAX) });
+    if (bare) tries.push({ photo: false, msg: false }, { photo: false, content: false, msg: false });
+    // (each try first with the day's share id, then without: the id never costs a caption its photo, tag or message)
+    for (const { max = room, ...opt } of tries) for (const sid of [true, false]) { const u = cardUrl(c, medium, { ...opt, watch, sid }); if (u.length <= max) return u; }
+    return '';
   }
   // Where a link someone opens came from, as utm tags in the query before the #: no route reader looks there (nor the
   // app, whose App Links read only the part after #), so every link opens as before. Only fixed words: the platform it
-  // was made on, how it went out, the kind of link and a card's occasion id; never a name, a code or anything typed.
-  function tagLink(url, kind, { medium = 'share', content = '' } = {}) {
+  // was made on, how it went out, the kind of link and a card's occasion id, and the day's random share id (shareId);
+  // never a name, a code or anything typed.
+  function tagLink(url, kind, { medium = 'share', content = '', sid = true } = {}) {
     const at = url.indexOf('#'), hash = at < 0 ? '' : url.slice(at);
     try {
       const u = new URL(at < 0 ? url : url.slice(0, at)); // (a file:// address may already have a query)
@@ -6918,8 +7088,45 @@
       u.searchParams.set('utm_medium', medium);
       u.searchParams.set('utm_campaign', kind);
       if (content) u.searchParams.set('utm_content', content); else u.searchParams.delete('utm_content');
+      const id = sid ? shareId() : '';
+      if (id) u.searchParams.set('utm_term', id); else u.searchParams.delete('utm_term');
       return u.href + hash;
     } catch (e) { return url; } // an address URL can't read: the link untagged
+  }
+  // The share id (utm_term): eight random letters made on this phone and changed every day, carried by the links
+  // shared that day (the game's own link; the Play link where there is no other: getApp), so that day's shares, the opens of their links on the website and the installs that
+  // followed can be counted together (funnel s_<id>, o_<id>, i_<id>: shareOut, linkOpened, gotReferrer). It is drawn at
+  // random, never made from the player, the phone or the card, and one a day (not one a share) keeps the counts small:
+  // a few marks per sharer per day. None on the website (it passes on the one it was opened with: playLink), and none
+  // with Usage statistics switched off or where the app has no such switch (iOS, an older Android app).
+  // This phone's own share id as it is kept (the day's; an earlier day's is gone once a new one was made, so a tap on
+  // one's own older link still counts): a sharer tapping their own link in a chat is not someone opening it
+  // (linkOpened). Never makes one.
+  const ownSid = () => { try { const id = String(localStorage.getItem('luts:sid') || '').split(' ')[1] || ''; return /^[a-z]{8}$/.test(id) ? id : ''; } catch (e) { return ''; } };
+  function shareId() {
+    if (!window.LUTSNative || usageStats() !== true) return ''; // (only where the switch exists and is on: the Android app)
+    try {
+      const now = new Date(), day = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+      const kept = String(localStorage.getItem('luts:sid') || '').split(' ');
+      if (kept[0] === day && /^[a-z]{8}$/.test(kept[1])) return kept[1];
+      const id = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => String.fromCharCode(97 + (b % 26))).join('');
+      localStorage.setItem('luts:sid', `${day} ${id}`);
+      return id;
+    } catch (e) { return ''; } // (no storage: no id, the links go out as before)
+  }
+  // Something went out (a share sheet in which an app was picked, a copied link, a video handed to an app): one mark
+  // a day for sharing at all (shared), one for the kind of link it carried (shared_<kind>: the web link's, else the
+  // Play link's, the same fixed words installs are counted under), and the day's share id when the words carry it.
+  // words: the text that went out, read only for those two tags.
+  function shareOut(words) {
+    const text = String(words || ''), kind = text.match(/utm_campaign(?:=|%3D)([a-z_]{1,16})(?![a-z0-9_])/), sid = shareId();
+    const step = window.LUTSNative ? 'shared' : 'web_shared'; // (the website's own shares stay apart, as its other steps do)
+    funnel(step);
+    if (kind) funnel(`${step}_${kind[1]}`.slice(0, 24));
+    if (sid && new RegExp(`utm_term(?:=|%3D)${sid}(?![a-z0-9_])`).test(text)) funnel(`s_${sid}`);
+    // An install that landed on what it was sent (landOn) and sent something itself in its first day: the loop closed.
+    // Once per install.
+    if (window.LUTSNative && installDay() && landedKind()) { try { if (!localStorage.getItem('luts:landsent')) { localStorage.setItem('luts:landsent', '1'); funnel('land_sent'); } } catch (e) { /* storage unavailable: not counted */ } }
   }
   // "Your sky was watched": a card you send carries a random code (&w=); opening it marks seen/<code> on Firebase with
   // only the time (no names, no message), and the sender's phone checks its recent cards' codes now and then.
@@ -7021,7 +7228,7 @@
     modal.hidden = false;
     track.screen('love_card');
     showStep(step);
-    if (location.protocol === 'file:') $('#linkNote').textContent = 'The link contains the whole card, so nothing is uploaded. Host the game online (for example GitHub Pages or Netlify) so friends can open the link.';
+    if (location.protocol === 'file:') $('#linkNote').textContent = 'The link carries the card, so nothing is uploaded. Host the game online (for example GitHub Pages or Netlify) so friends can open the link.';
     // Desktop: start typing straight away. Phones keep the keyboard closed until a field is tapped, so the step stays in view.
     if (step === 0 && window.matchMedia && matchMedia('(pointer: fine)').matches) setTimeout(() => f.to.focus(), 50);
   }
@@ -7091,6 +7298,7 @@
     if (live.on && !$('#liveEnd').hidden) { $('#btnLiveMore').click(); return true; } // the paywall over the gate closes first
     if (live.on) { $('#btnLiveExit').click(); return true; }
     if (cdShow.on && !$('#countdown').hidden && $('#premiumPanel').hidden) { exitCardMode(); return true; } // a countdown's screen: as its Close
+    if (window.LUTSRecap && window.LUTSRecap.back()) return true; // Your 2026 Sky, or its invitation
     if (window.HomeMenu && window.HomeMenu.back()) return true; // the home menu (home-menu.js)
     if (window.LUTSTimeline && window.LUTSTimeline.back()) return true; // My sky (timeline.js)
     // Over a puzzle screen, the paywall and the gem sheet close before the screen underneath goes back
@@ -7143,9 +7351,10 @@
     if (!validCard()) return;
     keepMade();
     const cd = !!cdOf(card); // a countdown goes with its own words and search line, as Share sends it
-    const ok = await copyText(cd ? `${cdShareText(card)}\n${cardUrl(card, 'copy')}${getApp('card_copy', CD_PLAY)}` : `${cardUrl(card, 'copy')}${getApp('card_copy')}`);
+    const words = cd ? `${cdShareText(card)}\n${cardUrl(card, 'copy')}${getApp('card_copy', CD_PLAY)}` : `${cardUrl(card, 'copy')}${getApp('card_copy')}`;
+    const ok = await copyText(words);
     toast(ok ? 'Card link copied. Paste it anywhere to share.' : 'Could not copy the link');
-    if (ok) { countLight(); if (cd) cdSent(); }
+    if (ok) { countLight(); if (cd) cdSent(); funnel('sent'); shareOut(words); } // (a copied link counts as sent)
   });
   $('#btnShare').addEventListener('click', () => {
     if (!validCard()) return;
@@ -7192,16 +7401,36 @@
     else if (r === 'ok') wishOffer($('#btnWishPremium'));
   });
   $('#btnWishPremium').addEventListener('click', () => openPremium({ wishes: true }));
-  function shareMade(c) {
+  // A card's words as it goes out (English, as every share's). They speak to the one it was made for: the card's
+  // headline and their name, then who wrote it in the sky. The link and the Play line follow (shareThing).
+  function sendWords(c) {
+    const to = clean(c.t, 20), from = clean(c.f, 24);
+    const head = c.o === 'birthday' ? 'Happy Birthday' : clean(c.h, 24).replace(/[\s!.,:;…]+$/, ''); // (the name and a ! follow it)
+    const wrote = from ? `${from} wrote your name in fireworks` : head ? 'Your name is written in fireworks' : 'your name is written in fireworks';
+    return `${c.o === 'birthday' ? '🎂' : '✨'} ${head ? `${head}, ${to}!` : `${to},`} ${wrote} 🎆\n${c.o === 'birthday' ? 'Tap to watch your birthday show:' : 'Tap to watch your show:'}`;
+  }
+  // Sends a card you made: the share sheet with its picture, its words, its link and the Play line (without a share
+  // sheet: the picture saved and the words copied). from: where it was sent from, for the share event only ('card':
+  // the creator and My Cards; 'card_end': the show's end card); the Play link's tags stay the card's. Tells whether it
+  // went out (false: cancelled).
+  async function shareMade(c, from = 'card') {
     const birthday = c.o === 'birthday';
     if (c.d && countdownYear()) c = { ...c, d: nyCode(countdownYear()) }; // a saved countdown sent again next December: the coming midnight
+    const capLink = (room) => captionLink(c, 'share', room); // beside the picture the link has to fit a caption
+    let ok;
     if (cdOf(c)) { // a New Year countdown: its own picture and words, the search line, and counted
-      cdSent();
       const pic = shareCard({ art: worldArt(c.w, 'assets/menu/welcome.webp'), kicker: 'A New Year countdown', title: `For ${c.t}`, line: c.f ? `from ${c.f} · plays at your midnight` : 'Plays at your midnight' });
-      return shareThing({ title: `A New Year countdown for ${c.t}`, text: cdShareText(c), url: cardUrl(c), blob: pic, name: 'new-year-countdown.png', src: 'card', play: CD_PLAY });
+      ok = await shareThing({ title: `A New Year countdown for ${c.t}`, text: cdShareText(c), url: cardUrl(c), blob: pic, name: 'new-year-countdown.png', src: 'card', play: CD_PLAY, from, capLink });
+      if (ok) cdSent(); // (once it went out, not when the sheet opens)
+    } else {
+      const blob = shareCard({ art: birthday ? 'assets/menu/birthdays.webp' : worldArt(c.w, 'assets/menu/welcome.webp'), kicker: birthday ? 'A birthday in fireworks' : 'A fireworks greeting', title: `For ${c.t}`, line: c.f ? `from ${c.f} · tap the link to watch it` : 'Tap the link to watch it light up the sky' });
+      ok = await shareThing({ title: `A fireworks card for ${c.t}`, text: sendWords(c), url: cardUrl(c), blob, name: 'fireworks-card.png', src: 'card', from, capLink });
     }
-    const blob = shareCard({ art: birthday ? 'assets/menu/birthdays.webp' : worldArt(c.w, 'assets/menu/welcome.webp'), kicker: birthday ? 'A birthday in fireworks' : 'A fireworks greeting', title: `For ${c.t}`, line: c.f ? `from ${c.f} · tap the link to watch it` : 'Tap the link to watch it light up the sky' });
-    return shareThing({ title: `A fireworks card for ${c.t}`, text: `${c.f || 'Someone'} sent you a fireworks greeting ✨`, url: cardUrl(c), blob, name: 'fireworks-card.png', src: 'card' });
+    // Reading this count: where the share sheet tells (shareTells: a browser, and the Android app from 1.13.0) it is
+    // sheets in which an app was picked (the sheet's own Copy too), plus copied links. An older app's sheet can't
+    // tell: there it is sheets opened. A countdown's cd_sent (above) reads the same way.
+    if (ok) funnel('sent');
+    return ok;
   }
   // A countdown's share text (English, as every share's): its words, then the search words and hashtags people look for
   // at New Year, before the link and the Play line. Its Play link counts installs under the countdown.
@@ -7252,8 +7481,17 @@
     let t = 3;
     if (c.h) { after(2.6, () => launchText(c.h, H * 0.24, 0.12, 3), T); t = 6; }
     if (c.img) { after(t, () => launchPhoto(showPhoto(c), H * 0.52, 3.4), T); t += 4.8; }
-    // Over a landmark the name goes into the open sky above its roofline, so the building doesn't hide it.
-    after(t, () => launchText(c.t, world.img && world.rect ? clamp(world.rect.roof - H * 0.1, H * 0.2, H * 0.42) : H * 0.42, 0.2, 4), T);
+    // Over a landmark the name goes into the open sky above its roofline, so the building doesn't hide it. And it stays
+    // clear of the end card, which rises while the name still burns: on a short phone, or in a language whose card is
+    // tall, the card would otherwise cover it. The end card is filled now (hidden), so its height is known by then.
+    fillGreeting(c);
+    cardName = null;
+    after(t, () => {
+      const top = greetingTop(), textH = Math.min(H * 0.2, W * 0.22);
+      const y = Math.max(H * 0.2, Math.min(world.img && world.rect ? clamp(world.rect.roof - H * 0.1, H * 0.2, H * 0.42) : H * 0.42, top - textH / 2 - 8));
+      cardName = { y, h: textH };
+      launchText(c.t, y, 0.2, 4);
+    }, T);
     after(t + 0.4, () => {
       shell({ x: W * 0.15, y: H * 0.22, type: end });
       shell({ x: W * 0.85, y: H * 0.22, type: end });
@@ -7305,7 +7543,26 @@
     const r = Math.min(W * 0.2, H * 0.14, 150);
     launchShell({ x: W / 2, y, type: 'photo', img: photoImage(b64), r, hold, straight: true, size: 1 });
   }
+  // Where the end card's top edge will be once it shows (px from the top of the screen). It is laid out for a moment,
+  // unseen, to read it: its height depends on the card's words, its buttons and the language.
+  let cardName = null; // for tests: where the show on screen put the name ({ y: its middle, h: its letters' height })
+  function greetingTop() {
+    const g = $('#greeting');
+    if (!g.hidden) return $('#gCard').getBoundingClientRect().top;
+    g.style.visibility = 'hidden'; g.style.animation = 'none'; g.hidden = false;
+    const top = $('#gCard').getBoundingClientRect().top;
+    g.hidden = true; g.style.visibility = ''; g.style.animation = '';
+    return top;
+  }
   function showGreeting(c) {
+    fillGreeting(c);
+    $('#btnCleanCard').hidden = true; // (the clean line belongs to a save or a send on this card, after it)
+    $('#greeting').hidden = false;
+    if (c.own && c.kind !== 'grat') funnel('name_show'); // your own name show reached its end card (a mark a day, no name)
+    if (c.own) giftWin('show'); // (a show of the player's own: the first of the day earns the day's gift; a card received is not one)
+  }
+  // The end card's words and buttons for this card. (Also ahead of its show, while still hidden: see playCard.)
+  function fillGreeting(c) {
     const joy = c.kind === 'joy' || c.kind === 'grat'; // (a thank-you from the Gratitude Challenge shows like a dedication)
     $('#gTo').textContent = c.t;
     whoLine($('#gWho'), c);
@@ -7317,28 +7574,37 @@
     $('#gFrom').textContent = joy ? niceDate(c.date) : c.f ? `— ${c.f}` : '';
     setImg($('#gPhoto'), showPhoto(c));
     $('#gCard').classList.toggle('has-photo', !!c.img);
-    // Your card: Save video leads. A card you received: Send one back leads, Save video moves to the tools.
+    // Your card, your countdown or your dedication: Send to <name> leads (the show reaches the one it was made for),
+    // Save video is the second button. A card you received: Send one back leads, Save video moves to the tools.
     // A New Year countdown you received: Make one for someone leads instead (a thank-you card wouldn't be one), and its
     // Save video (the midnight clip) is in the tools in the app too; yours offers Make one for someone among them.
+    // A thank-you from the Gratitude Challenge: Save video leads, and its Share tool shares the challenge.
     const received = !c.own && !joy, sender = clean(c.f, 20), countdown = !!cdOf(c);
-    // Save video leads on Android too: it replays the card under the screen recorder (recordShow), then the share sheet.
+    const send = !!c.own && c.kind !== 'grat' && (c.kind === 'joy' || !noLinks); // (a dedication could always be shared)
+    $('#btnSendCard').hidden = !send;
+    markSent();
+    // On Android too: it replays the card under the screen recorder (recordShow), then the share sheet.
     $('#btnRecordCard').hidden = received;
-    // Already recorded: the big gold button is done; a small "Record again" stays for a second take.
+    $('#btnRecordCard').classList.toggle('primary', !send);
+    $('#btnRecordCard').classList.toggle('ghost', send);
+    // Already recorded: the button is done; a small "Record again" stays for a second take.
     markSaved();
-    $('#btnSendBack').hidden = !received || countdown;
+    // A Public Wish from its link: watched, not sent to you. No Send one back (its author sent you nothing), no video
+    // of someone else's wish; Make your own leads to Public Wishes (on the website, like every Make one, to the app).
+    const wish = c.kind === 'wish';
+    $('#btnSendBack').hidden = !received || countdown || wish;
     $('#btnMakeCountdown').hidden = !received || !countdown;
     $('#btnSendBack').lastChild.textContent = c.lit ? (sender ? `Light ${sender} back` : 'Light someone up too')
       : sender ? `Send one back to ${sender}` : 'Make one of your own';
-    $('#btnSaveTool').hidden = !received || (nativeRecorder && !countdown);
+    $('#btnSaveTool').hidden = !received || wish || (nativeRecorder && !countdown);
     $('#btnEditCard').hidden = !c.own || joy;
-    $('#btnMakeOwn').hidden = !countdown || !c.own;
+    $('#btnMakeOwn').hidden = !wish && (!countdown || !c.own);
     $('#btnMakeOwn').lastChild.textContent = countdown ? 'Make one for someone' : 'Make your own';
-    $('#btnShareJoy').hidden = !joy;
+    $('#btnShareJoy').hidden = c.kind !== 'grat'; // a dedication's Send leads, so it needs no Share tool
     $('#btnGreetCards').hidden = joy || !myCards.length; // dedications live in Light someone up, not My Cards
     reader.pg = joy ? [] : pagesOf(c);
     $('#btnReasonsLabel').textContent = `Read the reasons (${reader.pg.length})`;
     showPage(-1);
-    $('#greeting').hidden = false;
   }
 
   // ----- Reasons: after the show the closing card turns into pages, one reason each, a burst behind every turn -----
@@ -7431,6 +7697,7 @@
   }
   $('#btnReplay').addEventListener('click', () => currentCard && playAndKeep(currentCard));
   $('#btnMakeOwn').addEventListener('click', () => (cdOf(currentCard) ? makeCountdown() // (after your countdown: Make one for someone)
+    : currentCard && currentCard.kind === 'wish' ? (exitCardMode(), $('#btnHome').click(), openWishes()) // (after a Public Wish: your own, in Public Wishes)
     : openCardModal(currentCard && { o: currentCard.o, p: currentCard.p, h: currentCard.h, m: currentCard.m })));
   $('#btnCloseGreeting').addEventListener('click', exitCardMode);
   $('#btnGreetCards').addEventListener('click', () => { exitCardMode(); openCards(); });
@@ -7472,6 +7739,39 @@
     b.classList.toggle('done', saved);
     b.lastChild.textContent = saved ? '✓ Video saved · record again' : 'Save video';
   }
+  // Whether the share sheet tells that it was closed without sending. A browser's own does (its promise rejects). The
+  // Android app's stand-in for it (NativeBridge.kt) does from 1.13.0 and says so with LUTSNative.shareResult: Android
+  // tells when an app was picked in the sheet (never what was done in that app), and the app tells when the sheet was
+  // closed without a pick. An older app's answered as soon as the sheet opened, so there nothing claims "Sent".
+  const shareTells = !ANDROID_WEBVIEW || !!window.LUTSNative.shareResult;
+  // Send to <name>, the end card's first button for your own show. Once it went out it says so, and sends again
+  // (only where that is known: shareTells; elsewhere the button keeps its name).
+  function markSent() {
+    const c = currentCard, sent = !!(c && c.sent), to = c ? clean(c.t, 20) : '';
+    $('#btnSendCard').classList.toggle('done', sent);
+    $('#btnSendLabel').textContent = sent ? '✓ Sent · send again' : to ? `Send to ${to}` : 'Send';
+  }
+  // Sends the show to the one it was made for. Its video when one is already made and kept (it plays in the chat
+  // without a tap), else its picture card; with its words, the card's link where a caption can hold it, and the Play
+  // line either way. It never starts a recording: Save video, under it, is for that.
+  let sending = false;
+  $('#btnSendCard').addEventListener('click', async () => {
+    const c = currentCard;
+    if (!c || !c.own || c.kind === 'grat' || sending) return; // (a thank-you shares its challenge, from its own tool)
+    Sound.resume();
+    sending = true; // (the share sheet is open: a second tap must not open another)
+    let ok = false;
+    try {
+      if (c.kind === 'joy') ok = await shareJoy(c);
+      else {
+        const sent = await shareKeptVideo((v) => v === c, { title: `A fireworks card for ${c.t}`, text: cardCaption(c), from: 'card_end' });
+        if (sent) funnel('sent'); // (what this counts: see shareMade)
+        ok = sent === null ? await shareMade(c, 'card_end') : sent;
+      }
+    } finally { sending = false; }
+    // The clean line, once what went out carried the mark (shareMarked: a send of the link alone says nothing about one).
+    if (ok && shareTells && currentCard === c) { c.sent = true; markSent(); if (shareMarked) cleanMoment('card'); }
+  });
   function playAndKeep(c) {
     readyVideo = null;
     if (cdOf(c)) { playCountdown(c); return; } // a New Year countdown: its own screen, climax or preview (no background video)
@@ -7489,7 +7789,7 @@
   $('#btnRecordCard').addEventListener('click', () => {
     if (!currentCard) return;
     Sound.resume();
-    setShareCaption(cardCaption(currentCard)); // the card's own greeting and the Play link, never the last show's
+    setCardCaption(currentCard); // the card's own greeting and the Play link, never the last show's
     const ready = readyVideo && readyVideo.card === currentCard ? readyVideo : null;
     if (ready && ready.blob) { currentCard.saved = true; markSaved(); deliverVideo(ready.blob, ready.name, ready.type); return; }
     if (ready && rec && rec.quiet) { ready.want = true; toast('Your video is almost ready…', 2200); return; }
@@ -7548,7 +7848,8 @@
   // hang, the words come seconds apart, and the finale is one shell every 0.7 s (0.9 s with reduced motion) from one
   // height, so equal climbs keep its bursts at least 0.56 s apart. Gentle shell types only, whatever the card asks for.
   // Returns when it has ended, in seconds from now.
-  function cdClimax({ tag, tap = false, year, head, name = '', end = 'kamuro', dr = false, lead = 0 }) {
+  // extra: more shells in the finale (the New Year sky: 2 for each night the player's country lit, skyFinale).
+  function cdClimax({ tag, tap = false, year, head, name = '', end = 'kamuro', dr = false, lead = 0, extra = 0 }) {
     const gap = reduceMotion() ? 0.9 : 0.7, X = [0.2, 0.8, 0.5];
     const go = (o) => { if (tag === 'card') cardShells.push(o.type); launchShell({ tap, exact: true, ...o }); };
     const words = (text, y, hFrac, hold) => go({ x: W / 2, y, type: 'text', text, textH: Math.min(H * hFrac, W * 0.22), hold, straight: true, size: 1, exact: false }); // (kept clear of the top bar)
@@ -7567,7 +7868,8 @@
     // (two lines: under the year, which is still up, so neither covers the other; no head: the year, then the name)
     if (head) after(Z + 3, () => lines.forEach((l, i) => words(l, H * (lines.length > 1 ? 0.28 + i * 0.08 : 0.28), lines.length > 1 ? 0.08 : 0.1, 2.6)), tag);
     if (name) after(head ? Z + 6.2 : Z + 4.6, () => words(name, nameY(), 0.2, 4), tag); // (once the greeting, or the year, has faded: each word gets the sky's whole star budget)
-    const types = ['peony', 'chrysanthemum', 'willow', 'kamuro', 'palm', 'ring', 'heart', CD_ENDS.includes(end) ? end : 'kamuro'];
+    const gentle = ['peony', 'chrysanthemum', 'willow', 'kamuro', 'palm', 'ring', 'heart'];
+    const types = [...gentle, ...Array.from({ length: Math.max(0, Math.min(40, Math.floor(extra) || 0)) }, (_, i) => gentle[i % gentle.length]), CD_ENDS.includes(end) ? end : 'kamuro'];
     types.forEach((type, i) => after(Z + 7.4 + i * gap, () => go({ x: W * X[i % 3], y: fy, type, size: 1 }), tag));
     const last = Z + 7.4 + (types.length - 1) * gap + riseTo(fy) + 0.26; // the finale's last burst, at the latest
     if (!dr) return last + 0.2;
@@ -7825,7 +8127,8 @@
   const cdGreet = (y) => { const g = window.LUTSCountry ? LUTSCountry.greet('newyear') : ''; return g ? `${g} ${y}! ` : ''; };
   function recordCountdownClip(c) {
     const year = nyYear(c.d), clean = premium.active;
-    setShareCaption(`🎆 ${cdGreet(year)}Happy New Year ${year}! My midnight countdown, made with Light Up the Skies\nMake one for someone: ${appLink()}\n${cdWords(year)}${getApp('countdown', CD_PLAY)}`);
+    const home = homeLink('countdown', { content: CD_PLAY.content });
+    setShareCaption(`🎆 ${cdGreet(year)}Happy New Year ${year}! My midnight countdown, made with Light Up the Skies\nMake one for someone: ${home}\n${cdWords(year)}${getApp('countdown', CD_PLAY, /[?&]utm_term=/.test(home))}`);
     if (!nativeRecorder || (canRecord() && MediaRecorder.isTypeSupported('video/mp4;codecs=avc1'))) {
       if (rec) { if (rec.quiet) discardRecording(); else stopRecording(); }
       const end = playCountdownClimax(c, 'clip');
@@ -7863,9 +8166,10 @@
 
   // Make one for someone, after a countdown: a new countdown card for the coming New Year (out of its weeks, this one's
   // year), its first wish written, To empty and signed with your name.
-  function makeCountdown() {
+  // counted false: opened for the player, not chosen by them (an install's first start: landReply).
+  function makeCountdown(e, counted = true) {
     const o = OCC_BY_ID.newyear, year = countdownYear() || nyYear(currentCard && currentCard.d);
-    cdStep('make');
+    if (counted) cdStep('make');
     openCardModal({ o: o.id, p: o.theme, h: inLang(o.head), m: inLang(firstIdea({ o: o.id, rel: '' })) });
     try { card.f = localStorage.getItem('luts:from') || ''; } catch (e) { /* storage unavailable */ }
     setCountdown(true);
@@ -7904,7 +8208,7 @@
     Sound.resume();
     hideOverlay($('#envelope'));
     markWatched();
-    webFunnel(cdOf(incoming) ? 'play_countdown' : 'play_card');
+    webFunnel(cdOf(incoming) ? 'play_countdown' : incoming.kind === 'wish' ? 'play_wish' : 'play_card');
     playAndKeep(incoming);
   });
   window.addEventListener('hashchange', () => {
@@ -7912,13 +8216,21 @@
     if (c) { incoming = c; keepReceived(c); closeCardModal(); $('#intro').hidden = true; document.body.classList.remove('home'); showEnvelope(c); }
   });
   // A shared link opening, at start or into a running page (the app's App Links set the hash): its kind only, never
-  // what it carries. The website counts web_open_<kind>; the app sends link_open. A countdown opened in the minutes
+  // what it carries. The website counts web_open_<kind> and its link's share id (o_<id>: shareId); the app sends
+  // link_open and counts link_open, link_open_<kind>. A countdown opened in the minutes
   // around its midnight (the calendar's 11:58 alert, or just in time) counts as one at midnight too.
   function linkOpened() {
-    const h = location.hash, c = /card=/.test(h) ? readHash() : null, key = h.match(/^#(vs|duel|rrvs|dpvs|heist|room)=/);
-    const kind = c ? (c.lit ? 'dedication' : cdOf(c) ? 'countdown' : 'card') : /^#daily\b/.test(h) ? 'daily' : key ? LINK_KINDS[key[1]] : '';
+    const h = location.hash, c = /card=/.test(h) ? readHash() : null, key = h.match(/^#(vs|duel|rrvs|dpvs|heist|room|grat|wish)=/);
+    // (the website's own address from a caption opens nothing: it is counted by the word it was shared under, homeLink)
+    const home = !window.LUTSNative && h.length < 2 && LINK_CAMPAIGNS.has(incomingTag.campaign) ? incomingTag.campaign : '';
+    const kind = c ? (c.lit ? 'dedication' : cdOf(c) ? 'countdown' : 'card') : /^#daily\b/.test(h) ? 'daily' : key ? LINK_KINDS[key[1]] : /^#live=nysky\b/.test(h) ? 'nysky' : home;
     if (!kind) return;
-    if (window.LUTSNative) track('link_open', { kind }); else webFunnel(`open_${kind}`);
+    // The link an install came with, opening at its first start (landOn): the website has counted its open, so here it
+    // is a landing, not another open, and it is counted once its route has put something on screen (landWatch).
+    if (landing.item && h === `#${landing.item}`) landWatch(kind);
+    // (the app hands over the link's own tags with it, DeepLinks.kt: an open in the app joins the day's share id too)
+    else if (window.LUTSNative) { track('link_open', { kind }); funnelSoon('link_open'); funnelSoon(`link_open_${kind}`); const term = linkTerm(); if (term && term !== ownSid()) funnelSoon(`o_${term}`); } // (never the sharer's own tap on their link)
+    else { webFunnel(`open_${kind}`); if (incomingTag.term) funnelSoon(`o_${incomingTag.term}`); }
     const at = +cdOf(c), now = Date.now();
     if (at && now >= at - 5 * 60e3 && now < at + 10 * 60e3) cdStep('midnight');
   }
@@ -7938,7 +8250,7 @@
     $('#envTo').textContent = c.t;
     $('#envFrom').textContent = c.f ? `from ${c.f}` : '';
     const at = cdOf(c), ahead = !!at && Date.now() < +at; // a countdown still before its midnight says when it plays
-    $('#envelope .env-label').textContent = c.lit ? 'Lit up in fireworks for' : at ? 'A New Year countdown for' : 'A fireworks card for';
+    $('#envelope .env-label').textContent = c.kind === 'wish' ? wishesName() : c.lit ? 'Lit up in fireworks for' : at ? 'A New Year countdown for' : 'A fireworks card for';
     $('#envNote').hidden = !ahead;
     setImg($('#envPhoto'), c.img);
     $('#btnOpenCard').classList.toggle('has-photo', !!c.img);
@@ -7963,20 +8275,101 @@
   // The Play page tagged for the install referrer, so installs from shared cards can be counted: src, where it was
   // shared from ([a-z0-9_]); medium, share from the app or web from the website; campaign, the kind of link (the
   // website's own Play links follow the link it was opened from, so an install from a shared card counts under it);
-  // content, an occasion id. Only fixed words from this code, never a name. o: { medium, campaign, content }.
-  const incomingTag = (() => { try { const q = new URLSearchParams(location.search); return { campaign: q.get('utm_campaign') || '', content: q.get('utm_content') || '' }; } catch (e) { return { campaign: '', content: '' }; } })();
-  const LINK_CAMPAIGNS = new Set(['card', 'countdown', 'dedication', 'daily', 'challenge', 'duel', 'rocket', 'diya', 'heist', 'room', 'gratitude']);
+  // content, an occasion id; term, the day's share id (shareId). Only fixed words from this code and that random id,
+  // never a name. o: { medium, campaign, content }.
+  const incomingTag = (() => { try { const q = new URLSearchParams(location.search); const term = q.get('utm_term') || ''; return { campaign: q.get('utm_campaign') || '', content: q.get('utm_content') || '', term: /^[a-z]{8}$/.test(term) ? term : '' }; } catch (e) { return { campaign: '', content: '', term: '' }; } })();
+  // In the app a link can open into the running page, its tags set with it (DeepLinks.kt): its share id as it is now.
+  const linkTerm = () => { try { const t = new URLSearchParams(location.search).get('utm_term') || ''; return /^[a-z]{8}$/.test(t) ? t : ''; } catch (e) { return ''; } };
+  // (the kinds of link, and the words the website's own address is shared under: homeLink)
+  const LINK_CAMPAIGNS = new Set(['card', 'countdown', 'dedication', 'daily', 'challenge', 'duel', 'rocket', 'diya', 'heist', 'room', 'gratitude', 'wish', 'share', 'chor', 'level', 'mysky', 'badge', 'nysky', 'recap']);
+  // ----- An install lands on what was sent -----
+  // Someone opens a shared link without the app, gets it from Google Play and starts it: that first start opens the
+  // same card or challenge, not plain Home. Google Play hands a new install the referrer= text of the Play link it
+  // came from (the Android app reads it once: Referrer.kt), so the website's Play links carry the link they were opened
+  // with in it (lh=, after the utm words), and the app's first start opens it as it opens the link itself (landOn).
+  // Nothing is stored anywhere on the way: the link holds the card, as it always did.
+  // How much fits: Google documents no limit for the referrer, guides name 512, 1,024 and 4,096 letters without a
+  // source, and one ad network's documented referrer runs to about 700. LAND_FIT is what the website sends (a whole
+  // referrer then stays under 1,000; not yet tried on a phone): a card in any language with its message, a countdown,
+  // a dedication, every challenge, a duel without its photo. Never a card's photo (thousands of letters), and a card
+  // with long reasons goes as its short form (re=: who sent which kind of card, so the first start can offer
+  // to send one back). The link comes last in the referrer, so one cut on the way loses the link (which then fails to
+  // read and is left alone) before the utm words. LAND_MAX is what the app accepts, so LAND_FIT can be changed on the
+  // website alone once the counts (landed against install_<kind>) show what arrives.
+  const LAND_FIT = 800, LAND_MAX = 2000;
+  // A challenge link's kind for its utm tags, by its key: #vs= is a Lantern Rush challenge, #rrvs= Rocket Rush, and so on
+  // (#grat= a Gratitude Challenge team's link, #wish= a Public Wish's).
+  const LINK_KINDS = { vs: 'challenge', duel: 'duel', rrvs: 'rocket', dpvs: 'diya', heist: 'heist', room: 'room', grat: 'gratitude', wish: 'wish' };
+  const LAND_RE = /^(card|vs|duel|rrvs|dpvs|heist|room|daily|grat|wish|re)(=[A-Za-z0-9_=&%.-]*)?$/;
+  const WISH_ID = /^[A-Za-z0-9]{6,40}_\d{8}(?:_\d{1,2})?$/;
+  // base64url JSON, as every link's payload is written (encodeCard); null for anything else. Never trusted for more.
+  const linkJson = (b64) => {
+    try {
+      let b = String(b64).replace(/-/g, '+').replace(/_/g, '/');
+      while (b.length % 4) b += '=';
+      const v = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b), (ch) => ch.charCodeAt(0))));
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+    } catch (e) { return null; }
+  };
+  // What a link (the part after #) is, read as carefully as the routes that open it: { kind, short, item } or null.
+  // kind is the word its opens and installs are counted under; item, for a card, the link as it may be opened. Anyone
+  // can write a Play link, so nothing is opened unless it reads as one of the game's own links: a card that decodes
+  // to a card, a challenge's own shape, a room's code.
+  function landKind(item) {
+    if (typeof item !== 'string' || !item || item.length > LAND_MAX || !LAND_RE.test(item)) return null;
+    const at = item.indexOf('='), key = at < 0 ? item : item.slice(0, at), rest = at < 0 ? '' : item.slice(at + 1), b64 = rest.split('&')[0];
+    try {
+      if (key === 'card') { // the card and its watched code, nothing else: whatever follows them (a photo, a code cut short on the way) is left off
+        const c = decodeCard(b64), tail = /^&w=[A-Za-z0-9]{12}(?:&u=[A-Za-z0-9]{12})?(?=&|$)/.exec(rest.slice(b64.length));
+        return { kind: c.lit ? 'dedication' : cdOf(c) ? 'countdown' : 'card', item: `card=${b64}${tail ? tail[0] : ''}` };
+      }
+      if (key === 're') { const r = linkJson(b64); return r && ['card', 'countdown', 'dedication'].includes(r.k) && rest === b64 ? { kind: r.k, short: { k: r.k, o: OCC_IDS.has(r.o) ? r.o : 'custom', f: clean(r.f, 20) } } : null; }
+      if (key === 'daily') return item === 'daily' ? { kind: 'daily' } : null;
+      if (key === 'room') return /^[A-Za-z0-9]{4}$/.test(rest) ? { kind: 'room' } : null;
+      if (key === 'wish') return WISH_ID.test(rest) ? { kind: 'wish' } : null;
+      if (key === 'grat') return rest && rest === b64 && clean(decodeURIComponent(rest), 30) ? { kind: 'gratitude' } : null;
+      const v = rest === b64 ? linkJson(b64) : null; // vs, duel, rrvs, dpvs, heist: one payload, nothing after it
+      if (!v || (key === 'duel' && !(Array.isArray(v.l) && Array.isArray(v.t)))) return null;
+      return { kind: LINK_KINDS[key] };
+    } catch (e) { return null; } // (a card that doesn't decode, a broken escape)
+  }
+  // The website: the link this page was opened with, kept as it came (the routes clear theirs once read), and what of
+  // it a Play link carries: the link itself without a photo, else a card's short form, else nothing.
+  let cameWith = window.LUTSNative ? '' : location.hash.slice(1);
+  if (!window.LUTSNative) window.addEventListener('hashchange', () => { if (location.hash.length > 1) { cameWith = location.hash.slice(1); const g = $('#btnGetApp'); if (g) g.href = playLink('web', { land: true }); } });
+  const shortItem = (c, k) => `re=${encodeCard({ k, o: c.o, f: clean(c.f, 20) })}`; // (the sender's name only: whoever installs from it need not be the one it was for)
+  function landItem(h = cameWith) {
+    const key = (/^([a-z]+)(?:=|$)/.exec(h) || [])[1];
+    let item = '';
+    if (key === 'card') {
+      const m = /^card=([A-Za-z0-9_-]+)/.exec(h), tail = /&w=[A-Za-z0-9]{12}(?:&u=[A-Za-z0-9]{12})?(?=&|$)/.exec(h);
+      item = m ? `card=${m[1]}${tail ? tail[0] : ''}` : ''; // (the card and its watched code; never the photo)
+      if (item.length > LAND_FIT) item = `card=${m[1]}`;
+      if (item.length > LAND_FIT) { try { const c = decodeCard(m[1]); item = shortItem(c, c.lit ? 'dedication' : cdOf(c) ? 'countdown' : 'card'); } catch (e) { item = ''; } }
+    } else if (key === 'duel') {
+      item = h.split('&')[0];
+      if (item.length > LAND_FIT) { const v = linkJson(item.slice(5)); item = v ? `duel=${encodeCard({ ...v, p: '' })}` : ''; } // (the duel without its player's photo)
+    } else if (key && key !== 're') item = h.split('&')[0];
+    return item.length <= LAND_FIT && landKind(item) ? item : '';
+  }
+  // o.item: in the app, a card's short form for a caption whose only way to the card is its Play link (cardCaption).
+  // o.land: the website's own Google Play buttons on a shared link's page (Get it on Google Play, Open in the app's
+  // fallback, the viewer's Make one): they carry the link the page was opened with. Never a caption's Play line (what
+  // is shared there is another link than the one this page came with), and never the page that goes to Google Play
+  // by itself where the app cannot open (toApp): the link leaves the browser only on a tap.
   const playLink = (src, o = {}) => {
     const web = !window.LUTSNative, medium = o.medium || (web ? 'web' : 'share');
     const campaign = o.campaign || (web && LINK_CAMPAIGNS.has(incomingTag.campaign) ? incomingTag.campaign : src);
     const content = o.content || (web && OCC_IDS.has(incomingTag.content) ? incomingTag.content : '');
-    return `https://play.google.com/store/apps/details?id=com.stalinpusparaj.lightuptheskies&referrer=${encodeURIComponent(`utm_source=${src}&utm_medium=${medium}&utm_campaign=${campaign}${content ? `&utm_content=${content}` : ''}`)}`;
+    const term = web ? incomingTag.term : o.term === false ? '' : shareId(); // the share id: the app's own for the day (term false: left out); the website passes on its link's
+    const item = web ? (o.land ? landItem() : '') : o.item || '';
+    return `https://play.google.com/store/apps/details?id=com.stalinpusparaj.lightuptheskies&referrer=${encodeURIComponent(`utm_source=${src}&utm_medium=${medium}&utm_campaign=${campaign}${content ? `&utm_content=${content}` : ''}${term ? `&utm_term=${term}` : ''}${item ? `&lh=${encodeURIComponent(item)}` : ''}`)}`;
   };
   // Every share ends with the hashtag the Facebook Page searches for and reposts with credit (after the Play link, never
   // a second link). Captions stay in English, like the hashtag itself.
   const TAG = '#LightUpTheSkies', TAG_LINE = `${TAG} · tag us and we’ll feature the best`;
   // The website's home screen offers the app (a friend who opened a shared card can install it); the apps hide it.
-  if (!window.LUTSNative) { const g = $('#btnGetApp'); if (g) { g.href = playLink('web'); g.hidden = false; g.addEventListener('click', () => webFunnel('get_app')); } }
+  if (!window.LUTSNative) { const g = $('#btnGetApp'); if (g) { g.href = playLink('web', { land: true }); g.hidden = false; g.addEventListener('click', () => webFunnel('get_app')); } }
   // The website is a card viewer, not a free copy of the game (Premium lives in the app): shared cards, dedications and
   // challenges still play there, but its home is only "Get it on Google Play", and anything that would start your own
   // show or card opens the Play page instead. On the user site (github.io) or with ?viewer; never in the apps.
@@ -7992,7 +8385,7 @@
       // and its install under the countdown; making any other card, or the rest, as Make one or Get the app.
       const cd = b.id === 'btnMakeCountdown' || (b.matches('#btnMakeOwn, #btnSendBack') && !!cdOf(currentCard));
       webFunnel(cd ? 'cd_make' : b.matches(make) ? 'make_one' : 'get_app');
-      window.open(cd ? playLink('countdown', CD_PLAY) : playLink('viewer'), '_blank', 'noopener');
+      window.open(cd ? playLink('countdown', { ...CD_PLAY, land: true }) : playLink('viewer', { land: true }), '_blank', 'noopener');
     }, true);
   }
   // On an Android phone's browser, a challenge or room link opens the app itself (lightuptheskies://open?h=<the #…>,
@@ -8011,20 +8404,26 @@
       box.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => webFunnel('get_app'))); // (this box is the website's)
     }
     box.querySelector('#openAppGo').href = url;
-    box.querySelector('#openAppPlay').href = playLink(src);
+    box.querySelector('#openAppPlay').href = playLink(src, { land: true });
     box.hidden = false;
   }
   const appOrPlay = (src) => {
     const h = location.hash.slice(1);
     if (window.LUTSNative || !/Android/i.test(navigator.userAgent) || !h) return playLink(src);
-    return `intent://open?h=${encodeURIComponent(h)}#Intent;scheme=lightuptheskies;package=${window.LUTS_APP_ID || 'com.stalinpusparaj.lightuptheskies'};S.browser_fallback_url=${encodeURIComponent(playLink(src))};end`;
+    return `intent://open?h=${encodeURIComponent(h)}#Intent;scheme=lightuptheskies;package=${window.LUTS_APP_ID || 'com.stalinpusparaj.lightuptheskies'};S.browser_fallback_url=${encodeURIComponent(playLink(src, { land: true }))};end`;
   };
   const appLink = () => (window.LUTSNative && window.LUTSNative.shareBase) || (location.origin === 'null' ? '' : location.origin + location.pathname);
+  // The website's own address as a caption carries it ("Light yours: …", a result's or a badge's link): tagged like
+  // every shared link (tagLink) with where it was shared from and the day's share id, so the website counts its open
+  // under that word (linkOpened) and its Get it on Google Play link passes both on (playLink). '' with no address.
+  const homeLink = (kind, o) => { const base = appLink(); return base ? tagLink(base, kind, o) : ''; };
+  // … followed by the Play line, which leaves the share id to the link before it when that one carries it.
+  const homeAndApp = (src) => { const u = homeLink(src); return `${u}${getApp(src, undefined, /[?&]utm_term=/.test(u))}`; };
   const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 
   // ----- Sheets (the two screens) -----
-  const sheets = [$('#loadModal'), $('#bdayModal'), $('#joyModal'), $('#feedbackModal'), $('#welcomeModal'), $('#achModal'), $('#gemModal'), $('#giftModal'), $('#boardModal'), $('#cardsModal'), $('#festModal'), $('#tryModal'), $('#wallModal'), $('#liveModal'), $('#timeModal'), $('#wishModal'), $('#bizModal')].filter(Boolean);
-  const SHEET_SCREENS = { loadModal: 'cracker_loader', bdayModal: 'birthdays', joyModal: 'light_someone_up', feedbackModal: 'feedback', welcomeModal: 'welcome', achModal: 'achievements', gemModal: 'gems', giftModal: 'gift', boardModal: 'leaderboard', cardsModal: 'my_cards', festModal: 'festival', tryModal: 'free_try', wallModal: 'wallpapers', liveModal: 'live_sky_shows', timeModal: 'my_sky', wishModal: 'public_wishes', bizModal: 'for_business', gratModal: 'gratitude_challenge' };
+  const sheets = [$('#loadModal'), $('#bdayModal'), $('#joyModal'), $('#feedbackModal'), $('#welcomeModal'), $('#achModal'), $('#gemModal'), $('#giftModal'), $('#boardModal'), $('#cardsModal'), $('#festModal'), $('#skyModal'), $('#tryModal'), $('#wallModal'), $('#liveModal'), $('#timeModal'), $('#wishModal'), $('#bizModal')].filter(Boolean);
+  const SHEET_SCREENS = { loadModal: 'cracker_loader', bdayModal: 'birthdays', joyModal: 'light_someone_up', feedbackModal: 'feedback', welcomeModal: 'welcome', achModal: 'achievements', gemModal: 'gems', giftModal: 'gift', boardModal: 'leaderboard', cardsModal: 'my_cards', festModal: 'festival', skyModal: 'new_year_sky', tryModal: 'free_try', wallModal: 'wallpapers', liveModal: 'live_sky_shows', timeModal: 'my_sky', wishModal: 'public_wishes', bizModal: 'for_business', gratModal: 'gratitude_challenge' };
   // My sky (timeline.js): a moment of the player's day, kept where it happens; nothing breaks without the timeline.
   function moment(o) { if (window.LUTSTimeline) window.LUTSTimeline.add(o); } // (hoisted: achieve() can run before this line)
   function openSheet(el) {
@@ -8356,8 +8755,8 @@
   // judged by when Google Play took the order, so a late payment gets what was on show and a reinstall comes to the same.
   const DOUBLE = { from: new Date(2026, 10, 5).getTime(), until: SALE.until, packs: ['gems_pouch', 'gems_box', 'gems_chest', 'gems_vault'] };
   const GEM_COMBOS = {
-    gems_chest: { name: 'Festival combo', tag: 'Our pick', pass: true, slots: true, hints: 20, spins: 5 },
-    gems_vault: { name: 'Grand combo', tag: 'best value', pass: true, slots: true, shows: true, hints: 50, spins: 10 }, // (the most gems per rupee, and the most besides)
+    gems_chest: { name: 'Festival combo', tag: 'Our pick', pass: true, hints: 20, spins: 5 },
+    gems_vault: { name: 'Grand combo', tag: 'best value', pass: true, shows: true, hints: 50, spins: 10 }, // (the most gems per rupee, and the most besides)
     gems_diwali: { name: 'Festival combo', pass: true, spins: 5 },
     gems_box: { name: 'Rocket bundle', hints: 10, spins: 3 },
     gems_pouch: { name: 'Diya bundle', hints: 5 },
@@ -8392,26 +8791,41 @@
   function syncPassOffer() {
     const card = $('#homePass');
     if (!card) return;
+    if (installDay()) { card.hidden = true; return; } // no offer card on Home on install day (the gem sheet still has it)
     const live = passOnSale(), show = !!live; // only once Google Play sells it here (its price known)
     card.hidden = !show;
-    if (show) { card.querySelector('small').textContent = `Every cracker free · ${passDaysLeft()} days left`; $('#homePassPrice').textContent = live.price; funnelOnce('pass_offer_seen'); }
+    passSteps.clear();
+    if (show) { card.querySelector('small').textContent = `Every cracker free · ${passDaysLeft()} days left`; $('#homePassPrice').textContent = live.price; passSteps.add('pass_offer_seen'); }
     // Home's card leads with Buy 1 Get 1 Free while it's on (from the smallest pack); the Pass stays in the gem sheet.
     const offer = !premium.active && nativeGems() && !document.documentElement.classList.contains('tv') && gemStore.packs.filter((x) => doubleOpen(x.id))[0];
     card.classList.toggle('offer', !!offer);
     card.querySelector('b').textContent = offer ? 'Buy 1 Get 1 Free' : PASS.name;
     card.querySelector('.hp-ico').textContent = offer ? '🎁' : PASS.icon;
-    if (offer) { card.hidden = false; card.querySelector('small').textContent = offerLeft(); $('#homePassPrice').textContent = inLang('From {0}').replace('{0}', offer.price); funnelOnce('gems_home_offer_seen'); }
+    if (offer) { card.hidden = false; card.querySelector('small').textContent = offerLeft(); $('#homePassPrice').textContent = inLang('From {0}').replace('{0}', offer.price); passSteps.add('gems_home_offer_seen'); }
+    passSeen();
   }
+  // The card counts as seen only where it can be: on a phone Home keeps it inside More (home-focus.js), so nothing is
+  // counted while More is closed, and opening More counts it then (luts:home-more, also sent once Home is arranged).
+  const passSteps = new Set();
+  function passSeen() {
+    const card = $('#homePass');
+    if (document.readyState === 'loading' || !card || card.hidden || card.closest('#homeMore[hidden]')) return;
+    for (const step of passSteps) funnelOnce(step);
+  }
+  window.addEventListener('luts:home-more', passSeen);
   // Where buyers drop off: one mark per player per step per day (paywall seen, plan tapped, purchase started,
   // purchase done; the same for gems and the pass), counted in the Realtime Database (funnel/day/step/player).
   // (Tests point LUTS_RTDB at a fake; an automated browser counts nothing, as in rooms.js. keepalive: a tap that leaves
   // the page, Get the app on the website, still gets counted.)
   const FUNNEL_DB = 'https://light-up-the-skies-default-rtdb.asia-southeast1.firebasedatabase.app';
   const funnelSent = new Set();
-  async function funnel(step) {
+  // (day: the date the mark belongs to, today's by default; the day's gift earned by a show that ran past midnight is
+  // marked on the day it was earned for, earnGift.)
+  async function funnel(step, day = dayKey()) {
     const fb = window.LUTSBoards && window.LUTSBoards.fb;
-    const key = `${dayKey()}/${step}`;
+    const key = `${day}/${step}`;
     if (!fb || !fb.on || funnelSent.has(key) || (navigator.webdriver && !window.LUTS_BEATS)) return;
+    if (usageStats() === false) return; // Usage statistics switched off in the app: these counts stop too (not marked sent, so a later "on" still counts today)
     funnelSent.add(key);
     try { const tok = await fb.token(); await fetch(`${window.LUTS_RTDB || FUNNEL_DB}/funnel/${key}/${fb.uid()}.json?auth=${encodeURIComponent(tok)}`, { method: 'PUT', body: '1', keepalive: true }); } catch (e) { /* offline: not counted */ }
   }
@@ -8434,9 +8848,115 @@
   function gotReferrer(r) {
     if (installRef || !r || typeof r !== 'object' || !window.LUTSNative) return; // (once a run is enough)
     installRef = r;
+    if (r.utm_campaign === 'nysky') { try { localStorage.setItem('luts:nysky-ref', '1'); } catch (e) { /* storage unavailable */ } } // (the New Year sky's row shows on this install's first day: skyAllowed)
+    landOn(r.item);
     if (attrsSent && nativeGems() && refAttrs().length) window.LUTSNative.premium('attrs', refAttrs().join('\n')); // after the start-up ones
     try { if (localStorage.getItem('luts:ref')) return; localStorage.setItem('luts:ref', '1'); } catch (e) { return; } // (storage unavailable: not counted)
     funnelSoon(`install_${/^[a-z_]{1,16}$/.test(r.utm_campaign || '') ? r.utm_campaign : 'other'}`);
+    if (/^[a-z]{8}$/.test(r.utm_term || '')) funnelSoon(`i_${r.utm_term}`); // the share id of the link that brought it (shareId)
+  }
+  // The first start after an install from a shared link (see playLink): what the link held is opened as the installed
+  // app opens the link itself, once per install and only on install day. item: the link's #…, as the app read it from
+  // Google Play's referrer (there at the first start only). Anyone can write a Play link, so it is read again here
+  // (landKind), and what opens it are the routes that check every field of their own links. It takes the place of the
+  // automatic first show: the card's fireworks, or the challenge, are this player's first minute, the first show does
+  // not come back on a later start, and the coach's steps wait, as always, for the first time each screen is reached.
+  // Nothing else is added to install day. A link that opened the app itself stays as it is.
+  const landing = { item: '', short: null, kind: '', on: false, started: false, at: 0 }; // item: now the page's #, not yet counted (landWatch); short: a reply still to open (kind: its card's); on: this run landed; started: the page's own start has read its link; at: when item was put in the address
+  // When the player last touched the screen (or a key) with nothing up yet, heard only once a landing begins: what is up
+  // after such a touch may be what they opened, not the link (landWatch, openWishLink). (A tap on what the link opened,
+  // or on the first show it stopped, is not one.)
+  let landTouch = 0, landHears = false;
+  function heardTouch() {
+    if (landHears) return;
+    landHears = true;
+    for (const t of ['pointerdown', 'keydown']) window.addEventListener(t, () => { if (landing.item && !landUp()) landTouch = Date.now(); }, true);
+  }
+  const touchedSince = () => landTouch >= landing.at; // (since the link went into the address)
+  const LANDED_KEY = 'luts:landed'; // set once an install's link was looked at: the kind it landed on, '' for one it could not open
+  const landedKind = () => { try { return localStorage.getItem(LANDED_KEY) || ''; } catch (e) { return ''; } };
+  function landOn(item) {
+    if (item == null || landing.on) return;
+    let seen = true;
+    try { seen = localStorage.getItem(LANDED_KEY) !== null; if (!seen) localStorage.setItem(LANDED_KEY, ''); } catch (e) { return; } // (no storage: it could not be once)
+    const what = seen || !installDay() || location.hash.length > 1 ? null : landKind(item);
+    if (!what) return;
+    if (landing.started) {
+      // Google Play answered late, the page already up: only while the player is still where the start left them
+      // (Home, or the automatic first show, which gives way), never over something they opened themselves.
+      const first = live.on && firstShown && live.show && live.show.id === firstId; // (Royal Red, or the season's show)
+      if (!first && landUp()) return; // (Settings, Premium and Home's menu too, as well as the sheets and the card maker)
+      if (first) { stopLive(); $('#btnHome').click(); } // (Home, as the show's own way out leaves it: what opens now closes onto Home, not the bare sky)
+    }
+    landing.on = true;
+    if (what.short) { landing.short = what.short; landing.kind = what.kind; if (landing.started) landReply(); return; }
+    landing.item = item = what.item || item; landing.at = Date.now(); heardTouch();
+    // Before the page's own start the link goes into the address quietly and every route finds it there, as if the
+    // page had been opened with it; later it is set as a link opening in the running app is (hashchange).
+    if (landing.started) { location.hash = item; return; }
+    history.replaceState(null, '', `${location.pathname}${location.search}#${item}`);
+    // Rocket Rush and Diya Path looked for their link as their own files loaded, before this one: they hear of it once
+    // the game is up, as they hear of a link opening in the running app.
+    if (/^(rrvs|dpvs)=/.test(item)) { const tell = () => { if (location.hash !== `#${item}`) return; if (window.LUTSGame && window.LUTSDuel) window.dispatchEvent(new Event('hashchange')); else setTimeout(tell, 300); }; setTimeout(tell, 800); }
+  }
+  // A landing counts once something of it is on screen: its route has opened its card, sheet or game. One whose route
+  // opens nothing (a wish taken back since, a challenge its own checks refuse) is not a landing: the link comes off the
+  // address and the automatic first show plays after all (landMiss). What is up after the player has touched the
+  // screen may be their own (the card maker they opened while a refused link left them on Home): not a landing either.
+  // A wish is read from the network first, so it is given longer, and says itself whether it showed (openWishLink).
+  // Up: anything over Home or in its place (another screen, a show, a puzzle, a sheet, a gate, Premium, Home's menu,
+  // Settings, the sky picker). Home's own More is Home: a player using it has touched it (touchedSince).
+  const LAND_UP = '.modal:not([hidden]), .live-gate:not([hidden]), #premiumPanel:not([hidden]), #worldPanel:not([hidden]), #homeMenu:not([hidden]), #settings.open';
+  const landUp = () => !document.body.classList.contains('home') || live.on || /\b(rr|diya|gears)-open\b/.test(document.body.className) || !!document.querySelector(LAND_UP);
+  let landTimer = 0;
+  function landWatch(kind) {
+    const wish = kind === 'wish', until = Date.now() + (wish ? 20e3 : 5e3);
+    clearTimeout(landTimer);
+    const look = () => {
+      if (!landing.item) return;
+      if (!wish && landUp()) { if (touchedSince()) landMiss(); else { landing.item = ''; landedOn(kind); } }
+      else if (Date.now() > until) landMiss();
+      else landTimer = setTimeout(look, 200);
+    };
+    landTimer = setTimeout(look, 200);
+  }
+  // (the first show only onto a Home nobody has touched meanwhile: never behind something the player opened, or over
+  // the Home they are using)
+  function landMiss() {
+    if (!landing.item) return;
+    clearTimeout(landTimer);
+    if (location.hash === `#${landing.item}`) history.replaceState(null, '', location.pathname + location.search);
+    landing.item = ''; landing.on = false;
+    if (firstShow && !landUp() && !touchedSince()) firstShow();
+  }
+  // Counted once, by the kind of link (and as short when only a card's short form came through).
+  function landedOn(kind, short) {
+    try { localStorage.setItem(LANDED_KEY, kind); } catch (e) { /* storage unavailable */ }
+    track('install_land', { kind, short: short ? 1 : 0 });
+    funnelSoon('landed'); funnelSoon(`land_${kind}`);
+    if (short) funnelSoon('land_short');
+  }
+  // A card too long for its link to come through Google Play: its short form says who sent which kind of card to
+  // whom, so the first start offers what the card's end would have, already addressed to its sender and signed as
+  // that button signs (this phone's saved name, none on a new install: whoever installed need not be the one the
+  // card was for): Send one back (a thank-you card; after a New Year countdown, in its weeks, a countdown), or
+  // Light them back (a dedication). The same words as those buttons say whose card it answers.
+  function landReply(atStart) {
+    const r = landing.short;
+    if (!r) return false;
+    landing.short = null;
+    const to = r.f;
+    if (r.k === 'dedication') openLightBack(to, true);
+    else {
+      if (r.k === 'countdown' && countdownYear()) makeCountdown(null, false); else openCardModal({ ...REPLY });
+      card.t = to;
+      fillForm();
+      showStep(to ? 1 : 0);
+    }
+    // (as the page starts, after the day's gift has said its line: one toast takes the other's place)
+    if (to) setTimeout(() => toast(r.k === 'dedication' ? `Light ${to} back` : `Send one back to ${to}`, 4200), atStart ? 3400 : 0);
+    landedOn(landing.kind, true);
+    return true;
   }
   window.addEventListener('luts:referrer', (e) => gotReferrer(e.detail));
   gotReferrer(window.LUTSNative && window.LUTSNative.lastReferrer);
@@ -8468,7 +8988,7 @@
     if (gain > 0) { const pill = $('#btnGems'); pill.classList.remove('gain'); void pill.offsetWidth; pill.classList.add('gain'); }
   }
   const fmtGems = (n) => numFmt(Math.max(0, Math.floor(n)));
-  const GEM_SOURCES = [['watching', 'video'], ['gift', 'daily_gift'], ['sharing', 'share'], ['added', 'purchase'], ['festival', 'festival'], ['chest', 'chest']];
+  const GEM_SOURCES = [['watching', 'video'], ['gift', 'daily_gift'], ['sharing', 'share'], ['added', 'purchase'], ['festival', 'festival'], ['chest', 'chest'], ['New Year sky', 'nysky']];
   function addGems(n, why) {
     if (!Number.isFinite(n) || !(n > 0)) return;
     track('gems_earn', { source: (GEM_SOURCES.find(([w]) => String(why || '').includes(w)) || [0, why ? 'other' : 'game'])[1], amount: Math.round(n) });
@@ -8493,34 +9013,139 @@
   // One missed day a week is forgiven, as for the Light someone up diya, so a busy day doesn't reset the gift.
   const giftFor = (day) => Math.min(40, 10 + 5 * (day - 1));
   const chestFor = (day) => (day > 0 && day % 7 === 0 ? GEM_CHEST : 0); // every 7th day in a row: a bonus chest
-  function dailyGems() {
-    const today = dayKey();
-    if (wallet.day === today) return;
-    const ago = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return dayKey(d); };
-    let saved = false;
+  // What day n's gift comes to on a date: doubled on a festival week's day (Diwali week, Holiday Nights), with its chest.
+  const giftOn = (n, key) => giftFor(n) * (seasonDays().some((d) => d.key === key) ? 2 : 1) + chestFor(n);
+  // ONE streak, shown on Home's Tonight's show tile (paintTonight): the daily gift's days in a row, wallet.streak as it
+  // always was, with the same forgiven day a week and the same holiday amulet days. The day's gift is earned by a small
+  // win instead of by opening the app: Tonight's show watched to its end card (which hands it over), or the first show
+  // or level of the player's own that day (giftWin). Opening the app pays nothing by itself; the tile says the gift is
+  // waiting. config.json's giftByWin: false puts it back as it was (the gift on opening, no streak on the tile) without
+  // a release. A TV and the website's card viewer have no such tile: there the gift comes on opening, as before.
+  const giftByWin = () => CFG.giftByWin !== false && !webViewer && !document.documentElement.classList.contains('tv');
+  // The gift as it stands on a date, nothing changed: earned already (done), or the day in a row it would be if earned
+  // then, and whether a missed day would be forgiven for it (grace: the week's one forgiven day would be used).
+  // A gift dated the day after (the phone's clock was set back a day, or the player flew west) counts as earned: nothing
+  // is paid a second time and no streak is lost to it, and the kept date is left alone, so the streak is still whole
+  // when the clock is put right. (It was a new streak and a new gift each time the date went back.) One dated further
+  // ahead was kept while the clock was wrong: the streak starts again, as it always did, rather than no gift at all
+  // until the calendar reaches that date.
+  function giftState(now = new Date()) {
+    const today = dayKey(now), run = wallet.streak || 0;
+    const ago = (n) => { const d = new Date(now); d.setDate(d.getDate() - n); return dayKey(d); };
+    if (wallet.day && wallet.day >= today && wallet.day <= ago(-1)) return { today, done: true, day: Math.max(1, run), saved: false, grace: false };
     // Missed only holiday amulet days (24/25 Dec, 31 Dec/1 Jan) since the last gift: the streak carries on, nothing used up.
     const onlyAmulets = (() => {
       if (!wallet.day || wallet.day >= ago(1)) return false;
       for (let i = 1; i <= 3; i++) { const k = ago(i); if (k <= wallet.day) return true; if (!amuletDay(k)) return false; }
       return false;
     })();
-    if (wallet.day === ago(1)) wallet.streak = (wallet.streak || 0) + 1;
-    else if (onlyAmulets) { wallet.streak = (wallet.streak || 0) + 1; saved = true; }
-    else if (wallet.day === ago(2) && !(wallet.grace > ago(graceDays()))) { wallet.streak = (wallet.streak || 0) + 1; wallet.grace = today; saved = true; }
-    else wallet.streak = 1;
-    wallet.day = today;
-    const gift = giftFor(wallet.streak) * (festToday() ? 2 : 1) + chestFor(wallet.streak); // doubled in Diwali week
+    if (wallet.day === ago(1)) return { today, done: false, day: run + 1, saved: false, grace: false };
+    if (onlyAmulets) return { today, done: false, day: run + 1, saved: true, grace: false };
+    if (wallet.day === ago(2) && !(wallet.grace > ago(graceDays()))) return { today, done: false, day: run + 1, saved: true, grace: true };
+    return { today, done: false, day: 1, saved: false, grace: false };
+  }
+  // The day's gift, earned once a day and never twice: how it was earned ('open' with giftByWin off; 'tonight', 'first'
+  // (a new player's automatic first show), 'show' or 'level'), and the moment the win began when that was on an earlier
+  // date (a show that plays through midnight earns the day it started on, if that day's gift was still to earn, and
+  // today's otherwise). Returns what was given, or null when there was nothing to give.
+  let giftDue = null; // earned by a win in this visit, its sheet not shown yet (giftAtHome)
+  function earnGift(how, began) {
+    let g = began ? giftState(began) : giftState(), late = false;
+    if (g.done && began) g = giftState(); else late = !!began && g.today !== dayKey();
+    if (g.done) return null;
+    wallet.streak = g.day; wallet.day = g.today;
+    if (g.grace) wallet.grace = g.today;
+    const gift = giftOn(g.day, g.today); // doubled in Diwali week
     for (const k of Object.keys(wallet.sky)) if (k < dayKey(new Date(Date.now() - 7 * 864e5))) delete wallet.sky[k];
-    wallet.b += gift; wallet.gift = gift; saveWallet(); syncGems(gift);
+    wallet.gift = gift; wallet.b += gift;
+    if (how !== 'open' && how !== 'first') wallet.won = 1; // earned by a win of their own once: they know the way (dailyGems)
+    saveWallet(); syncGems(gift);
     festCheck(); // a new festival day on the Home tile
-    // The gift screen when nothing else is up; mid-show or in a sheet, a toast instead.
-    if (document.body.classList.contains('home') && sheets.every((s) => s.hidden) && $('#rewardsPanel').hidden) openGift(saved);
-    else toast(`💎 +${fmtGems(gift)} ${wallet.streak > 1 ? `daily gems · day ${wallet.streak} in a row` : 'daily gems'}`, 3000);
+    // Counted: the gift earned today by a win in the app (and through Tonight's show), and a streak reaching 3, 7, 14
+    // and 30 days. One anonymous mark a player a day each (funnel), and the streak's length for Analytics. Not the gift
+    // on opening: the website's card viewer and a TV take it so on every visit, and their marks carry no web_ prefix
+    // (webFunnel) or platform, so they would be counted as wins (and the switch turned off would count openings).
+    // Analytics' how still tells those apart on a TV and with the switch off.
+    if (window.LUTSNative && how !== 'open') {
+      // (On the date the gift is for: a show that ran past midnight earned the day before's, and today's own mark is
+      // still to come.)
+      funnel('gift_earned', g.today);
+      if (how === 'tonight') funnel('gift_tonight', g.today);
+      const reached = { 3: 'three', 7: 'seven', 14: 'fourteen', 30: 'thirty' }[g.day];
+      if (reached) funnel(`streak_${reached}`, g.today);
+    }
+    track('gift_streak', { days: g.day, how, gems: gift, saved: g.saved ? 1 : 0 });
+    paintTonight();
+    // Earned by a win: the phone hears at once, so tonight's reminder knows today is done. (The gift on opening never
+    // sent its list again, and with giftByWin off nothing about it changes.)
+    if (how !== 'open') { try { syncReminders(); } catch (e) { /* the lists are not loaded yet: they are sent when they are */ } }
+    return { gift, day: g.day, saved: g.saved, late, next: giftOn(g.day + 1, addDays(g.today, 1)) };
+  }
+  const giftToast = (r) => toast(`💎 +${fmtGems(r.gift)} ${r.day > 1 ? `daily gems · day ${r.day} in a row` : 'daily gems'}`, 3000);
+  // Tomorrow's gift, in the words of the way it comes: by a win (giftByWin), or by coming back, as it was.
+  const giftNextWords = (gems) => (giftByWin() ? `Finish a show or a level tomorrow for 💎${gems}` : `Come back tomorrow for 💎${gems}`);
+  // Opening the app, and coming back to it. With giftByWin the gift waits for a win, and Home's tile says so; without,
+  // it is given here as it always was.
+  let giftLooked = ''; // the day the app last looked at the gift (dailyGems), for what a new day brings besides it
+  function dailyGems() {
+    if (giftByWin()) {
+      // (A new player's wallet is kept from the first second, as it was when the gift came then: the cloud save reads
+      // it to tell a phone with something of its own from an empty one, cloudsave.js.)
+      try { if (localStorage.getItem(GEM_KEY) === null) saveWallet(); } catch (e) { /* storage unavailable */ }
+      // (A new day's festival tile on Home came with the gift on opening: it still comes with the day's first look.)
+      if (giftLooked !== dayKey()) { giftLooked = dayKey(); festCheck(); }
+      paintTonight(); giftAtHome();
+      giftHowToast();
+      return;
+    }
+    const today = dayKey(), r = earnGift('open');
+    if (!r) return;
+    // The gift screen when nothing else is up; mid-show or in a sheet, a toast instead. On the day of the first launch
+    // always the toast: nothing opens over Home by itself that evening. This goes by the calendar day, not the 24 hours
+    // of installDay: the sheet sells nothing, and it is the only place the evening reminder is asked for and switched on
+    // (collectGift), so the second day's gift must show it even when that visit comes within 24 hours of the first.
+    // (A phone from before the first launch was kept has 0 there, 1970: it always gets the sheet.)
+    const firstDay = dayKey(new Date(BORN)) === today;
+    if (!firstDay && document.body.classList.contains('home') && sheets.every((s) => s.hidden) && $('#rewardsPanel').hidden) openGift(r.saved);
+    else giftToast(r);
+  }
+  // The new way, said before it costs anyone a streak: a player whose gift came by opening the app (or by a new player's
+  // automatic first show) and who has not yet earned it by a win of their own hears, on Home with today's gift waiting,
+  // that a show or a level earns it. Once a day at most, and no more once they have (wallet.won). The tile's band only
+  // shows that it waits.
+  const GIFT_HOW_KEY = 'luts:gifthow';
+  function giftHowToast() {
+    if (!wallet.day || wallet.won || live.on || !document.body.classList.contains('home') || !sheets.every((s) => s.hidden) || !$('#rewardsPanel').hidden || giftState().done) return;
+    try { if (localStorage.getItem(GIFT_HOW_KEY) === dayKey()) return; localStorage.setItem(GIFT_HOW_KEY, dayKey()); } catch (e) { return; }
+    toast('🎁 Today’s gift is waiting: finish a show or a level', 4500);
+  }
+  // A small win of the player's own (giftByWin): a show of theirs that ran to its end (Fire, a sparkler's sweep, a
+  // spell of tapping the sky), or a level played to its end, won or lost (track.levelEnd). The first of the day earns
+  // the day's gift, with the toast the gift always had mid-show. Not during a Live Sky show: its end card hands the
+  // gift over (liveEnd), so a tap into Tonight's show is not counted as a show of the player's own.
+  function giftWin(how) {
+    if (!giftByWin() || live.on) return;
+    const r = earnGift(how);
+    if (r) { giftToast(r); giftDue = r; }
+  }
+  track.played = (mode, result) => { if (result === 'win' || result === 'lose') giftWin('level'); };
+  // Back on Home after the gift was earned by a win: its sheet, once, on the two occasions it has something of its own
+  // to say: the evening reminder is not switched on or declined yet (the sheet is the only place it is asked for), or
+  // a missed day was forgiven. Otherwise the toast or the end card was the whole hand-over, and nothing opens. Never on
+  // the day of the first launch, and never over another sheet (the rules the gift's sheet always had).
+  function giftAtHome() {
+    const r = giftDue;
+    if (!r || !giftByWin() || live.on || !document.body.classList.contains('home') || !sheets.every((s) => s.hidden) || !$('#rewardsPanel').hidden) return;
+    giftDue = null;
+    if (dayKey(new Date(BORN)) === dayKey() || wallet.day !== dayKey()) return;
+    const undecided = !wallet.remind && !wallet.remindNo && !document.documentElement.classList.contains('tv');
+    if (r.saved || undecided) openGift(r.saved);
   }
   function openGift(saved) {
     const day = wallet.streak || 1, week = Math.floor((day - 1) / 7) * 7;
     $('#giftTitle').textContent = chestFor(day) ? `Day ${day} in a row · bonus chest` : day > 1 ? `Day ${day} in a row` : 'Your daily gift';
     $('#giftAmount').textContent = `+${fmtGems(wallet.gift || giftFor(day))}`;
+    $('#giftHow').textContent = giftByWin() ? 'Finish a show or a level each day and the gift grows.' : 'Open the app every day and the gift grows.';
     $('#giftSaved').hidden = !saved;
     $('#giftFest').hidden = !festToday();
     if (festToday()) $('#giftFest').textContent = inLang(festSeason().id === 'holiday' ? '🎄 Holiday Nights: today’s gift is doubled' : '🪔 Diwali week: today’s gift is doubled');
@@ -8533,10 +9158,11 @@
       li.className = (n < day ? 'done' : n === day ? 'today' : '') + (chestFor(n) ? ' chest' : '');
       li.innerHTML = '<small></small><b></b>';
       li.querySelector('small').textContent = n === day ? 'Today' : n === day + 1 ? 'Tomorrow' : `Day ${n}`;
-      li.querySelector('b').textContent = `${chestFor(n) ? '🎁' : '💎'}${giftFor(n) + chestFor(n)}`;
+      // (what that day's gift comes to on its date: a festival week's days are doubled, as today's amount above is)
+      li.querySelector('b').textContent = `${chestFor(n) ? '🎁' : '💎'}${giftOn(n, addDays(dayKey(), n - day))}`;
       row.append(li);
     }
-    $('#giftNext').textContent = `Come back tomorrow for 💎${giftFor(day + 1) + chestFor(day + 1)}`;
+    $('#giftNext').textContent = giftNextWords(giftOn(day + 1, addDays(dayKey(), 1)));
     openSheet($('#giftModal'));
   }
   // The evening reminder, so tomorrow's gift isn't missed. Where the phone must ask for notifications (Android 13+), the
@@ -8564,10 +9190,6 @@
   // A combo's extras that last: safe to give again, so they come back from the purchase itself on a new phone.
   function grantCombo(combo) {
     let got = false;
-    if (combo.slots && SIDES.some((side) => rack.bought[side] < SLOT_GEMS.length)) {
-      for (const side of SIDES) rack.bought[side] = SLOT_GEMS.length;
-      saveRack(); syncBar(); got = true;
-    }
     if (combo.shows && LIVE_SHOWS.some((x) => !LIVE_FREE_SHOWS.has(x.id) && !liveOwned(x.id))) { liveOwn(LIVE_SHOWS.map((x) => x.id)); syncLiveLocks(); got = true; }
     return got;
   }
@@ -8631,7 +9253,7 @@
     gemStore = { status: st.status || 'ready', packs: Array.isArray(st.packs) ? st.packs : [], message: st.message || '' };
     creditPurchases(st.credits);
     syncPassOffer(); renderPaywall();
-    $('#btnGems').classList.toggle('offer', offerOn());
+    $('#btnGems').classList.toggle('offer', offerOn() && !installDay());
     if (st.event === 'cancelled') toast('Purchase cancelled');
     if (st.event === 'pending') { // UPI can take minutes; don't buy again
       if (gemBuying) { wallet.waiting[gemBuying] = Date.now(); saveWallet(); }
@@ -8666,8 +9288,6 @@
     if (wallet.got[id] || (DOUBLE.packs.includes(id) && !doubleOpen(id))) return lines;
     const pass = gemStore.packs.find((x) => x.id === PASS.id);
     if (combo.pass && !passActive() && PASS.id === 'diwali_pass') lines.push(['👑', 'Celebration Pass ', ...(pass ? struck(pass.price) : []), 'free · every cracker to 15 Nov']);
-    const slots = SIDES.reduce((sum, side) => sum + SLOT_GEMS.slice(rack.bought[side]).reduce((a, b) => a + b, 0), 0);
-    if (combo.slots && slots && !rack.classic) lines.push(['🧨', 'Every cracker slot, kept for good ', ...struck(`💎${fmtGems(slots)}`), 'free']);
     if (combo.shows && LIVE_SHOWS.some((x) => !LIVE_FREE_SHOWS.has(x.id) && !liveOwned(x.id))) lines.push(['📺', inLang('All {0} light shows, kept for good').replace('{0}', LIVE_SHOWS.length), ' ', ...struck(`💎${LIVE_ALL_GEMS}`), 'free']);
     if (combo.hints) lines.push(['💡', inLang('{0} hints in each puzzle game').replace('{0}', combo.hints), ' ', ...struck(`💎${fmtGems(combo.hints * PUZZLE_HINT_GEMS)}`), 'free']);
     if (combo.spins) lines.push(['🎡', inLang('{0} extra Lucky Draw spins').replace('{0}', combo.spins)]);
@@ -8801,7 +9421,7 @@
         : gemStore.status === 'web' ? 'Gem packs are sold in the Android app.' : '';
     $('#btnGemPremium').hidden = premium.active;
     $('#gemVs').parentNode.hidden = premium.active;
-    renderVs($('#gemVs'), document.documentElement.classList.contains('tv'));
+    renderVs($('#gemVs'));
   }
   function gemBadge(chip, cost) {
     if (!cost) return;
@@ -8824,6 +9444,8 @@
   $('#btnRemindYes').addEventListener('click', () => collectGift('yes'));
   $('#btnRemindNo').addEventListener('click', () => collectGift('no'));
   $('#giftBack').addEventListener('click', () => collectGift());
+  // Home shows again after the day's gift was earned by a win: its sheet, when it has something of its own to say.
+  new MutationObserver(() => { if (!$('#intro').hidden && giftDue) setTimeout(giftAtHome, 400); }).observe($('#intro'), { attributes: true, attributeFilter: ['hidden'] });
   // Back in the app: the day's gift, and any purchase that finished meanwhile (a UPI payment that was still processing).
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { dailyGems(); if (nativeGems() && gemStore.status !== 'purchasing') window.LUTSNative.premium('gems'); } });
   syncGems();
@@ -8911,7 +9533,7 @@
   // Crackers the player lit (by type), counted toward today's challenge when it is about launches.
   function festLaunched(types) {
     for (const t of types) track.once('cracker_fire', { cracker: t, mode: playMode }, t); // once per cracker a session
-    if (!chor.on && !rush.on && !live.on) { coach.act(playMode); celebrateFirst('burst', seasonHello('Your first firework!')); }
+    if (!chor.on && !rush.on && !live.on) { coach.act(playMode); if (celebrateFirst('burst', seasonHello('Your first firework!'))) funnel('first_fire'); } // (once per install)
     const d = festToday();
     if (!d || wallet.fest.done[d.key]) return;
     const hits = types.filter((t) => d.goal === 'lights' || (d.goal === 'rockets' && /^rocket/.test(t)) || (d.goal === 'finale' && t === 'finale')).length;
@@ -8995,12 +9617,15 @@
       lines.push(['#card', id, m, d, y, flat(title), flat(body)].join('\t'));
     };
     if (days.length) at('fest-start', addDays(days[0].key, -1), inLang(season.starts), inLang(`${days.length} festival challenges and double daily gifts`));
-    // Monday morning: the week's new treasure is in Seth-ji's vault (the street heist)
-    if (window.PatakaChor && PatakaChor.nextChange) {
-      const ms = PatakaChor.nextChange() + 3600e3, tr = PatakaChor.treasureAt(ms);
-      at(`fest-heist-${dayKey(new Date(ms))}`, dayKey(new Date(ms)), inLang(abroad() ? `${tr[2]} The ${tr[1]} is in the shopkeeper's vault` : `${tr[2]} The ${tr[1]} is in Seth-ji's vault`), inLang('Find the 9 key pieces and steal it this week'));
-    }
-    for (const d of days) at(`fest-${d.key}`, d.key, `${d.icon || '🪔'} ${inLang(d.name)}: ${inLang('today’s festival challenge is ready')}`, `${inLang(FEST_GOALS[d.goal].text)} · 💎${d.gems}`);
+    // (No Monday-morning line about the week's heist treasure any more: a game nudge nobody asked for.)
+    // (Holiday Nights, for a player who has added a light to the New Year sky: the body leads with their country's ask)
+    let sky = '';
+    // (Somewhere else is not a country, so it is not named; a held country is not asked)
+    try {
+      const cc = nysCode();
+      if (season.id === 'holiday' && Object.keys(nys.mine).length && nysCfg() && !nysCfg().hold[cc]) sky = `${skyFlag(cc)} ${cc === 'XX' ? inLang('Our New Year sky needs your light tonight') : inLang('{0} needs your light tonight').replace('{0}', skyLocal(cc))} · `;
+    } catch (e) { /* (its state is set further down this file) */ }
+    for (const d of days) at(`fest-${d.key}`, d.key, `${d.icon || '🪔'} ${inLang(d.name)}: ${inLang('today’s festival challenge is ready')}`, `${sky}${inLang(FEST_GOALS[d.goal].text)} · 💎${d.gems}`);
     return lines;
   }
   // On New Year's Eve the tile goes straight to the Midnight Wave while it is on (its challenge is to watch it).
@@ -9009,7 +9634,8 @@
   $('#btnFestPremium').addEventListener('click', () => { closeSheet($('#festModal')); openPremium({ diwali: true }); });
 
   // ----- Birthdays -----
-  // Each: { id, name, m, d, img, y: birth year if known, src: 'contacts' | 'calendar' | 'file' when imported }.
+  // Each: { id, name, m, d, img, y: birth year if known, src: 'file' when imported from a contacts file ('contacts' |
+  // 'calendar' on birthdays imported up to 1.13.1, when the apps could read the phone's own) }.
   let friends = loadList(BDAY_KEY).filter((f) => f && typeof f.name === 'string' && f.m >= 1 && f.m <= 12 && f.d >= 1 && f.d <= 31);
   const validYear = (y) => (Number.isInteger(+y) && +y >= 1900 && +y <= new Date().getFullYear() ? +y : undefined);
   const birthdayIn = (f, y) => {
@@ -9065,11 +9691,59 @@
   }
   // The country's name is in the reminder's words: a new country re-sends the list with it.
   window.addEventListener('luts:country', () => { if (nyRemindYear()) syncReminders(); });
+  // Occasion reminders: "Remind me" on a festival or special day (festivals.js), on Home's next-occasion row and in the
+  // calendar's day sheet. The player's own choice, kept per festival id on this device (luts:occremind, a list of ids)
+  // and good for every year the table has a date for. The phone rings at 9 am ON the day: a once-only "#card" line
+  // dated the day after, since the phone reminds the day before a card's day (as festReminderLines's at() does). Its id
+  // starts "occ-", never "fest-": the phone counts "fest-" lines as game nudges that share one slot a day and can be
+  // dropped (AndroidReminders.isNudge), and a reminder the player asked for must always ring. Only where the phone can
+  // remind: the apps, not the website or a TV.
+  const OCC_REMIND_KEY = 'luts:occremind';
+  let occReminders = [...new Set(loadList(OCC_REMIND_KEY).filter((id) => typeof id === 'string' && /^[a-z0-9-]{1,24}$/.test(id)))].slice(0, 80);
+  const occRemindCan = () => nativeReminders() && !document.documentElement.classList.contains('tv');
+  const occFest = (id) => (window.LUTSFestivals ? window.LUTSFestivals.list.find((f) => f.id === id) : null) || null;
+  const occRemindOn = (fe) => occReminders.includes(fe.id);
+  const occRingAt = (key) => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d, 9, 0, 0, 0).getTime(); };
+  // The next of its days whose 9 am is still to come ('' once the table has none left).
+  const occNextRing = (fe) => fe.dates.slice().sort().find((key) => occRingAt(key) > Date.now()) || '';
+  // The day's mark as the calendar shows it (festMark): its own lamp (Eid's moon, the lantern, the menorah), a diya for
+  // India's and Nepal's lamp days, or fireworks for a rangoli day.
+  const occEmoji = (fe) => fe.emoji || (fe.mark === 'diya' ? '🪔' : '🎆');
+  let occSent = ''; // the lines last sent, so a day going by (this year's morning over: next year's date) sends them again
+  function occReminderLines() {
+    const flat = (s) => String(s).replace(/[\t\r\n]+/g, ' ').trim();
+    if (!occRemindCan()) return []; // (a TV has no such button, and sends none it may have been handed)
+    return occReminders.flatMap((id) => {
+      const fe = occFest(id), key = fe ? occNextRing(fe) : '';
+      if (!key) return [];
+      const [y, m, d] = addDays(key, 1).split('-').map(Number);
+      // Plain words for every country's days: the day's name and an invitation, no diya or temple in them.
+      return [['#card', `occ-${fe.id}-${key}`, m, d, y, flat(`${occEmoji(fe)} ${inLang(`${fe.name} is today`)}`), flat(inLang('Send a fireworks wish to someone you love'))].join('\t')];
+    });
+  }
+  // The evenings the streak's line is true for: the day in a row that is waiting (from a streak of two), from the first
+  // day whose gift is still to earn to the last day on which earning it still carries the streak on.
+  function streakReminder() {
+    const run = wallet.streak || 0;
+    if (!giftByWin() || run < 2) return null;
+    let from = '', until = '';
+    for (let i = 0; i < 6; i++) {
+      const d = new Date(); d.setDate(d.getDate() + i);
+      const g = giftState(d);
+      if (g.done) continue;
+      if (g.day !== run + 1) break;
+      from = from || g.today; until = g.today;
+    }
+    return from ? { from, until, day: run + 1 } : null;
+  }
   function syncReminders() {
     // One "id<TAB>month<TAB>day<TAB>name" line each (names never hold tabs or line breaks; see clean()), and once the
     // player has lit someone up, "#evening<TAB>day of the last show" for the 7:30 pm Light someone up reminder.
     if (!nativeReminders()) return;
-    const lines = friends.map((f) => [f.id, f.m, f.d, f.name].join('\t')).concat(cardReminderLines(), wallet.remind ? festReminderLines() : [], birthdayMorningLines(), nyRemindLines()); // and "#card…" lines: your cards' days, Diwali week, birthday mornings; New Year's 23:50
+    // The occasions the player asked to be reminded of go whether or not the daily-gift nudges (wallet.remind) are on.
+    const occLines = occReminderLines();
+    occSent = occLines.join('\n');
+    const lines = friends.map((f) => [f.id, f.m, f.d, f.name].join('\t')).concat(cardReminderLines(), wallet.remind ? festReminderLines() : [], birthdayMorningLines(), nyRemindLines(), occLines); // and "#card…" lines: your cards' days, Diwali week, birthday mornings, the occasions you chose; New Year's 23:50
     let lit = '';
     try { lit = joys.length ? joys.reduce((a, j) => (j.d > a ? j.d : a), '') : ''; } catch (e) { /* not loaded yet at start-up */ }
     // The evening reminder's words in the player's language (the phone falls back to English without them).
@@ -9079,7 +9753,8 @@
     const away = abroad();
     const own = lit ? (away ? [inLang('✨ Who will you light up tonight?'), inLang('Write someone you love across the sky and keep your streak glowing')]
       : [inLang('🪔 Who will you light up tonight?'), inLang('Write someone you love across the sky and keep your diya burning')])
-      : [inLang('🎁 Your daily gems are waiting'), inLang('Collect today’s gift and play the Daily Sky before midnight to keep your streak')];
+      : [inLang('🎁 Your daily gems are waiting'), inLang(giftByWin() ? 'Tonight’s show is one minute. Watch it to keep your streak' // (opening the app does not collect it any more)
+        : 'Collect today’s gift and play the Daily Sky before midnight to keep your streak')];
     const tr = window.PatakaChor && PatakaChor.treasure ? PatakaChor.treasure() : null;
     const hooks = [own,
       tr ? [inLang(away ? `${tr[2]} The ${tr[1]} is still in the shopkeeper's vault` : `${tr[2]} The ${tr[1]} is still in Seth-ji's vault`), inLang('Find the 9 key pieces and steal it before the week ends')] : own,
@@ -9095,25 +9770,22 @@
         return night ? nightApi.say.again(night.name) : away ? 'Up to four friends on Mela Night. Most hearts wins' : 'Up to four at a temple on Mela Night. Most hearts wins';
       })())]];
     const t = new Date(Date.now() + 864e5), h = hooks[(t.getFullYear() * 400 + t.getMonth() * 31 + t.getDate()) % hooks.length];
-    if (lit) lines.push(`#evening\t${lit}\t\t${h[0]}\t${h[1]}`);
+    // (The streak's evenings: see below. Lighting someone up today keeps the reminder quiet tonight, but not while
+    // today's gift is still to earn on a streak of two or more: the evening line then names the gift's last day, so the
+    // phone still rings, with the streak's words. Earning it sends the list again, and tonight is quiet.)
+    const sr = lit || (wallet.remind && wallet.day) ? streakReminder() : null;
+    const litDay = lit && sr && sr.from <= dayKey() && lit >= dayKey() && wallet.day ? wallet.day : lit;
+    if (lit) lines.push(`#evening\t${litDay}\t\t${h[0]}\t${h[1]}`);
     else if (wallet.remind && wallet.day) lines.push(`#evening\t${wallet.day}\tgift\t${h[0]}\t${h[1]}`);
-    // 7:45, only when reminders are already on. The 7:30 line above is unchanged.
-    if (wallet.remind && window.LUTSMelaNight) {
-      const nightApi = window.LUTSMelaNight;
-      const alarm = new Date(); alarm.setHours(19, 45, 0, 0);
-      if (alarm.getTime() <= Date.now()) alarm.setDate(alarm.getDate() + 1);
-      const sky = nightApi.sky(alarm.getTime());
-      const flat = (s) => String(s).replace(/[\t\r\n]+/g, ' ').trim();
-      let body = inLang(nightApi.say.sky(sky.name));
-      try {
-        const rec = JSON.parse(localStorage.getItem('luts:mela') || '{}');
-        const yday = nightApi.sky(alarm.getTime() - 864e5).key;
-        const person = rec.crew && rec.crew.day === yday && rec.crew.people && rec.crew.people[0];
-        if (person && person.got > 0) body = inLang(nightApi.say.hearts(person.n, person.got));
-        else if (person) body = inLang(nightApi.say.played(person.n));
-      } catch (e) { /* the sky line is enough */ }
-      lines.push(['#mela', sky.key, flat(inLang('The mela is at 8')), flat(body)].join('\t'));
-    }
+    // The streak leads the evening reminder (giftByWin): from two days in a row, on an evening whose gift is still to
+    // earn, "Day 6 is waiting" takes the place of that evening's hook. The words are set before the evening comes, so
+    // the phone is told the evenings they are true for: "#streak<TAB>from<TAB>until<TAB>title<TAB>body", the first day
+    // still to earn to the last on which that day in a row can still be reached (the forgiven day and the holiday
+    // amulet days counted). On any other evening the hook above stands; when the reminder rings, and that it goes quiet
+    // after three unopened evenings, is as it was (AndroidReminders). An older app does not read the line.
+    if (sr) lines.push(`#streak\t${sr.from}\t${sr.until}\t${inLang('🔥 Day {0} is waiting').replace('{0}', sr.day)}\t${inLang('Tonight’s show is one minute. Watch it to keep your streak')}`);
+    // (No 7:45 pm Mela Night line any more: a game nudge every evening got notifications switched off. A list without
+    // one makes the phone cancel the alarm it had booked: AndroidReminders.update.)
     // Sent cards not yet watched (last 30 days): the app checks their codes every few hours and says when one is opened.
     for (const e of myCards) if (e.kind === 'made' && e.w && !e.seen && Date.now() - e.updated < 30 * 864e5) lines.push(`#watch\t${e.w}\t${inLang(`💖 ${clean(e.c.t, 20)} watched your sky`)}\t${inLang('Tap to see who lit your sky back')}`);
     window.LUTSNative.reminders(lines.join('\n'));
@@ -9246,28 +9918,16 @@
   });
 
 
-  // ----- Import birthdays: the phone's contacts (apps) or a contacts file (.vcf, anywhere) -----
+  // ----- Import birthdays: a contacts file (.vcf) the person chooses. The apps ask for no contacts or calendar access. -----
   // Nothing is added until the person ticks who to add; contacts already saved are shown but can't be added twice.
-  const nativeContacts = () => !!(window.LUTSNative && typeof window.LUTSNative.contacts === 'function');
   let importing = []; // [{ name, m, d, img, on, saved }]
   function importPanel(which) {
-    $('#importConsent').hidden = which !== 'consent';
     $('#importPick').hidden = which !== 'pick';
     $('#bdayImport').hidden = !!which;
     $('#btnBdayAdd').hidden = !!which || !bForm.hidden;
     if (which) { bForm.hidden = true; $('#bdayEmpty').hidden = true; }
-    // Below the calendar: brought into view, so the disclosure is read before anything is asked
-    if (which) requestAnimationFrame(() => $(which === 'consent' ? '#importConsent' : '#importPick').scrollIntoView({ block: 'start' }));
+    if (which) requestAnimationFrame(() => $('#importPick').scrollIntoView({ block: 'start' })); // below the calendar
   }
-  $('#btnImportContacts').addEventListener('click', () => importPanel('consent'));
-  $('#consentNo').addEventListener('click', () => { importPanel(null); renderBirthdays(); });
-  $('#consentYes').addEventListener('click', () => { importPanel(null); toast('Looking for birthdays…'); window.LUTSNative.contacts(); });
-  // The app shell answers with [{ name, month, day, photo }], or null when contacts access was declined.
-  window.addEventListener('luts:contacts', (e) => {
-    const list = e.detail;
-    if (list == null) { toast('Contacts access is off. You can turn it on in your phone’s Settings.', 4200); return; }
-    showImport(list.map((c) => ({ name: clean(c.name, 20), m: +c.month, d: +c.day, y: validYear(c.year), img: typeof c.photo === 'string' ? c.photo : '', src: c.src === 'calendar' ? 'calendar' : 'contacts' })));
-  });
   $('#bVcf').addEventListener('change', (e) => {
     const file = e.target.files[0];
     e.target.value = '';
@@ -9432,6 +10092,14 @@
   const calNow = new Date();
   const cal = { y: calNow.getFullYear(), m: calNow.getMonth(), focus: '' };
   const festsOn = (key) => (window.LUTSFestivals ? window.LUTSFestivals.on(key) : []);
+  // The calendar's days: the country's, then any other day of that date the player has a reminder on. The country is a
+  // guess from the time zone until it is picked, so a trip can hide a day whose reminder still rings; its switch has
+  // to stay within reach (occReminders: the list of chosen ids, further down).
+  const calFestsOn = (key) => {
+    const here = festsOn(key);
+    if (!window.LUTSFestivals || !occReminders.length) return here;
+    return here.concat(window.LUTSFestivals.list.filter((f) => f.dates.includes(key) && occReminders.includes(f.id) && !here.includes(f)));
+  };
   const keyOf = (y, m, d) => dayKey(new Date(y, m, d));
   const peopleOn = (y, m, d) => friends.filter((f) => { const b = birthdayIn(f, y); return b.getMonth() === m && b.getDate() === d; })
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -9453,7 +10121,9 @@
     const i = document.createElement('i');
     i.className = `bcal-mark m-${fe.mark}`;
     i.setAttribute('aria-hidden', 'true');
-    if (fe.mark === 'diya') i.textContent = '🪔';
+    // A lit mark is a diya for India's and Nepal's lamp days; Eid's moon, the lantern and the menorah where the table
+    // gives the day its own (festivals.js: emoji), so no day wears another festival's lamp.
+    if (fe.mark === 'diya') i.textContent = fe.emoji || '🪔';
     return i;
   }
   function renderCal() {
@@ -9468,7 +10138,7 @@
     for (let i = 0; i < first + n; i++) {
       if (i % 7 === 0) { row = document.createElement('div'); row.className = 'bcal-row'; row.setAttribute('role', 'row'); grid.append(row); }
       if (i < first) { const e = document.createElement('span'); e.className = 'bcal-cell blank'; e.setAttribute('role', 'gridcell'); row.append(e); continue; }
-      const d = i - first + 1, key = keyOf(y, m, d), people = peopleOn(y, m, d), fests = festsOn(key);
+      const d = i - first + 1, key = keyOf(y, m, d), people = peopleOn(y, m, d), fests = calFestsOn(key);
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'bcal-cell'; b.dataset.day = key; b.setAttribute('role', 'gridcell');
       b.tabIndex = key === cal.focus ? 0 : -1;
@@ -9495,7 +10165,7 @@
       const away = daysFromToday(y, m, d);
       if (away < 0 && y === calNow.getFullYear() && m === new Date().getMonth()) continue;
       for (const f of peopleOn(y, m, d)) items.push({ d, away, f });
-      for (const fe of festsOn(keyOf(y, m, d))) items.push({ d, away, fe });
+      for (const fe of calFestsOn(keyOf(y, m, d))) items.push({ d, away, fe });
     }
     for (const it of items) {
       const li = document.createElement('li');
@@ -9550,16 +10220,16 @@
   });
 
   // A day's sheet: its people (name, age when the year is known) and festivals, each with Create a wish.
-  let dayOpen = '';
+  let dayOpen = '', calStale = false;
   function openDay(key) {
-    const [y, m, d] = key.split('-').map(Number), people = peopleOn(y, m - 1, d), fests = festsOn(key);
+    const [y, m, d] = key.split('-').map(Number), people = peopleOn(y, m - 1, d), fests = calFestsOn(key);
     dayOpen = key;
     const tt = $('#bdayDayTitle'), mn = document.createElement('span');
     mn.textContent = MONTHS[m - 1];
     tt.textContent = `${d} `; tt.append(mn, ` ${y}`);
     const list = $('#bdayDayList');
     list.innerHTML = '';
-    const row = (av, title, note, onWish) => {
+    const row = (av, title, note, onWish, remind) => {
       const li = document.createElement('li'); li.className = 'sheet-row';
       const text = document.createElement('span'); text.className = 'row-text';
       const b = document.createElement('b'); b.textContent = title;
@@ -9568,10 +10238,17 @@
       const wish = document.createElement('button');
       wish.type = 'button'; wish.className = 'btn small primary bcal-wish'; wish.textContent = 'Create a wish';
       wish.addEventListener('click', onWish);
-      li.append(av, text, wish); list.append(li);
+      // A festival's row carries two buttons: kept together (Create a wish first, then the bell) so that on a narrow
+      // phone the pair drops under the name instead of squeezing it to a letter or two (style.css: .has-remind).
+      if (remind) { const acts = document.createElement('span'); acts.className = 'row-acts'; acts.append(wish, remind); li.classList.add('has-remind'); li.append(av, text, acts); }
+      else li.append(av, text, wish);
+      list.append(li);
     };
     for (const f of people) row(faceOf(f, 'row-avatar'), f.name, friendNote(f, new Date(y, m - 1, d)).concat(ageOn(f, y) ? [] : ['Birthday']), () => { closeDay(); makeBirthdayVideo(f); });
-    for (const fe of fests) { const av = document.createElement('span'); av.className = 'row-avatar fest'; av.append(festMark(fe)); row(av, fe.name, ['Festival'], () => { closeDay(); festWish(fe); }); }
+    // Each festival with the same Remind me as Home's next-occasion row, so any day can be chosen (occRemindToggle);
+    // and a day chosen in another country keeps its row here, so its reminder can be turned off (calFestsOn).
+    for (const fe of fests) { const av = document.createElement('span'); av.className = 'row-avatar fest'; av.append(festMark(fe)); row(av, fe.name, ['Festival'], () => { closeDay(); festWish(fe); }, occRemindButton(fe)); }
+    paintOccRemind();
     if (!people.length && !fests.length) { const li = document.createElement('li'); li.className = 'sheet-empty'; li.textContent = 'No birthdays on this day yet.'; list.append(li); }
     $('#bdayDay').hidden = false;
     const first = list.querySelector('.bcal-wish') || $('#bdayDayAdd');
@@ -9580,6 +10257,7 @@
   function closeDay() {
     if ($('#bdayDay').hidden) return;
     $('#bdayDay').hidden = true;
+    if (calStale) { calStale = false; renderCal(); } // (a day only its reminder kept in the calendar has left it, or come)
     const c = $(`#bcalGrid [data-day="${dayOpen}"]`);
     if (c && !$('#bdayModal').hidden) c.focus({ preventScroll: true });
   }
@@ -9594,10 +10272,659 @@
   function festWish(fe) {
     const o = OCC_BY_ID[fe.occ] || OCC_BY_ID.custom;
     closeSheets();
-    openCardModal({ o: o.id, p: o.theme, h: fe.head, m: fe.msg || o.msg }, 0);
+    // In the player's language, as an occasion chip fills them (pickOccasion): the heading is what the show writes in
+    // the sky and what the link carries, so English in the field under a translated preview was a different card.
+    // The field holds 24 characters; a translation longer than that stays in English, never cut mid-word.
+    const h = inLang(fe.head);
+    openCardModal({ o: o.id, p: o.theme, h: h.length <= 24 ? h : fe.head, m: inLang(fe.msg || o.msg) }, 0);
     try { card.f = localStorage.getItem('luts:from') || ''; } catch (e) { /* ignore */ }
     fillForm();
   }
+
+  // ----- The New Year sky: country against country (18 Dec to 6 Jan; country-sky.js) -----
+  // Each country has one sky. A player adds one light a night, with one tap, for the country they celebrate in; a night
+  // is lit when the count reaches the target (the quietest of the country's last three nights), and every lit night up
+  // to 31 December adds two fireworks to the country's midnight finale. It takes the next-occasion row's place on Home
+  // (skyPaint, in renderOccasion), with its sheet (#skyModal), the midnight finale (skyFinale: cdLiveClimax, waveTick),
+  // Replay our midnight from 1 January, 10 gems the next day for a lit night the player added to (6 January's paid on 7
+  // or 8 January: skyOwed), and the 9 am Holiday Nights line (festReminderLines).
+  // Backend: the Realtime Database over REST, as funnel() writes. nys_cfg (the console's switch) and the country's counts
+  // are read with no sign-in; a light is one PATCH of the player's own write-once mark and +1 on the count
+  // (firebase/database.rules.json). Nothing is asked for, and nothing shows, until that answers: before the owner
+  // publishes the rules nys_cfg answers 401 (asked again after 6 hours), and with no switch or one that is off it is
+  // asked again after an hour. No request at all outside 1 Dec to 8 Jan on the phone's calendar, on a TV, on the
+  // website's card viewer, in an automated browser, with the website's config.json saying nysky: false, and on install
+  // day (unless the install came from a sky link: gotReferrer). What leaves the phone with a light: its anonymous id,
+  // the two-letter country and the day's number. No name.
+  const NYS_KEY = 'luts:nysky', NYS_REF_KEY = 'luts:nysky-ref';
+  function nysLoad() {
+    let v = null;
+    try { v = JSON.parse(localStorage.getItem(NYS_KEY) || 'null'); } catch (e) { v = null; }
+    const obj = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {});
+    const year = window.LUTSSky ? LUTSSky.YEAR : 2027;
+    if (!v || typeof v !== 'object' || v.y !== year) v = { y: year };
+    return { y: year, cfg: v.cfg && typeof v.cfg === 'object' ? v.cfg : null, c: obj(v.c), all: v.all && typeof v.all === 'object' ? v.all : null, mine: obj(v.mine), paid: obj(v.paid), inc: typeof v.inc === 'boolean' ? v.inc : null };
+  }
+  const nys = nysLoad(); // cfg: {at, st: on|off|deny, v}; c: {CC: {at, v: {day: count}}}; all: {at, v}; mine: {day: CC}; paid: {day: 1|0}; inc: did the server's increment pass
+  const nysSave = () => { try { localStorage.setItem(NYS_KEY, JSON.stringify(nys)); } catch (e) { /* storage unavailable */ } };
+  const nysDb = () => window.LUTS_RTDB || FUNNEL_DB;
+  const nysNum = (v) => (Number.isFinite(+v) && +v > 0 ? Math.floor(+v) : 0);
+  // A country's counts as the database sends them ({"20805": 12, …}; an array if it ever chose one): whole numbers only.
+  const nysCounts = (v) => { const out = {}; if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (/^\d{5}$/.test(k) && nysNum(x)) out[k] = nysNum(x); return out; };
+  // The console's switches, read as numbers and true or false only: on, r ({day: per cent}), ttl (minutes), board, hold
+  // ({CC: true}), age (seconds an account must have existed), d0 and d1 (the season's days).
+  function nysCfgOf(v) {
+    const r = {};
+    if (v.r && typeof v.r === 'object') for (const [k, x] of Object.entries(v.r)) if (/^\d{5}$/.test(k) && Number.isFinite(+x) && +x > 0) r[k] = +x;
+    const hold = {};
+    if (v.hold && typeof v.hold === 'object') for (const [k, x] of Object.entries(v.hold)) if (/^[A-Z]{2}$/.test(k) && x === true) hold[k] = true;
+    const day = (x, d) => (Number.isInteger(x) && x > 20000 && x < 30000 ? x : d);
+    return { on: true, r, hold, ttl: Number.isFinite(+v.ttl) ? Math.min(1440, Math.max(1, +v.ttl)) : 15, board: v.board !== false, age: Number.isFinite(+v.age) && +v.age > 0 ? +v.age : 0, d0: day(v.d0, LUTSSky.D0), d1: day(v.d1, LUTSSky.D1) };
+  }
+  const nysCfg = () => (nys.cfg && nys.cfg.st === 'on' && nys.cfg.v ? nys.cfg.v : null);
+  // The last switch that was on, kept when it goes off: the midnight finale and the gems are worked out from what the
+  // phone kept (no request), so "on": false as a brake on downloads does not take them away.
+  const nysKept = () => (nys.cfg && (nys.cfg.v || nys.cfg.last)) || null;
+  const nysOff = (st, at = Date.now()) => { const last = nysKept(); nys.cfg = { at, st, ...(last ? { last } : {}) }; };
+  // The website's config.json can stop it from the next start (nysky: false). (CFG is set further down this file: at
+  // start, before it is, the copy kept from the last start is read the same way.)
+  function nysSwitch() {
+    try { return CFG.nysky !== false; } catch (e) { /* not set yet */ }
+    try { const c = JSON.parse(localStorage.getItem('luts:config') || 'null'); return !(c && c.nysky === false); } catch (e) { return true; }
+  }
+  const nysCode = () => (window.LUTSCountry ? LUTSCountry.code() : 'IN');
+  // May this phone ask at all (and show anything)?
+  function skyAllowed(now = Date.now()) {
+    if (!window.LUTSSky || !occHome || !occHomeOn() || (navigator.webdriver && !window.LUTS_BEATS) || !nysSwitch()) return false;
+    const d = new Date(now);
+    if (!(d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 8))) return false; // 1 Dec to 8 Jan on the phone's calendar
+    let ref = false;
+    try { ref = localStorage.getItem(NYS_REF_KEY) === '1'; } catch (e) { ref = false; }
+    return !installDay() || ref;
+  }
+  // The sky as it is now for this phone's country: null when it is not to be shown. loading: the counts not read yet.
+  function skyNow(now = Date.now()) {
+    const cfg = nysCfg(), cc = nysCode(), S = window.LUTSSky;
+    if (!cfg || !skyAllowed(now) || cfg.hold[cc] || S.dayOf(cc, now) === null) return null;
+    const day = S.dayOf(cc, now);
+    if (day < cfg.d0 || day > cfg.d1) return null;
+    const got = nys.c[cc], fresh = !!got && now - got.at < 864e5 && now >= got.at - 6e4; // (offline: the last counts while under a day old)
+    const v = fresh ? got.v : {};
+    const s = S.nights(v, day, cfg.r, cfg.d0, cfg.d1), t = s.tonight;
+    return { cc, day, cfg, v, s, n: t.n, t: t.t, lit: t.lit, added: !!nys.mine[day], loading: !fresh, ask: S.ask(v, day, cfg.r, cfg.d0, cfg.d1), first: !Object.keys(nys.mine).length };
+  }
+  // The ask under tonight's count: the lights still missing, then one more than the best night once it is lit.
+  const skyAskText = (k) => (k.kind === 'gap' ? inLang('{0} more and our sky is lit tonight').replace('{0}', numFmt(k.k)) : inLang('{0} more and we beat our best night').replace('{0}', numFmt(k.k)));
+  const skyLine = (st) => (st.lit ? `${inLang('Our sky is lit tonight')} · ${numFmt(st.n)}` : inLang('{0} of {1} lights tonight').replace('{0}', numFmt(st.n)).replace('{1}', numFmt(st.t)));
+  let nysList = null; // country.js's list, by code (a new language reloads the page)
+  const nysOf = (cc) => { if (!nysList && window.LUTSCountry) nysList = Object.fromEntries(LUTSCountry.list().map((x) => [x.c, x])); return (nysList && nysList[cc]) || null; };
+  const skyFlag = (cc) => (nysOf(cc) ? nysOf(cc).f : '🌍');
+  const skyEnglish = (cc) => (nysOf(cc) ? nysOf(cc).n : '');
+  const skyLocal = (cc) => (cc === 'XX' ? inLang('Somewhere else') : window.LUTSCountry && LUTSCountry.localName ? LUTSCountry.localName(cc) : skyEnglish(cc));
+  // A night's date, day and short month, in the player's language ("18 Dec", "18 дек.", "12月18日"), with the country's
+  // style where it is that language's (i18n.js locale). A browser without the language's month names ("M12"): English.
+  let nysFmt = null; // [locale, Intl.DateTimeFormat]
+  function skyDate(day) {
+    const date = new Date(day * LUTSSky.DAY), en = `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()].slice(0, 3)}`;
+    const lang = String((window.LUTSLang && LUTSLang.lang) || 'en');
+    let loc = window.LUTSLang && LUTSLang.locale ? String(LUTSLang.locale()) : lang;
+    if (loc.slice(0, 2).toLowerCase() !== lang.slice(0, 2).toLowerCase()) loc = lang;
+    try {
+      if (!nysFmt || nysFmt[0] !== loc) nysFmt = [loc, new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'short', timeZone: 'UTC' })];
+      const t = nysFmt[1].format(date);
+      return /\bM\d\d\b/.test(t) ? en : t;
+    } catch (e) { return en; }
+  }
+  // Never a request in the minutes around this phone's New Year midnight: the finale reads what is kept.
+  const nysMidnight = (now = Date.now()) => { const d = new Date(now), y = d.getMonth() === 11 ? d.getFullYear() + 1 : d.getFullYear(); return new Date(y, 0, 1).getTime(); };
+  const nysQuiet = (now = Date.now()) => Math.abs(now - nysMidnight(now)) < 180e3;
+  // A light of the player's on a night that is over, not paid yet, with no counts of its country read since it ended:
+  // those countries (the season's last night, read on 7 or 8 January; a night given to another country).
+  const skyOwed = (now = Date.now()) => [...new Set(Object.entries(nys.mine).filter(([d, cc]) => !(d in nys.paid) && LUTSSky.dayOf(cc, now) !== null
+    && LUTSSky.endOf(cc, +d) <= now && !(nys.c[cc] && nys.c[cc].at >= LUTSSky.endOf(cc, +d))).map(([, cc]) => cc))];
+  let nysBusy = null, nysTimer = 0;
+  // Ask what is due: the switch (30 min while on), then the country's counts (cfg.ttl minutes). force: both now.
+  function skyFetch(force = false) {
+    if (nysBusy) return nysBusy;
+    if (!skyAllowed() || nysQuiet()) return Promise.resolve();
+    nysBusy = (async () => {
+      const now = Date.now(), c = nys.cfg, age = c ? now - c.at : Infinity;
+      const due = !c || age < 0 || age >= (c.st === 'on' ? 30 * 60e3 : c.st === 'deny' ? 6 * 3600e3 : 60 * 60e3);
+      if (force || due) {
+        try {
+          const r = await fetch(`${nysDb()}/nys_cfg.json`, { cache: 'no-store' });
+          if (r.status === 401 || r.status === 403) nysOff('deny', now); // the rules are not published
+          else if (r.ok) { const v = await r.json().catch(() => null); if (v && typeof v === 'object' && v.on === true) nys.cfg = { at: now, st: 'on', v: nysCfgOf(v) }; else nysOff('off', now); }
+          nysSave();
+        } catch (e) { /* offline: what is kept stays */ }
+      }
+      const cfg = nysCfg(), cc = nysCode();
+      if (cfg && !cfg.hold[cc]) {
+        const day = LUTSSky.dayOf(cc, now), got = nys.c[cc];
+        if (day >= cfg.d0 && day <= cfg.d1 && (force || !got || now - got.at >= cfg.ttl * 60e3 || now < got.at - 6e4)) await skyRead(cc);
+      }
+      // A finished night still to be paid: its country's counts once more (after the season too, to 8 January).
+      for (const k of skyOwed(now)) if (nysCfg() && !nysCfg().hold[k]) await skyRead(k);
+      skyGems();
+    })().finally(() => { nysBusy = null; renderOccasion(); if (!$('#skyModal').hidden) paintSky(); skyTimer(); });
+    return nysBusy;
+  }
+  async function skyRead(cc) {
+    try {
+      const r = await fetch(`${nysDb()}/nys/${LUTSSky.YEAR}/c/${cc}.json`, { cache: 'no-store' });
+      if (r.status === 401 || r.status === 403) { nysOff('deny'); nysSave(); return false; }
+      if (!r.ok) return false;
+      nys.c[cc] = { at: Date.now(), v: nysCounts(await r.json().catch(() => null)) };
+      for (const k of Object.keys(nys.c)) if (k !== cc && k !== nysCode() && !Object.values(nys.mine).includes(k)) delete nys.c[k]; // (another country's, kept only while a light of ours may still earn gems there)
+      nysSave();
+      return true;
+    } catch (e) { return false; }
+  }
+  // The board: every country's nights, read when the sheet opens (at most once in cfg.ttl minutes).
+  async function skyReadAll() {
+    const cfg = nysCfg();
+    if (!cfg || !cfg.board || !skyAllowed() || nysQuiet()) return;
+    if (nys.all && Date.now() - nys.all.at < cfg.ttl * 60e3 && Date.now() >= nys.all.at) return;
+    try {
+      const r = await fetch(`${nysDb()}/nys/${LUTSSky.YEAR}/c.json`, { cache: 'no-store' });
+      if (!r.ok) return;
+      const v = await r.json().catch(() => null), all = {};
+      if (v && typeof v === 'object') for (const [cc, x] of Object.entries(v)) if (/^[A-Z]{2}$/.test(cc)) all[cc] = nysCounts(x);
+      nys.all = { at: Date.now(), v: all };
+      if (all[nysCode()] && nys.c[nysCode()]) nys.c[nysCode()] = { at: nys.all.at, v: all[nysCode()] };
+      nysSave();
+    } catch (e) { /* offline: the board stays as it was */ }
+  }
+  // When the country's day changes (its new night starts at 0 and its target is worked out again), and when what is
+  // kept goes stale, a moment later (5 to 120 s, so every phone in a country does not ask at the same second).
+  function skyTimer() {
+    clearTimeout(nysTimer);
+    const st = skyNow();
+    if (!st) return;
+    const next = Math.min(LUTSSky.endOf(st.cc, st.day), (nys.c[st.cc] ? nys.c[st.cc].at : Date.now()) + st.cfg.ttl * 60e3, nys.cfg.at + 30 * 60e3);
+    nysTimer = setTimeout(() => { if (!document.hidden) skyFetch(); }, Math.max(1e3, next - Date.now()) + (5 + Math.random() * 115) * 1e3);
+  }
+  // Gems the next day: NYS_GEMS for each night the player added a light to that ended lit, once, from counts read after
+  // that night was over (skyOwed asks for them). The last switch that was on sets the targets. (The sheet says so.)
+  const NYS_GEMS = 10;
+  function skyGems() {
+    const cfg = nysKept();
+    if (!cfg) return;
+    let lit = 0, changed = false;
+    for (const [d, cc] of Object.entries(nys.mine)) {
+      if (d in nys.paid) continue;
+      const got = nys.c[cc], day = +d;
+      if (!got || got.at < LUTSSky.endOf(cc, day)) continue;
+      const ok = nysNum(got.v[d]) >= LUTSSky.target(got.v, day, cfg.r, cfg.d0);
+      nys.paid[d] = ok ? 1 : 0; changed = true;
+      if (ok) lit++;
+    }
+    if (changed) nysSave();
+    if (lit) addGems(NYS_GEMS * lit, 'for lighting our New Year sky');
+  }
+  // The light: one PATCH of the player's own mark and +1 on the count, after their own tap only. The reply carries the
+  // new count. Refused: the mark is read (the light may have counted with its reply lost); none, and the server's
+  // increment has never passed on this phone, a plain read then n+1 (up to 3 tries; the rules accept exactly +1 with the
+  // mark). Still nothing: the switch is read again and the player is told, with nothing marked. The words say which:
+  // offline only when no answer came; a refusal (the switch just off, a held country, an account younger than the
+  // switch's age, a phone clock on another day, a server error) asks for later; the minutes around midnight say so.
+  let nysSending = false;
+  const QUIET_LINE = 'Lights pause around midnight. Add yours in a few minutes.';
+  // When this phone's anonymous account signed in (its ID token's auth_time, which the rules' age is measured from), ms;
+  // 0 when the token does not say.
+  const nysSignedIn = (tok) => { try { return (+JSON.parse(atob(String(tok).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).auth_time || 0) * 1e3; } catch (e) { return 0; } };
+  async function skyLight() {
+    const st = skyNow();
+    if (!st || st.loading || st.added || nysSending) return false;
+    const { cc, day } = st, fb = window.LUTSBoards && window.LUTSBoards.fb;
+    const fail = () => { toast(inLang('Couldn’t send. Try again when online.'), 3200); return false; };
+    const refused = () => { toast(inLang('Your light wasn’t added. Please try again later.'), 3600); return false; };
+    if (nysQuiet()) { toast(inLang(QUIET_LINE), 3600); return false; }
+    if (!fb || !fb.on || (navigator.webdriver && !window.LUTS_BEATS)) return fail();
+    nysSending = true;
+    try {
+      let tok, uid;
+      try { tok = await fb.token(); uid = fb.uid(); } catch (e) { return fail(); }
+      if (!uid) return fail();
+      if (st.cfg.age && Date.now() - nysSignedIn(tok) < st.cfg.age * 1e3) return refused(); // (the rules would refuse it: not sent)
+      const base = `${nysDb()}/nys/${LUTSSky.YEAR}`, auth = `?auth=${encodeURIComponent(tok)}`;
+      const send = (count) => fetch(`${base}.json${auth}`, { method: 'PATCH', body: JSON.stringify({ [`c/${cc}/${day}`]: count === undefined ? { '.sv': { increment: 1 } } : count, [`m/${day}/${uid}`]: cc }) });
+      let ok = false, n = 0;
+      try {
+        if (nys.inc !== false) {
+          const r = await send();
+          if (r.ok) { ok = true; nys.inc = true; const j = await r.json().catch(() => null); n = nysNum(j && j.c && j.c[cc] && j.c[cc][day]); }
+          else if (r.status !== 401 && r.status !== 403) return refused(); // (a server error: it answered)
+        }
+        if (!ok) {
+          const mark = await fetch(`${base}/m/${day}/${uid}.json${auth}`).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined);
+          if (mark === cc) ok = true;
+          else if (typeof mark === 'string' && /^[A-Z]{2}$/.test(mark)) { nys.mine[day] = mark; nysSave(); renderOccasion(); if (!$('#skyModal').hidden) paintSky(); return false; } // (this day's light went to another country)
+          else if (mark === null && nys.inc !== true) {
+            for (let i = 0; i < 3 && !ok; i++) {
+              const cur = await fetch(`${base}/c/${cc}/${day}.json`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined);
+              if (cur === undefined) break;
+              const r = await send(nysNum(cur) + 1);
+              if (r.ok) { ok = true; nys.inc = false; n = nysNum(cur) + 1; } else await new Promise((res) => setTimeout(res, 150 + Math.random() * 350));
+            }
+          }
+        }
+      } catch (e) { return fail(); } // offline
+      if (!ok) { skyFetch(true); return refused(); }
+      const first = !Object.keys(nys.mine).length;
+      nys.mine[day] = cc;
+      const got = nys.c[cc] || (nys.c[cc] = { at: Date.now(), v: {} });
+      got.v[day] = Math.max(nysNum(got.v[day]), n || nysNum(got.v[day]) + 1);
+      nysSave();
+      funnel('nysky_lit'); track('nysky_light', { night: day - LUTSSky.D0 + 1 });
+      if (window.LUTSCountry && !LUTSCountry.chosen()) LUTSCountry.set(cc); // (a guessed country, kept as the player's choice by their first light)
+      if (first) syncReminders(); // (the 9 am Holiday Nights line names the country from now on)
+      if (!n) skyRead(cc).then(() => { renderOccasion(); if (!$('#skyModal').hidden) paintSky(); });
+      renderOccasion();
+      if (!$('#skyModal').hidden) paintSky();
+      return true;
+    } finally { nysSending = false; }
+  }
+  // Home's left button: Add my light (the season's first opens the sheet, with where and the notice; after that one tap
+  // and a line), or Invite friends once this night has the player's light.
+  async function skyGo(fromSheet) {
+    const st = skyNow();
+    if (!st) return;
+    if (st.added) { skyShare(); return; }
+    if (!fromSheet && st.first) { openSky(); return; }
+    if (await skyLight()) {
+      const now = skyNow();
+      // This light lit the night: that moment, not the next ask (one more than the best night).
+      if (now) toast(!st.lit && now.lit ? `🎉 ${skyFlag(now.cc)} ${inLang('Our sky is lit tonight')}` : `${skyFlag(now.cc)} ${skyAskText(now.ask)}`, 3200);
+    }
+  }
+  // The row itself (renderOccasion): the flag, New Year sky, tonight's count, and Add my light or Invite friends beside
+  // Wish someone (the next occasion while it is within a week: Christmas, then New Year; any coming one while the board
+  // is off), else Leaderboard (the sheet, at the board), else nothing. On the occasion's own day (Christmas, New Year's
+  // Day) the row names that day with its mark and gold edge, and Wish someone leads, as the occasion's row does. Remind
+  // me leaves Home for the season (the calendar's day sheet keeps it). Drawn from what the phone kept while the counts
+  // are read (… and the button waiting), so the row's buttons do not move when they answer. Returns whether it drew the
+  // sky.
+  let occFlip = 0; // when Home's row last turned from the occasion into the sky or back (occSettled)
+  function skyPaint() {
+    const st = skyNow(), on = !!st, was = occHome.classList.contains('sky'), text = occHome.querySelector('.ho-text'), wish = $('#homeOccWish');
+    if (on !== was) occFlip = Date.now();
+    occHome.classList.toggle('sky', on);
+    $('#homeSkyGo').hidden = !on;
+    if (!on) {
+      if (was) {
+        occDrawn = ''; wish.textContent = inLang('Wish someone'); wish.hidden = false; wish.dataset.sky = ''; occHome.setAttribute('aria-label', inLang('Next occasion'));
+        text.removeAttribute('role'); text.removeAttribute('tabindex');
+      }
+      return false;
+    }
+    text.setAttribute('role', 'button'); text.tabIndex = 0; // (its words open the sheet)
+    occDrawn = '';
+    occHome.hidden = false;
+    const today = !!occNow && occNow.days === 0;
+    occHome.classList.toggle('today', today);
+    occHome.setAttribute('aria-label', inLang('New Year sky'));
+    if (today) $('#homeOccMark').replaceChildren(festMark(occNow.fe));
+    else {
+      const mark = document.createElement('span');
+      mark.className = 'ho-flag'; mark.textContent = skyFlag(st.cc);
+      $('#homeOccMark').replaceChildren(mark);
+    }
+    $('#homeOccName').textContent = today ? occNow.fe.name : inLang('New Year sky'); // (the day's name translated where it shows, as renderOccasion's)
+    $('#homeOccWhen').textContent = st.loading ? '…' : skyLine(st);
+    const go = $('#homeSkyGo');
+    go.textContent = inLang(st.added ? 'Invite friends' : 'Add my light');
+    go.disabled = st.loading;
+    const wishing = !!occNow && (occNow.days < 7 || !st.cfg.board), board = !wishing && st.cfg.board;
+    wish.hidden = !wishing && !board;
+    wish.textContent = inLang(board ? 'Leaderboard' : 'Wish someone');
+    wish.dataset.sky = board ? 'board' : '';
+    go.classList.toggle('primary', !today); go.classList.toggle('ghost', today);
+    wish.classList.toggle('primary', today); wish.classList.toggle('ghost', !today);
+    $('#homeOccRemind').dataset.occRemind = '';
+    return true;
+  }
+  // A tap on the row within 0.7 s of it turning into the sky or back was aimed at what was there before: dropped.
+  const occSettled = () => { const t = Date.now() - occFlip; return t < 0 || t >= 700; };
+  // ----- The sheet -----
+  let nysPicked = false, nysQuietTimer = 0;
+  function paintSky() {
+    const st = skyNow();
+    if (!st) { closeSheet($('#skyModal')); return; }
+    const S = LUTSSky, cc = st.cc;
+    // The minutes around this phone's New Year midnight, when nothing is sent: said, with Add waiting, until they pass.
+    const quiet = !st.added && nysQuiet();
+    clearTimeout(nysQuietTimer);
+    if (quiet) nysQuietTimer = setTimeout(() => { if (!$('#skyModal').hidden) paintSky(); }, Math.max(1e3, nysMidnight() + 181e3 - Date.now()));
+    $('#skyWhere').textContent = `${skyFlag(cc)} ${skyLocal(cc)}`;
+    $('#skyBig').textContent = st.loading ? '…' : `${numFmt(st.n)} / ${numFmt(st.t)}`;
+    $('#skyLine').textContent = st.loading ? '' : skyLine(st);
+    $('#skyAsk').textContent = st.loading ? '' : quiet ? inLang(QUIET_LINE) : skyAskText(st.ask);
+    // The season's first light: where the player celebrates (as guessed, until they choose), then Add.
+    const pick = $('#skyPick');
+    pick.hidden = !st.first || st.added;
+    if (!pick.hidden && !nysPicked) { nysPicked = true; fillCountry($('#skyCountry')); } // (once: the picker keeps its names, and its own change sets the country)
+    if (!pick.hidden) $('#skyCountry').value = cc;
+    const go = $('#skyGo');
+    go.textContent = inLang(st.added ? 'Invite friends' : 'Add my light');
+    go.disabled = st.loading || quiet;
+    // 20 lamps: lit, dark, tonight (lit once it is), to come; each named by its date in the player's language.
+    const lamps = $('#skyLamps');
+    lamps.textContent = '';
+    for (const x of st.s.list) {
+      const li = document.createElement('li');
+      li.className = `sky-lamp ${x.st}${x.st === 'tonight' && x.lit ? ' lit' : ''}`;
+      li.title = skyDate(x.day);
+      lamps.append(li);
+    }
+    const litText = inLang('{0} of {1} nights lit').replace('{0}', numFmt(st.s.lit)).replace('{1}', numFmt(st.s.of));
+    $('#skyLit').textContent = st.s.of ? litText : '';
+    lamps.setAttribute('aria-label', st.s.of ? litText : inLang('New Year sky'));
+    $('#skyGemLine').textContent = inLang('Every lit night you add a light to brings you {0} 💎 the next day.').replace('{0}', numFmt(NYS_GEMS)); // (skyGems)
+    // New Year's 23:50 reminder (Android, until then), with its own words.
+    const rem = $('#skyRemind');
+    if (!rem.dataset.on) {
+      rem.dataset.on = '1';
+      rem.querySelector('b').textContent = `🔔 ${inLang('Remind me about 10 minutes before my midnight')}`;
+      rem.querySelector('small').textContent = inLang('A notification on 31 December, even with the app closed');
+      rem.querySelector('input').addEventListener('change', (e) => { nyRemindToggle(e.target.checked); nyRemindSync(rem); });
+    }
+    nyRemindSync(rem);
+    $('#skyReplay').hidden = !(st.day > S.EVE && skyFinale());
+    // The board of countries: nights lit, then points (not shown), then name. The player's own country is on it even
+    // before its first light ("First night tonight" on the season's first night); Somewhere else never is (it is not a
+    // country), nor a country the console holds.
+    const cfg = st.cfg, list = $('#skyBoard'), all = nys.all && nys.all.v ? { ...nys.all.v } : null;
+    let rows = [];
+    if (cfg.board && all) {
+      all[cc] = st.v;
+      rows = S.board(all, Date.now(), cfg.r, { d0: cfg.d0, d1: cfg.d1, name: skyLocal, hold: cfg.hold });
+      if (cc !== 'XX' && !rows.some((x) => x.cc === cc)) rows.push({ cc, lit: 0, of: st.s.of, n: 0 });
+    }
+    $('#skyBoardHead').hidden = list.hidden = !rows.length;
+    if (rows.length) {
+      list.textContent = '';
+      rows.slice(0, 50).forEach((x, i) => {
+        const li = document.createElement('li');
+        li.className = `sheet-row sky-row${x.cc === cc ? ' soon' : ''}`;
+        li.innerHTML = '<span class="sky-rank"></span><span class="row-avatar" aria-hidden="true"></span><span class="row-text"><b data-no-i18n></b><small></small></span>';
+        li.querySelector('.sky-rank').textContent = String(i + 1);
+        li.querySelector('.row-avatar').textContent = skyFlag(x.cc);
+        li.querySelector('b').textContent = skyLocal(x.cc);
+        li.querySelector('small').textContent = x.of ? inLang('{0} of {1} nights lit').replace('{0}', numFmt(x.lit)).replace('{1}', numFmt(x.of)) : inLang('First night tonight');
+        list.append(li);
+      });
+    }
+  }
+  // A sky link on a phone where the sky is not showing (before or after the season, the switch off, a held country,
+  // install day, a TV): one line saying so, rather than nothing. By the country's own day: before 18 December, after
+  // the season's last day (the last switch that was on may end it early: d1), else not here now.
+  function skyGone() {
+    const S = window.LUTSSky, cfg = nysKept(), day = S ? S.dayOf(nysCode(), Date.now()) : null;
+    const d1 = cfg && Number.isInteger(cfg.d1) ? cfg.d1 : S ? S.D1 : 0;
+    toast(inLang(day !== null && day < S.D0 ? 'The New Year sky opens on 18 December.' : day !== null && day > d1 ? 'The New Year sky has ended.' : 'The New Year sky isn’t available right now.'), 3600);
+  }
+  // toBoard: from Home's Leaderboard, the sheet opens at the board (once it is there) rather than at its top.
+  async function openSky(fromLink, toBoard) {
+    if (!skyNow()) {
+      if (!fromLink) return;
+      await skyFetch(true);
+      if (!skyNow()) { skyGone(); return; }
+    }
+    if (live.on) stopLive();
+    paintSky();
+    openSheet($('#skyModal'));
+    track('nysky_open', { link: fromLink ? 1 : 0 });
+    const atBoard = () => { if (toBoard && !$('#skyModal').hidden && !$('#skyBoardHead').hidden) { toBoard = false; $('#skyBoardHead').scrollIntoView({ block: 'start' }); } };
+    atBoard();
+    if (nysCfg() && nysCfg().board) { await skyReadAll(); if (!$('#skyModal').hidden) { paintSky(); atBoard(); } }
+    if (skyNow() && skyNow().loading) skyFetch(true);
+  }
+  // Invite friends: the card (English, as every card is; the footer mark for a free player only) and a tagged link
+  // (#live=nysky: the app opens this sheet, the website its "You're invited"), the ask with its numbers, the New Year's
+  // words (all season, Christmas week too), then the Play link and the hashtag line (shareThing). The caption names
+  // the sky itself, for a share that goes without the picture. Somewhere else is not a country: its card and caption
+  // name no place.
+  async function skyShare() {
+    const st = skyNow();
+    if (!st || st.loading) return;
+    const en = st.cc === 'XX' ? '' : skyEnglish(st.cc), head = `New Year sky ${LUTSSky.YEAR}`;
+    const ask = st.ask.kind === 'gap' ? `${st.ask.k} more and our sky is lit tonight` : `${st.ask.k} more and we beat our best night`;
+    const base = appLink(), link = base ? tagLink(`${base}#live=nysky`, 'nysky') : '';
+    const blob = shareCard({ emoji: skyFlag(st.cc), kicker: head, title: en, big: `${st.n} / ${st.t}`, line: ask });
+    const text = `${skyFlag(st.cc)} ${head}${en ? ` · ${en}` : ''}: ${ask}${link ? `\nAdd your light: ${link}` : ''}\n${shareSeason(new Date(), 'newyear').words}`;
+    shareThing({ title: head, text, url: '', blob, name: `new-year-sky-${st.cc.toLowerCase()}.png`, src: 'nysky', play: { term: false }, from: 'nysky' });
+  }
+  // The midnight finale this country built (cdLiveClimax, waveTick, Replay): 2 more shells for each lit night from 18 to
+  // 31 December, its name after the greeting, the drone finale with ten. From what is kept: nothing is asked for at
+  // midnight; the last switch that was on, so "on": false as a brake leaves it. null: no sky here, or not one lit night.
+  function skyFinale(now = Date.now()) {
+    const cfg = nysKept(), cc = nysCode(), got = nys.c[cc], S = window.LUTSSky;
+    if (!S || !cfg || !got || cfg.hold[cc] || !occHomeOn() || S.dayOf(cc, now) === null) return null;
+    const lit = S.finaleNights(got.v, S.dayOf(cc, now), cfg.r, cfg.d0);
+    if (!lit) return null;
+    return { ...S.finale(lit, S.skyName(cc, skyLocal(cc), skyEnglish(cc))), lit, of: S.EVE - cfg.d0 + 1, cc };
+  }
+  // (Somewhere else is not a country: its line names the sky)
+  const skyFinaleLine = (fin) => `${skyFlag(fin.cc)} ${fin.cc === 'XX' ? inLang('New Year sky') : skyLocal(fin.cc)}: ${inLang('{0} of {1} nights lit').replace('{0}', numFmt(fin.lit)).replace('{1}', numFmt(fin.of))}`;
+  // Replay our midnight (1 to 6 January): Endless Sky, then the finale as the wave plays its own midnight, then the end
+  // card. The free minute's gate cannot cut it.
+  function skyReplay() {
+    const fin = skyFinale();
+    if (!fin) return;
+    closeSheets();
+    if (live.on) stopLive();
+    startLive(LIVE_SHOWS[0]);
+    live.allowed = LIVE_FREE + 600;
+    const run = live.skyReplay = Date.now();
+    track('nysky_replay', { lit: fin.lit });
+    setTimeout(() => { // (once the first landmark is up; outside the game's own timers, which this clears)
+      if (!live.on || live.show !== LIVE_SHOWS[0] || live.skyReplay !== run) return;
+      clearTimers('director'); clearTimers('live'); clearScene(); live.round++; liveVeil.classList.remove('on');
+      const t = cdClimax({ tag: 'director', tap: true, year: LUTSSky.YEAR, head: inLang('Happy New Year'), name: fin.name, extra: fin.extra });
+      after(t + 0.4, () => liveCaption(skyFinaleLine(fin), 7000, 'place'), 'live');
+      after(t + 3, () => { if (live.on) liveEnd(true); }, 'live');
+    }, 2600);
+  }
+  // A sky link (#live=nysky): the app opens the sheet; the website, which only plays shared cards, its "You're
+  // invited" (Open in the app, Get it on Google Play).
+  function skyFromLink() {
+    if (webViewer) { toApp('nysky'); return; }
+    history.replaceState(null, '', location.pathname + location.search);
+    closeSheets();
+    openSky(true);
+  }
+  $('#skyBack').addEventListener('click', () => closeSheet($('#skyModal')));
+  $('#skyGo').addEventListener('click', () => skyGo(true));
+  $('#skyReplay').addEventListener('click', skyReplay);
+  window.addEventListener('luts:country', () => skyFetch());
+  setTimeout(() => skyFetch(), 0); // (after the rest of this file has set itself up)
+
+  // ----- The next occasion on Home, and Remind me -----
+  // People install for one festival, send a wish and never hear when the next day they care about is coming. Home
+  // shows the nearest coming day (today included) of the player's country, with Wish someone (the calendar's Create a
+  // wish for that day: festWish) and Remind me (a 9 am notification on the day: occReminderLines). Phones and tablets
+  // in the app and the game's own web page; not a TV, not the website's card viewer (as home-focus.js skips them).
+  const occHome = $('#homeOccasion');
+  const occHomeOn = () => !!occHome && !document.documentElement.classList.contains('tv') && !document.body.classList.contains('web-viewer');
+  // The nearest of the country's days from today on. Several on one day: one of the country's own (its c names the
+  // country) before one everybody keeps; among equals, one the player asked to be reminded of (its notification opens
+  // the app here, and "Pongal is today" should not land on Makar Sankranti); else the first in the table, so it is the
+  // same one every time. A faith's festival leads only where people around the player keep it (festivals.js `home`,
+  // LUTSFestivals.leads) or when the player asked to be reminded of it; the calendar still shows it everywhere.
+  function nextOccasion() {
+    if (!window.LUTSFestivals) return null;
+    const today = dayKey(), cc = window.LUTSCountry ? LUTSCountry.code() : 'IN';
+    let best = null;
+    for (const fe of LUTSFestivals.in()) for (const key of fe.dates) {
+      if (key < today) continue;
+      const own = !!(fe.c && fe.c.includes(cc));
+      const mine = occRemindOn(fe);
+      if (!mine && !LUTSFestivals.leads(fe, cc)) continue;
+      if (!best || key < best.key || (key === best.key && (own !== best.own ? own : mine && !best.mine))) best = { fe, key, own, mine };
+    }
+    if (!best) return null;
+    const [y, m, d] = best.key.split('-').map(Number), now = new Date(), date = new Date(y, m - 1, d);
+    return { fe: best.fe, key: best.key, date, days: Math.round((date - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5) };
+  }
+  // "Today", "Tomorrow" or the days to go, each with the date, in the birthday tile's words (whenText names the days only
+  // within a week).
+  const occWhen = (days, date) => (days < 7 ? whenText(days, date) : `In ${days} days · ${shortDate(date)}`);
+  // Notifications not allowed, as far as the page knows. Two things the app tells it when the page loads and again with
+  // each answer (the luts:notify event below): needsNotifyPermission, Android 13 and later where the phone's question
+  // can still be asked; and notifyBlocked, the app's notifications switched off in the phone's settings (every Android
+  // version) or its reminders category muted, which no question can change.
+  const occNotifyBlocked = () => !!(window.LUTSNative && (window.LUTSNative.needsNotifyPermission || window.LUTSNative.notifyBlocked));
+  // An app that never tells the answer (the iPhone build): the page cannot know either way, and says so once.
+  const occNotifyUnknown = () => !(window.LUTSNative && window.LUTSNative.notifyAnswer);
+  let occNow = null, occDrawn = ''; // the day Home shows, and what was drawn for it (drawn again only when it changes)
+  // Every Remind me button on the page (Home's and the day sheet's) from the one list, so they always agree: pressed
+  // and "Reminder on" when chosen; gone where the phone can't remind, or when the table has no morning left to ring on.
+  function paintOccRemind() {
+    for (const b of document.querySelectorAll('[data-occ-remind]')) {
+      const fe = occFest(b.dataset.occRemind), on = !!fe && occRemindOn(fe);
+      b.hidden = !fe || !occRemindCan() || (!on && !occNextRing(fe));
+      b.setAttribute('aria-pressed', String(on));
+      b.classList.toggle('on', on);
+      const label = on ? 'Reminder on' : 'Remind me', text = b.querySelector('.occ-remind-text');
+      // Home's button: a tick for the bell when on, so on and off differ even when neither leads the row (on the day).
+      const sign = b.querySelector('.occ-remind-sign');
+      if (sign) sign.textContent = on ? '✓' : '🔔';
+      if (text) { if (text.dataset.says !== label) { text.dataset.says = label; text.textContent = label; } }
+      else if (b.dataset.says !== label) { b.dataset.says = label; b.title = label; b.setAttribute('aria-label', label); }
+    }
+    // A reminder that is on while the phone would not show it: said plainly under it, never left looking sure.
+    const blocked = occRemindCan() && occNotifyBlocked();
+    const sky = !!occHome && occHome.classList.contains('sky'); // (the New Year sky in the row: no Remind me there, skyPaint)
+    if (occHome) $('#homeOccNote').hidden = sky || !(blocked && occNow && occRemindOn(occNow.fe));
+    $('#bdayDayNote').hidden = !(blocked && calFestsOn(dayOpen).some(occRemindOn)); // (the day sheet's, for the day it shows)
+    // On the day itself Wish someone leads. Before it, Remind me does while it can still be turned on.
+    if (occHome && occNow && !sky) {
+      const remind = $('#homeOccRemind'), lead = occNow.days > 0 && !remind.hidden && !occRemindOn(occNow.fe) ? remind : $('#homeOccWish');
+      for (const b of [$('#homeOccWish'), remind]) { b.classList.toggle('primary', b === lead); b.classList.toggle('ghost', b !== lead); }
+    }
+  }
+  function renderOccasion() {
+    if (!occHome) return;
+    occNow = occHomeOn() ? nextOccasion() : null;
+    if (skyPaint()) { paintOccRemind(); return; } // (18 Dec to 6 Jan, once the New Year sky is on: the row is the sky)
+    occHome.hidden = !occNow;
+    if (!occNow) { occDrawn = ''; return; }
+    const { fe, key, days, date } = occNow, drawn = `${fe.id}|${key}|${days}`;
+    if (drawn !== occDrawn) {
+      occDrawn = drawn;
+      $('#homeOccMark').replaceChildren(festMark(fe));
+      $('#homeOccName').textContent = fe.name; // (translated where it shows, as the calendar's rows are)
+      $('#homeOccWhen').textContent = occWhen(days, date);
+      $('#homeOccRemind').dataset.occRemind = fe.id;
+      occHome.classList.toggle('today', days === 0);
+    }
+    paintOccRemind();
+  }
+  // The day sheet's toggle: a bell beside Create a wish.
+  function occRemindButton(fe) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'row-icon occ-remind'; b.dataset.occRemind = fe.id;
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2.2 2.2 0 0 0 4 0"/></svg>';
+    b.addEventListener('click', () => occRemindToggle(fe.id));
+    return b;
+  }
+  const occDateText = (key) => {
+    const [y, m, d] = key.split('-').map(Number), date = new Date(y, m - 1, d), opts = { day: 'numeric', month: 'long', ...(y !== new Date().getFullYear() ? { year: 'numeric' } : {}) };
+    try {
+      const text = date.toLocaleDateString(window.LUTSLang ? LUTSLang.locale() : undefined, opts);
+      // A browser without that language's month names prints a placeholder ("2027 M01 1"): the game's own short date then.
+      return /\bM\d\d\b/.test(text) ? niceDate(key) : text;
+    } catch (e) { return niceDate(key); }
+  };
+  // The reminder list changed: every button repainted, and Home's row chosen again when it was another day's switch
+  // (a reminder is one of the row's tie-breaks). Home's own button never changes the row under the finger.
+  function occChanged(fe) {
+    if (!window.LUTSFestivals.shows(fe)) calStale = true; // (a day only its reminder keeps in the calendar: the month is drawn again as the sheet closes)
+    if (occNow && occNow.fe !== fe) renderOccasion(); else paintOccRemind();
+  }
+  // Turned on: kept, sent to the phone, counted (the festival's own id, never a name), and said with the date it rings.
+  function occRemindSet(fe) {
+    const key = occNextRing(fe), today = dayKey();
+    // Today is the day and its 9 am has gone by: never a reminder that will not ring. Next year's, said as that; and
+    // when the table has no later date, nothing is turned on.
+    const passed = fe.dates.includes(today) && occRingAt(today) <= Date.now() ? inLang('This year’s morning has passed.') : '';
+    if (!key) { toast([passed, inLang('Next year’s date isn’t in the calendar yet.')].filter(Boolean).join(' '), 4200); paintOccRemind(); return false; }
+    if (!occRemindOn(fe)) { occReminders = [...occReminders, fe.id]; saveList(OCC_REMIND_KEY, occReminders); }
+    syncReminders();
+    funnel('remind_on'); track('occasion_remind', { occasion: fe.id, on: 1 });
+    // (A date that ends in a full stop of its own, Russian's "2027 г.", gives it up to the sentence's.)
+    toast([passed, inLang('🔔 We’ll remind you on the morning of {0}.').replace('{0}', occDateText(key).replace(/\.$/, '')),
+      occNotifyBlocked() || occNotifyUnknown() ? inLang('It can ring only if notifications are allowed for this app.') : ''].filter(Boolean).join(' '), 4600);
+    occChanged(fe);
+    return true;
+  }
+  let occAsking = ''; // the festival whose Remind me waits for the player's answer to the phone's notification question
+  function occRemindToggle(id) {
+    const fe = occFest(id);
+    if (!fe || !occRemindCan()) return;
+    if (occRemindOn(fe)) {
+      occReminders = occReminders.filter((x) => x !== fe.id);
+      saveList(OCC_REMIND_KEY, occReminders);
+      syncReminders();
+      track('occasion_remind', { occasion: fe.id, on: 0 });
+      toast(inLang('Reminder off'));
+      occChanged(fe);
+      return;
+    }
+    // The phone's question is up, or about to be: a second tap in that moment is not a second question (the app
+    // would answer "no" to it at once, and the yes that follows would find nothing waiting).
+    if (occAsking) return;
+    // Android 13 and later ask before an app posts notifications: asked only now, after this tap, never at start.
+    const ask = () => { try { if (window.LUTSAndroid && window.LUTSAndroid.askNotify) window.LUTSAndroid.askNotify(); } catch (e) { /* older app */ } };
+    // An app that tells the answer back (LUTSNative.notifyAnswer): the reminder goes on only once notifications are
+    // allowed, so the button never says on for one the phone would not show. (Switched off in the phone's settings,
+    // where no question can be asked, the app answers no at once.) An app that doesn't tell: on at once, with "only
+    // if notifications are allowed" said in the toast, and kept under the button while the page knows of a block.
+    const answers = window.LUTSNative.notifyAnswer && window.LUTSAndroid && window.LUTSAndroid.askNotify; // (no way to ask: nothing to wait for)
+    if (occNotifyBlocked() && answers && occNextRing(fe)) { occAsking = fe.id; ask(); return; }
+    if (occRemindSet(fe)) ask();
+  }
+  window.addEventListener('luts:notify', (e) => {
+    const fe = occAsking ? occFest(occAsking) : null;
+    occAsking = '';
+    if (fe && e.detail) occRemindSet(fe);
+    else if (fe) toast(inLang('Notifications are off for this app, so the reminder was not set. Allow them in your phone’s settings, then tap Remind me again.'), 6500);
+    paintOccRemind(); // (the answer to any other sheet's question changes the "only if allowed" line too)
+  });
+  // Back from the phone's settings with notifications switched on or off: the "only if allowed" line follows.
+  window.addEventListener('luts:notifystate', () => paintOccRemind());
+  if (occHome) {
+    // (in the New Year sky's row: Wish someone, or Leaderboard, the sheet at its board: skyPaint. Every button of the row
+    // drops a tap that comes just after the row turned into the sky or back: occSettled.)
+    $('#homeOccWish').addEventListener('click', () => {
+      if (!occSettled()) return;
+      if (occHome.classList.contains('sky') && $('#homeOccWish').dataset.sky === 'board') { openSky(false, true); return; }
+      if (occNow) { track('occasion_wish', { occasion: occNow.fe.id }); festWish(occNow.fe); }
+    });
+    $('#homeSkyGo').addEventListener('click', () => { if (occSettled()) skyGo(false); });
+    const skyText = occHome.querySelector('.ho-text'), skyOpen = () => { if (occHome.classList.contains('sky') && occSettled()) openSky(); };
+    skyText.addEventListener('click', skyOpen); $('#homeOccMark').addEventListener('click', skyOpen);
+    skyText.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && occHome.classList.contains('sky')) { e.preventDefault(); skyOpen(); } });
+    $('#homeOccRemind').addEventListener('click', () => { if (occNow && occSettled()) occRemindToggle(occNow.fe.id); });
+  }
+  // Kept right: when Home shows again, when the app comes back to the front, when the country changes (a new language
+  // reloads the page), and a moment after local midnight, when the day moves on. A day gone by can also change what the
+  // phone should ring for (this year's morning over: next year's date), so the list is sent again when it differs.
+  let occTimer = 0;
+  function refreshOccasion(send = true) {
+    renderOccasion();
+    if (send) skyFetch(); // (the New Year sky: only what is due; nothing outside its season)
+    paintTonight(); // (Home's other dated thing: tonight's show moves on with the day)
+    if (send && nativeReminders() && occReminderLines().join('\n') !== occSent) syncReminders();
+    clearTimeout(occTimer);
+    const now = new Date();
+    occTimer = setTimeout(() => refreshOccasion(), new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1).getTime() - now.getTime());
+  }
+  window.addEventListener('luts:country', () => refreshOccasion());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshOccasion(); });
+  new MutationObserver(() => { if (!$('#intro').hidden) refreshOccasion(); }).observe($('#intro'), { attributes: true, attributeFilter: ['hidden'] });
+  refreshOccasion(false); // (the list itself is sent a few lines on, once the rest of it has loaded)
 
   // Reminders need notifications: on Android 13+ the sheet asks in the game's own words first, and only Turn on brings
   // the phone's dialog. Not now is remembered.
@@ -9617,14 +10944,17 @@
   // Entries keep Daily joy's shape ({d, mood, t, m}) plus r (reason id) and w (the landmark it lit up).
   const REASONS = [
     { id: 'grateful', icon: '🙏', label: 'Grateful for', palette: 'gold' },
-    { id: 'celebrate', icon: '🎉', label: 'Celebrating', palette: 'festive' },
+    { id: 'celebrate', icon: '🎉', label: 'Celebrating', palette: 'festive', occ: 'congrats' },
     { id: 'proud', icon: '🌟', label: 'Proud of', palette: 'rainbow' },
-    { id: 'missing', icon: '💛', label: 'Missing', palette: 'ocean' },
-    { id: 'getwell', icon: '🌿', label: 'Get well soon,', palette: 'classic' },
+    { id: 'missing', icon: '💛', label: 'Missing', palette: 'ocean', occ: 'missyou' },
+    { id: 'getwell', icon: '🌿', label: 'Get well soon,', palette: 'classic', occ: 'getwell' },
     { id: 'thanks', icon: '💐', label: 'Thank you,', palette: 'festive' },
   ];
   const REASON_BY_ID = Object.fromEntries(REASONS.map((r) => [r.id, r]));
   const reasonOf = (j) => REASON_BY_ID[j.r] || REASON_BY_ID.grateful;
+  // The card occasion a dedication plays as, here and in its link: the one that means the same as its reason (occ:
+  // Miss you, Get well, Congrats for Celebrating), else Thank you, as every dedication was before.
+  const joyOcc = (j) => { const o = j.r && reasonOf(j).occ; return o && OCC_IDS.has(o) ? o : 'thanks'; };
   // Everyone lights up the same landmark on the same day.
   const LANDMARKS = WORLDS.filter((w) => w.image && !w.global);
   const todayLandmark = () => {
@@ -9694,7 +11024,7 @@
       const p2 = document.createElement('small'); p2.textContent = todayJoys().length > 1 ? `${todayJoys().length} people lit up today` : 'Lit up today. Light up someone else too?';
       const share = document.createElement('button');
       share.type = 'button'; share.className = 'btn ghost small'; share.innerHTML = '<span class="btn-ico share-glyph" aria-hidden="true"></span>Share';
-      share.addEventListener('click', () => shareJoy(today, n));
+      share.addEventListener('click', () => shareJoy(today));
       $('#joyToday').append(h, p2, share);
     }
     renderMoods();
@@ -9791,7 +11121,7 @@
       joys.push(j);
       if (joys.length > 400) joys = joys.slice(-400);
       saveList(JOY_KEY, joys);
-      syncReminders(); // today is done: no reminder tonight
+      syncReminders(); // today is done: no reminder tonight (unless today's gift is still to earn on a streak: syncReminders)
       festCheck(); // Choti Diwali's challenge
       $('#joyText').value = ''; $('#joyNote').value = '';
       const n = joyStreak();
@@ -9812,13 +11142,14 @@
   });
   // Sends a dedication as a link that plays it (the web game opens straight into the show) and, when its video is
   // already made, the video too, so it plays in WhatsApp without a tap.
-  function dedicationUrl(j) {
+  function dedicationUrl(j, sid = true) {
     const r = reasonOf(j);
-    const data = { o: 'thanks', t: j.t, f: savedName(), h: r.label.replace(/,$/, ''), m: j.m || `${dedication(j)}.`, p: j.r ? r.palette : MOODS[j.mood - 1][2], w: j.w || '', lit: 1 };
-    return tagLink(`${linkBase()}#card=${encodeCard(data)}`, 'dedication');
+    const data = { o: joyOcc(j), t: j.t, f: savedName(), h: r.label.replace(/,$/, ''), m: j.m || `${dedication(j)}.`, p: j.r ? r.palette : MOODS[j.mood - 1][2], w: j.w || '', lit: 1 };
+    return tagLink(`${linkBase()}#card=${encodeCard(data)}`, 'dedication', { sid });
   }
-  function openLightBack(name) {
-    hideOverlay($('#intro'));
+  // overHome: opened by the app itself over whatever is up (an install's first start: landReply), as Home's tile opens it.
+  function openLightBack(name, overHome) {
+    if (!overHome) hideOverlay($('#intro'));
     renderJoy();
     joyReason = 'thanks'; renderMoods();
     $('#joyText').value = name || ''; syncJoyButton();
@@ -9827,32 +11158,48 @@
   }
   function playJoy(j) {
     const r = reasonOf(j), palette = j.r ? r.palette : MOODS[j.mood - 1][2];
-    playAndKeep({ kind: 'joy', o: 'thanks', t: j.t, h: r.label.replace(/,$/, ''), m: j.m || `${dedication(j)}.`, f: '', p: palette, w: j.w || '', img: '', own: true, day: joyStreak(), mood: j.mood, r: j.r, date: j.d });
+    playAndKeep({ kind: 'joy', o: joyOcc(j), t: j.t, h: r.label.replace(/,$/, ''), m: j.m || `${dedication(j)}.`, f: '', p: palette, w: j.w || '', img: '', own: true, day: joyStreak(), mood: j.mood, r: j.r, date: j.d });
   }
-  // Shares today's dedication, with the app link for friends to light up someone of their own.
-  async function shareJoy(j, day) {
-    const text = `${reasonOf(j).icon} ${dedication(j)}. Day ${day || joyStreak()} of lighting up someone in fireworks ✨\nWatch it, and light someone up too:`;
-    const url = dedicationUrl(j);
-    const kept = readyVideo && readyVideo.card && readyVideo.card.kind === 'joy' && readyVideo.card.t === j.t && readyVideo.blob;
-    const file = kept ? new File([readyVideo.blob], readyVideo.name || 'light-someone-up.mp4', { type: readyVideo.type || 'video/mp4' }) : null;
-    try {
-      if (file && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Light someone up', text: `${text}\n${url}${getApp('dedication')}` });
-      else {
-        const r = reasonOf(j);
-        const blob = shareCard({ art: worldArt(j.w, 'assets/menu/daily-joy.webp'), kicker: `${r.icon} Lit up in fireworks`, title: `${r.label} ${j.t}`, line: `Day ${day || joyStreak()} of lighting up someone` });
-        if (!(await shareThing({ title: 'Light someone up', text, url, blob, name: 'light-someone-up.png', src: 'dedication' }))) return;
-        if (window.LUTSGoals) LUTSGoals.tick('share'); achieve('share');
-        joyGems(); // gems for sharing who you lit up, once a day
-        return;
-      }
-      if (window.LUTSGoals) LUTSGoals.tick('share'); achieve('share');
-      joyGems();
-      countLight();
-    } catch (e) { /* cancelled */ }
+  // A dedication's words as it goes out (English, as every share's). They speak to the one it was lit for: their name
+  // first, that the sky was lit up for them, and why (the reason, said to them: Grateful for you; Get well soon). The
+  // sender's streak stays in the app.
+  function joyWords(j) {
+    const r = reasonOf(j), from = savedName(), why = /,$/.test(r.label) ? r.label.slice(0, -1) : `${r.label} you`;
+    return `${r.icon} ${clean(j.t, 20)}, ${from ? `${from} lit up the sky for you` : 'the sky was lit up for you'} ✨ ${why}.`;
   }
+  const JOY_WATCH = 'Watch your fireworks:'; // (the link follows it)
+  // A dedication's video goes with these: its words, its link and the Play line. A link too long for a caption (a long
+  // note) is left out, as a card's is (captionLink). extra, link: as for a card's caption (cardCaption).
+  function joyCaption(j, { extra = 0, link = true } = {}) {
+    const words = joyWords(j), get = getApp('dedication', undefined, true);
+    // (the link first with the day's share id, then without it, before the link itself is given up)
+    if (link) for (const sid of [true, false]) { const show = `\n${JOY_WATCH}\n${dedicationUrl(j, sid)}`; if (words.length + show.length + get.length + extra <= CAPTION_KEEP) return words + show + get; }
+    // (the Play link is then the only link: it carries the dedication's short form, where that fits, so an install
+    // from it can offer to light the sender back: landOn)
+    if (link) for (const bare of [false, true]) { const short = getApp('dedication', { item: shortItem({ o: joyOcc(j), f: savedName() }, 'dedication') }, bare); if (words.length + short.length + extra <= CAPTION_KEEP) return words + short; }
+    return words + get;
+  }
+  // Sends a dedication to the one it was lit for: a link that plays it (the web game opens straight into the show) and
+  // lets them light you back, with its picture; when its video is already made, the video instead, so it plays in
+  // WhatsApp without a tap. Tells whether it went out (false: cancelled).
+  async function shareJoy(j) {
+    const text = `${joyWords(j)}\n${JOY_WATCH}`, url = dedicationUrl(j), title = `The sky lit up for ${clean(j.t, 20)}`;
+    let ok = await shareKeptVideo((c) => c.kind === 'joy' && c.t === j.t, { title, text: joyCaption(j), from: 'dedication' });
+    if (ok === null) {
+      const r = reasonOf(j), from = savedName();
+      const blob = shareCard({ art: worldArt(j.w, 'assets/menu/daily-joy.webp'), kicker: `${r.icon} Lit up in fireworks`, title: `${r.label} ${j.t}`, line: from ? `from ${from} · tap the link to watch it` : 'Tap the link to watch it light up the sky' });
+      ok = await shareThing({ title, text, url, blob, name: 'light-someone-up.png', src: 'dedication', capLink: (room) => [url, dedicationUrl(j, false)].find((u) => u.length <= room) || '' }); // (room: up to what chat apps keep)
+      if (ok && window.LUTSGoals) LUTSGoals.tick('share'); // (the day's share goal has always counted a dedication's picture twice)
+    }
+    if (!ok) return false;
+    achieve('share');
+    joyGems(); // gems for sharing who you lit up, once a day
+    funnel('sent'); // (what this counts: see shareMade)
+    return true;
+  }
+  // A thank-you from the Gratitude Challenge shares the challenge (its own words and counting), from the small tool.
   $('#btnShareJoy').addEventListener('click', () => {
-    if (currentCard && currentCard.kind === 'joy') shareJoy(currentCard, currentCard.day);
-    else if (currentCard && currentCard.kind === 'grat' && window.LUTSGratitude) LUTSGratitude.share();
+    if (currentCard && currentCard.kind === 'grat' && window.LUTSGratitude) LUTSGratitude.share();
   });
 
   // ----- Home tiles: the next birthday and today's joy, at a glance -----
@@ -9891,7 +11238,6 @@
   $('#nudge').addEventListener('click', () => { $('#nudge').hidden = true; if (nudgeFriend) makeBirthdayVideo(nudgeFriend); });
   $('#btnBirthdays').addEventListener('click', () => {
     Sound.resume();
-    $('#btnImportContacts').hidden = !nativeContacts();
     importing = []; importPanel(null); showBdayForm(false);
     const t = new Date(); cal.y = t.getFullYear(); cal.m = t.getMonth(); cal.focus = ''; $('#bdayDay').hidden = true;
     renderBirthdays();
@@ -10200,32 +11546,69 @@
   $('#btnRush').addEventListener('click', () => { Sound.resume(); showRushSheet('free'); });
 
   // ----- Sharing: results, challenge links, badges -----
-  // A challenge link's kind for its utm tags, by its key: #vs= is a Lantern Rush challenge, #rrvs= Rocket Rush, and so on.
-  const LINK_KINDS = { vs: 'challenge', duel: 'duel', rrvs: 'rocket', dpvs: 'diya', heist: 'heist', room: 'room' };
   const rushLink = (hash) => { const base = appLink(); return base ? tagLink(`${base}#${hash}`, hash === 'daily' ? 'daily' : LINK_KINDS[hash.split('=')[0]] || 'link') : ''; };
   // Shares an image (when given) or text with a link; without a share sheet, saves the image and copies the text.
   // Every share carries the Play link, so whoever receives it can install the game: the card or challenge link first
   // (it opens what was shared), then "Get the app: …" tagged with where it was shared from (src; o: see playLink).
-  const getApp = (src, o) => `\nGet the app: ${playLink(src, o)}\n${TAG_LINE}`;
-  async function shareThing({ title, text, url, blob, name, src, play }) {
+  // bare: the Play link without the day's share id, where the link before it already carries it (one is enough: the
+  // website passes it on to its own Play links, and a caption has little room).
+  const getApp = (src, o, bare) => `\nGet the app: ${playLink(src, bare ? { ...o, term: false } : o)}\n${TAG_LINE}`;
+  // from: where in the app it was shared from, when one src has two places (a card sent from the creator or from its
+  // show's end card); it goes into the share event only, never into the Play link's tags.
+  // capLink(room): for a link that holds a whole card. Beside the picture the words are a caption, which chat apps cut
+  // when it is long, so there the link is the one that fits in room letters (see captionLink: the picture is given up
+  // last, only when the caption would pass what chat apps keep). When none fits the link goes out alone and whole,
+  // without the picture: the link is what opens the show.
+  // shareMarked: whether the last share that went out carried something with the app's mark (a picture, or a video
+  // signed by Sign videos), so a card's Send says the clean line only after one that did.
+  let shareMarked = false;
+  async function shareThing({ title, text, url, blob, name, src, play, from, capLink }) {
     if (blob instanceof Promise) blob = await blob.catch(() => null);
-    if (src && !/play\.google\.com/.test(url || '')) { // apps put a separate url last, so it goes into the text, before the Play line
-      text = `${url ? `${text}\n${url}` : text}${getApp(src, play)}`; url = '';
-    }
+    const tail = src && !/play\.google\.com/.test(url || '') ? getApp(src, play, /[?&]utm_term=/.test(url || '')) : null;
+    // apps put a separate url last, so it goes into the text, before the Play line
+    const words = (u) => (tail === null ? (u ? `${text}\n${u}` : text) : `${u ? `${text}\n${u}` : text}${tail}`);
+    const plain = tail === null ? { text, url } : { text: words(url), url: '' };
     if (window.LUTSGoals && src !== 'wall') LUTSGoals.tick('share');
-    track('share', { kind: src === 'card' ? 'card' : src === 'wall' ? 'wallpaper' : blob ? 'photo' : 'link', from: src || 'other', app: 'system' });
+    track('share', { kind: src === 'card' ? 'card' : src === 'wall' ? 'wallpaper' : blob ? 'photo' : 'link', from: from || src || 'other', app: 'system' });
     const file = blob ? new File([blob], name, { type: 'image/png' }) : null;
-    if (file) setShareCaption(url ? `${text}\n${url}` : text); // the Android app sends it with the picture
+    let caption = words(url), withFile = !!(file && navigator.canShare && navigator.canShare({ files: [file] }));
+    if (file && capLink) {
+      const u = capLink(CAPTION_KEEP - text.length - 1 - (tail || '').length);
+      if (u) caption = words(u); else withFile = false;
+    }
+    if (file) setShareCaption(caption); // the Android app sends it with the picture
     try {
-      if (file && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title, text: url ? `${text}\n${url}` : text });
-      else if (navigator.share) await navigator.share(url ? { title, text, url } : { title, text });
+      if (withFile) await navigator.share({ files: [file], title, text: caption });
+      else if (navigator.share) await navigator.share(plain.url ? { title, text: plain.text, url: plain.url } : { title, text: plain.text });
       else {
         if (blob) download(blob, name);
-        const ok = await copyText(url ? `${text} ${url}` : text);
+        const ok = await copyText(plain.url ? `${plain.text} ${plain.url}` : plain.text);
         toast(blob ? (ok ? 'Picture saved and its text copied. Share them anywhere.' : 'Picture saved') : ok ? 'Copied. Paste it anywhere to share.' : 'Could not copy');
       }
     } catch (e) { return false; } // cancelled
     countLight();
+    shareOut(withFile ? caption : words(url));
+    // A picture with the mark has gone out, or (no share sheet) was saved. Not after a share that carried only the words
+    // and the link (withFile false: no picture went), and not where an older app's sheet can't tell.
+    shareMarked = withFile || (!!blob && !navigator.share);
+    if (shareTells && shareMarked) cleanMoment('share');
+    return true;
+  }
+  // A show's video, made and kept while it played (readyVideo), to the share sheet with its caption. Never starts a
+  // recording. is(card): whether the kept video is this show's. null: there is none to send, or files can't be shared
+  // here (the caller sends the picture instead); false: cancelled; true: it went out.
+  async function shareKeptVideo(is, { title, text, from }) {
+    const v = readyVideo;
+    if (!v || !v.blob || !v.card || !is(v.card)) return null;
+    const file = new File([v.blob], v.name || 'light-up-the-skies.mp4', { type: v.type || 'video/mp4' });
+    if (!(navigator.canShare && navigator.canShare({ files: [file] }))) return null;
+    setShareCaption(text); // the Android app sends it with the video
+    track('share', { kind: 'video', from, app: 'system' });
+    try { await navigator.share({ files: [file], title, text }); } catch (e) { return false; } // cancelled
+    shareOut(text);
+    if (window.LUTSGoals) LUTSGoals.tick('share');
+    countLight();
+    shareMarked = !!settings.signVideos; // (a page-made video carries the mark only with Sign videos on: videoOut)
     return true;
   }
   $('#btnRushShare').addEventListener('click', () => {
@@ -10252,7 +11635,7 @@
   // A challenge or the Daily Sky, opened from a link: #vs=<b64 JSON> or #daily.
   function readRushHash() {
     if (/^#daily\b/.test(location.hash)) return { daily: true };
-    const m = location.hash.match(/vs=([A-Za-z0-9_-]+)/);
+    const m = location.hash.match(/(?:^#|&)vs=([A-Za-z0-9_-]+)/); // (its own key: #rrvs= and #dpvs= are Rocket Rush's and Diya Path's)
     if (!m) return null;
     try {
       let b = m[1].replace(/-/g, '+').replace(/_/g, '/');
@@ -10360,7 +11743,7 @@
     const a = ACH.find((x) => x[0] === id);
     if (!a || !achieved[id]) return;
     const blob = await badgeImage(a);
-    shareThing({ title: a[2], text: `${a[1]} I unlocked “${a[2]}” in Light Up the Skies: ${a[3].charAt(0).toLowerCase()}${a[3].slice(1)}!`, url: appLink(), blob, name: `light-up-the-skies-${id}.png`, src: 'badge' });
+    shareThing({ title: a[2], text: `${a[1]} I unlocked “${a[2]}” in Light Up the Skies: ${a[3].charAt(0).toLowerCase()}${a[3].slice(1)}!`, url: homeLink('badge'), blob, name: `light-up-the-skies-${id}.png`, src: 'badge' });
   }
 
   // ----- Light-bringer: a rank for spreading light (cards, videos, challenges, badges and joy you share) -----
@@ -10417,6 +11800,8 @@
     closeDrawer(); closeCardModal(); closeSheets();
     if (mode === 'card' || mode === 'envelope') { $('#envelope').hidden = true; exitCardMode(); }
     mode = 'intro';
+    // Home's front names Premium nowhere: a Premium toast still up from the street goes as Home comes.
+    if (/^(premium$|clean:)/.test(el.toast.dataset.badge || '')) el.toast.classList.remove('show');
     updateHomeTiles();
     $('#intro').classList.remove('leaving');
     $('#intro').hidden = false;
@@ -10439,12 +11824,12 @@
     ground: 'Tap the ground to place a cracker, then Fire. Drag to look around.',
     spark: 'Draw with your finger. Close the shapes (×) to look around.',
   };
-  // Touch: crackers are lit with the sparkler, not Fire.
+  // Touch: crackers are lit with the sparkler, not Fire (and in Sky a tap fires, while Tap sky is on: hintFor).
   const HINTS_TOUCH = {
     sky: 'Choose a cracker. Touch its fuse with the sparkler.',
     ground: 'Choose crackers. Sweep the sparkler across their fuses.',
   };
-  const hintFor = (m) => (HINTS_TOUCH[m] && touchFirst() ? HINTS_TOUCH[m] : m === 'spark' && shapesClosed ? (w3dShown() ? 'Drag to look around. Tap Shapes to draw again.' : 'Tap Shapes for the shapes bar.')
+  const hintFor = (m) => (m === 'sky' && tapSky && touchFirst() ? 'Tap anywhere in the sky to fire' : HINTS_TOUCH[m] && touchFirst() ? HINTS_TOUCH[m] : m === 'spark' && shapesClosed ? (w3dShown() ? 'Drag to look around. Tap Shapes to draw again.' : 'Tap Shapes for the shapes bar.')
     : (w3dShown() && HINTS_3D[m]) || HINTS[m]);
   let shapesClosed = false; // the sparkler's shapes bar, put away with its × (the drawing stays)
   function setShapesBar(open) {
@@ -10597,7 +11982,78 @@
   // over the sky as each time zone reaches 1 January, with the next city counting down. Free for everyone, like the
   // countdown; worked out from this phone's own clock, so it needs no server.
   const WAVE_SHOW = { id: 'wave', name: 'Midnight Wave', line: 'Follow New Year’s midnight around the world: a finale for every city', mins: 0, world: '', wave: true };
-  // A free player's shows: one of each kind open always (Royal Red is the first-launch show), one more of their choice
+  // A new install's first show from 1 December to 6 January (the phone's calendar: seasonOf), in place of Royal Red:
+  // the season's own minute. Not one of the shows either (not in the list; their number and locks stay as they are).
+  // Christmas in warm reds, greens and gold until the 25th, then the New Year in gold, violet and silver. Each opens on
+  // a caption of its own, never its landmark's (Royal Red's is the Red Fort's Independence Day), and its finale writes
+  // the season's greeting in sparks (liveDirector seasonWords); its end card leads with Put your name in the sky
+  // (liveEnd). In India a landmark of its own (the Velankanni Basilica at Christmas, the Gateway of India at New Year);
+  // abroad the shows' rule (showWorld): Harbour City, or the landmark the player picked.
+  const SEASON_SHOWS = {
+    // Its greeting's finale is longer than the thank-you it replaces, so that the minute still ends about where Royal
+    // Red's does: trim, seconds fewer of acts (liveRound); and the New Year's year and greeting take longer still, so it
+    // has no stick-figure moment (moment: false: the greeting is its moment). (The director's own length, averaged over
+    // 60: Royal Red 64 s; Christmas 70 s untrimmed, 67 s trimmed; the New Year 70 s with its moment, 66 s as here.)
+    xmas: { id: 'xmas', name: 'Christmas Lights', mins: 1, trim: 6, world: 'velankanni-basilica', season: 'xmas', solo: ['star', 'heart', 'kaleido'],
+      acts: [['#ff3355', '#ffcf6b'], ['#33ff88', '#ffcf6b'], ['#ffcf6b', '#fff1c9'], ['#ff3355', '#33ff88']],
+      only: ['comets', 'sparse', 'hang', 'spheres', 'rings', 'crowns', 'kamuro', 'glitter', 'palms', 'tiers', 'fan', 'domes'] },
+    newyear: { id: 'newyear', name: 'New Year Lights', mins: 1, trim: 4, moment: false, world: 'gateway-of-india', season: 'newyear', solo: ['star', 'smile', 'heart', 'kaleido'],
+      acts: [['#ffcf6b', '#ffffff'], ['#b56bff', '#ff4fd8'], ['#5ff0ff', '#ffffff'], ['#ffcf6b', '#ff4fd8']],
+      only: ['comets', 'hang', 'spheres', 'rings', 'strobes', 'glitter', 'kamuro', 'crossettes', 'horizon', 'tiers', 'fan', 'domes'] },
+  };
+  // The season a date falls in for the first show: Christmas from 1 to 25 December, the New Year from 26 December to
+  // 6 January, else none. seasonYear: the New Year it greets.
+  function seasonOf(now = new Date()) {
+    const m = now.getMonth(), d = now.getDate();
+    return m === 11 ? (d <= 25 ? 'xmas' : 'newyear') : m === 0 && d <= 6 ? 'newyear' : '';
+  }
+  const seasonYear = (now = new Date()) => now.getFullYear() + (now.getMonth() === 11 ? 1 : 0);
+  // Its caption card: the show's name as the heading and the season's line, in place of the landmark's.
+  const seasonCaption = (sh) => `${inLang(sh.name)}: ${sh.season === 'newyear' ? inLang('A sky full of wishes for {0}').replace('{0}', seasonYear()) : inLang('Red, green and gold for everyone you love')}`;
+  // The greeting the finale writes in sparks, in the player's language. A player who never picked one sees the app in
+  // English (i18n.js), but the sky greets them in their phone's language when it is one of the app's (as i18n.js reads
+  // it: the first of navigator.languages it has), else in English; the rest of the app stays as it is. The greetings are
+  // the dictionaries' own "Merry Christmas" and "Happy New Year" (first-season-browser.cjs checks they agree).
+  // Returns { text, lang }.
+  const SEASON_GREET = { ar: ['عيد ميلاد مجيد', 'سنة جديدة سعيدة'], bn: ['মেরি ক্রিসমাস', 'শুভ নববর্ষ'], de: ['Frohe Weihnachten', 'Frohes neues Jahr'], es: ['Feliz Navidad', 'Feliz Año Nuevo'],
+    fr: ['Joyeux Noël', 'Bonne année'], gu: ['મેરી ક્રિસમસ', 'નવા વર્ષની શુભેચ્છા'], hi: ['मेरी क्रिसमस', 'नया साल मुबारक'], id: ['Selamat Natal', 'Selamat Tahun Baru'], it: ['Buon Natale', 'Buon anno'],
+    ja: ['メリークリスマス', 'あけましておめでとう'], kn: ['ಮೆರ್ರಿ ಕ್ರಿಸ್‌ಮಸ್', 'ಹೊಸ ವರ್ಷದ ಶುಭಾಶಯಗಳು'], ko: ['메리 크리스마스', '새해 복 많이 받으세요'], ml: ['ക്രിസ്മസ് ആശംസകൾ', 'പുതുവത്സരാശംസകൾ'],
+    mr: ['मेरी ख्रिसमस', 'नववर्षाच्या शुभेच्छा'], pa: ['ਮੈਰੀ ਕ੍ਰਿਸਮਸ', 'ਨਵਾਂ ਸਾਲ ਮੁਬਾਰਕ'], pt: ['Feliz Natal', 'Feliz Ano Novo'], ru: ['С Рождеством', 'С Новым годом'],
+    ta: ['கிறிஸ்துமஸ் வாழ்த்துகள்', 'இனிய புத்தாண்டு'], te: ['మెర్రీ క్రిస్మస్', 'నూతన సంవత్సర శుభాకాంక్షలు'], th: ['สุขสันต์วันคริสต์มาส', 'สวัสดีปีใหม่'], tr: ['Mutlu Noeller', 'Mutlu Yıllar'],
+    vi: ['Giáng sinh vui vẻ', 'Chúc mừng năm mới'], 'zh-CN': ['圣诞快乐', '新年快乐'], 'zh-TW': ['聖誕快樂', '新年快樂'] };
+  function seasonGreeting(ny) {
+    const en = ny ? 'Happy New Year' : 'Merry Christmas';
+    let picked = true;
+    try { picked = localStorage.getItem('luts:lang') !== null; } catch (e) { /* storage blocked: the app's language */ }
+    const L = window.LUTSLang;
+    if (picked || !L || !L.langs) return { text: inLang(en), lang: (L && L.lang) || 'en' };
+    const codes = L.langs.slice(1).map(([c]) => c);
+    const code = (tag) => { const t = String(tag).toLowerCase().replace(/_/g, '-'), base = t.split('-')[0]; return base === 'zh' ? (/-(hant|tw|hk|mo)\b/.test(t) ? 'zh-TW' : 'zh-CN') : base; };
+    const phone = (navigator.languages || [navigator.language || 'en']).map(code).find((l) => codes.includes(l)) || 'en';
+    return SEASON_GREET[phone] ? { text: SEASON_GREET[phone][ny ? 1 : 0], lang: phone } : { text: en, lang: 'en' };
+  }
+  // A greeting for the sky on one line, or on two when it is long (one long line is shrunk to the sky's width, its
+  // letters too thin to read): split between words, the halves as even as they come. A script written without spaces
+  // (Thai) splits between the words Intl.Segmenter finds (in lang, the greeting's language).
+  function greetLines(text, lang = document.documentElement.lang) {
+    const s = String(text || '').trim();
+    let parts = s.split(/\s+/), sep = ' ';
+    if (parts.length < 2 && sigGlyphs(s).length > 10 && typeof Intl.Segmenter === 'function') {
+      try { parts = Array.from(new Intl.Segmenter(lang || undefined, { granularity: 'word' }).segment(s), (p) => p.segment).filter((p) => p.trim()); sep = ''; } catch (e) { /* one line */ }
+    }
+    if (parts.length < 2 || sigGlyphs(s).length <= 10) return [s];
+    let cut = 1;
+    for (let k = 1, best = Infinity; k < parts.length; k++) { const d = Math.abs(parts.slice(0, k).join(sep).length - parts.slice(k).join(sep).length); if (d < best) { best = d; cut = k; } }
+    const two = [parts.slice(0, cut).join(sep), parts.slice(cut).join(sep)];
+    return two.some((l) => sigGlyphs(l).length < 3) ? [s] : two; // (never a line of a letter or two: "С Рождеством" stays whole)
+  }
+  // The first show a new install plays now: the season's while seasonFirst is on (the copy of config.json fetched at
+  // this start when it has come, else the one kept), else Royal Red.
+  function firstPick(now = new Date()) {
+    const s = (cfgNow || CFG).seasonFirst !== false ? seasonOf(now) : '';
+    return SEASON_SHOWS[s] || LIVE_SHOWS.find((x) => x.id === 'royal');
+  }
+  // A free player's shows: one of each kind open always (Royal Red is the first-launch show out of season), one more of their choice
   // each day, and any show kept for good with gems (one, or all at once); Premium plays every show, all night.
   // Shows a player watched before the lock came stay theirs (luts:liveseen, read once into luts:liveowned).
   const LIVE_FREE_SHOWS = new Set(['endless', 'royal', 'tricolour', 'countdown', 'wave']); // most shows are Premium; free players keep these (and the New Year countdown), a daily pick and gem keeps
@@ -10637,6 +12093,7 @@
     cdStop(); // (a card's countdown on screen when the show was opened from a link)
     if (!year) { live.cdDone = true; return; }
     Object.assign(cdShow, CD_IDLE, { on: true, live: true, year, target: +new Date(year, 0, 1), waiting: true });
+    cdSkySwarm();
     cdScreen({ year, live: true });
     document.body.classList.add('countdown-on');
     cdShow.tick = setInterval(cdTick, 250);
@@ -10648,14 +12105,22 @@
   // clears the sky and every timer) can meet the climax: that landmark stays to midnight. Returns the round's length.
   function cdCalm() {
     cdAmbient();
+    cdSkySwarm(); // (a country that reaches ten lit nights while the countdown is up)
     return cdShow.target - Date.now() > 150e3 ? rand(40, 60) : 0;
   }
   // Its midnight: the calm rounds stop (and a change of landmark under way is called off), the climax plays over the
   // landmark on screen, then the show carries on as Endless Sky, under its free minute for a free player.
+  // The New Year sky's country finale (skyFinale): its name after the greeting, 2 more shells for each lit night, the
+  // drones with ten, then a line of how many nights were lit. From what is kept, nothing asked for now.
+  function cdSkySwarm() {
+    const fin = skyFinale(), s = cdShow;
+    if (fin && fin.drones && s.on && s.live && !s.swarm) cdSwarm(fin.name ? [fin.name, String(s.year)] : [String(s.year)]);
+  }
   function cdLiveClimax(lead = 0) {
-    const s = cdShow;
+    const s = cdShow, fin = skyFinale();
     clearTimers('director'); clearTimers('live'); live.round++; liveVeil.classList.remove('on');
-    const t = cdClimax({ tag: 'director', tap: true, year: s.year, head: inLang('Happy New Year'), lead });
+    const t = cdClimax({ tag: 'director', tap: true, year: s.year, head: inLang('Happy New Year'), lead, name: fin ? fin.name : '', extra: fin ? fin.extra : 0, dr: !!(fin && fin.drones && s.swarm) });
+    if (fin) after(t + 0.4, () => liveCaption(skyFinaleLine(fin), 7000, 'place'), 'live');
     after(t + 4, () => { live.cdDone = true; s.over = true; clearInterval(s.tick); document.body.classList.remove('countdown-on'); liveRound(); }, 'live');
   }
   function liveRound() {
@@ -10684,20 +12149,27 @@
         // Endless Sky plays a colour wash now and then (one round in three), in one of the wash shows' gradients. The New
         // Year countdown's rounds are calm until its climax (cdCalm; 0: this landmark stays to midnight).
         const washes = LIVE_SHOWS.filter((w) => w.wash);
-        const len = show && show.countdown && !live.cdDone ? cdCalm() : show && show.mins ? liveDirector(show.mins * 60 - 18, show) : Math.random() < 0.34 ? liveDirector(rand(40, 60), { ...pick(washes), only: null }) : liveDirector(rand(40, 60));
+        const len = show && show.countdown && !live.cdDone ? cdCalm() : show && show.mins ? liveDirector(show.mins * 60 - 18 - (show.trim || 0), show) : Math.random() < 0.34 ? liveDirector(rand(40, 60), { ...pick(washes), only: null }) : liveDirector(rand(40, 60));
         if (len) after(len, liveRound, 'live');
       });
     }, 1300);
   }
-  function startLive(show) {
+  // tonight: started from Home's Tonight's show tile (startTonight), the day it is the show of.
+  // first: a brand-new player's automatic first show, which counts as their first day's win however it is left.
+  function startLive(show, tonight = '', first = false) {
     live.show = show && show.id ? show : LIVE_SHOWS[0]; live.played = 0; live.wait = 0;
-    { const id = live.show.id, free = LIVE_FREE_SHOWS.has(id);
-      track('live_show_play', { show: id, locked: free ? 0 : 1, how: free ? 'free' : premium.active ? 'premium' : liveOwned(id) ? 'gems' : 'daily' }); }
-    const seen = liveJSON('luts:liveseen'); seen[live.show.id] = 1; liveSet('luts:liveseen', seen);
+    live.tonight = tonight; live.first = first; live.began = new Date();
+    { const id = live.show.id, free = LIVE_FREE_SHOWS.has(id) || !!live.show.season; // (the season's first show: free, as Royal Red is)
+      track('live_show_play', { show: id, locked: free ? 0 : 1, how: tonight ? 'tonight' : free ? 'free' : premium.active ? 'premium' : liveOwned(id) ? 'gems' : 'daily' }); }
+    // (The shows watched from the list: Home opens More by itself for a player who has some, home-focus.js. Tonight's
+    // show from Home's own tile is not one of them, or one tap on the tile would open More for a new player; nor is the
+    // season's first show, which is not in the list.)
+    if (!tonight && !live.show.season) { const seen = liveJSON('luts:liveseen'); seen[live.show.id] = 1; liveSet('luts:liveseen', seen); }
     live.boot = true; $('#btnStart').click(); live.boot = false;
     setPlayMode('sky');
     live.on = true; live.from = world.id; live.last = world.id;
     live.seen = 0; live.allowed = LIVE_FREE; live.watched = 0;
+    live.join = false; $('#btnLiveJoin').hidden = true;
     { // My sky: this watch's moment (or the last one's, when the same show was left less than a minute ago)
       const id = live.show.id, prev = window.LUTSTimeline ? LUTSTimeline.list().find((m) => m.k === 'live' && typeof m.key === 'string' && m.key.startsWith(`live:${id}:`)) : null;
       const again = prev && Date.now() - prev.at < 60000;
@@ -10707,6 +12179,11 @@
     live.tick = setInterval(liveTick, 1000);
     track.enter('live_sky');
     document.body.classList.add('live-sky'); stripRect = null;
+    live.tapped = false; syncLiveTabs();
+    // Once per install: what a tap does here (the tabs under the show say the rest). The season's show (SEASON_SHOWS)
+    // says it once its opening caption has gone (liveDirector), never over it.
+    live.tapTip = false;
+    if (liveTapShown() && liveTap !== 'auto') { try { if (!localStorage.getItem('luts:livetap-tip')) { localStorage.setItem('luts:livetap-tip', '1'); if (live.show.season) live.tapTip = true; else setTimeout(() => { if (live.on) toast(LIVE_TAP_SAY[liveTap], 3500); }, 2500); } } catch (e) { /* storage unavailable */ } }
     if (world.img && W > H) drawSky(); // (worldGround: on a landscape screen a show moves the landmark down)
     $('#btnLiveExit').hidden = false;
     liveAwake(true);
@@ -10758,9 +12235,11 @@
       // The sky writes what it can write large (the year, then the city); the greeting is a caption, readable in every
       // language, at the bottom (the badge steps aside while it shows).
       clearScene(); live.round++; liveVeil.classList.remove('on');
-      const yours = z.o === mine.o, t = cdClimax({ tag: 'director', tap: true, year, head: '', name: yours ? '' : city });
+      const yours = z.o === mine.o, fin = yours ? skyFinale() : null; // (your own midnight: your country's New Year sky finale)
+      const t = cdClimax({ tag: 'director', tap: true, year, head: '', name: yours ? (fin ? fin.name : '') : city, extra: fin ? fin.extra : 0 });
       $('#liveCaption').classList.add('low');
       liveCaption(yours ? inLang('Happy New Year') : inLang('Happy New Year, {0}!').replace('{0}', city), 8000, 'big');
+      if (fin) after(t + 0.4, () => liveCaption(skyFinaleLine(fin), 7000, 'place'), 'live');
       live.wave.quiet = now + 8500;
       after(t + 2.9, () => $('#liveCaption').classList.remove('low'), 'live');
       track('wave_midnight', { o: z.o });
@@ -10784,9 +12263,13 @@
   }
   function stopLive(keep) {
     if (!live.on) return false;
+    // A new player's first show left before its end card (Exit, Light this sky yourself): it still counts as their first
+    // day's win, so Home's tile reads day 1 done and names tomorrow's gift. (The gift's toast, as that day always had.)
+    if (live.first && giftByWin()) { live.first = false; const r = earnGift('first', live.began); if (r) giftToast(r); }
     clearInterval(live.waveTick); waveBox.hidden = true;
     liveMoment();
     live.on = false; live.round++; hideCaption();
+    syncLiveTabs();
     track.home();
     clearInterval(live.tick); liveGate(false);
     cdStop(); live.cdDone = false; // the New Year countdown's clock, its screen and the screen kept on
@@ -10794,45 +12277,210 @@
     liveVeil.classList.remove('on');
     document.body.classList.remove('live-sky'); stripRect = null;
     if (world.img && W > H) drawSky();
-    $('#btnLiveExit').hidden = true;
+    $('#btnLiveExit').hidden = true; $('#btnLiveJoin').hidden = true;
     liveAwake(false);
     liveEnd(false); togglePause(false); // the end card paused the show: leaving it (Home or Back) must not leave the game paused
     if (!keep) selectWorld(live.from, { silent: true, save: false, force: true }).catch(() => false);
     return true;
   }
   // The end card of a themed show: the show waits (paused) behind it.
+  // The season's show (SEASON_SHOWS) leads with Put your name in the sky instead (Light this sky yourself under it),
+  // except on a TV (no finger to write with) and on the website, which makes nothing of the player's own.
+  const LIVE_END_LINE = 'Now it’s your turn: the same landmark and every cracker in the show are yours to light.';
+  const LIVE_NAME_LINE = 'Write your name in sparkler light over this sky, then send it to someone you love.';
   function liveEnd(on) {
     const c = $('#liveEnd');
     if (on === !c.hidden) return;
     c.hidden = !on;
-    if (on) { togglePause(true); setTimeout(() => { if (!c.hidden) $('#btnLivePlay').focus(); }, 50); }
-    // A happy moment: one quiet line for a free player after a themed show, at most once a day, never opened for them.
+    if (on) $('#btnLiveJoin').hidden = true; // (the card has the same button)
+    if (on) {
+      const name = !!(live.show && live.show.season) && !webViewer && !document.documentElement.classList.contains('tv');
+      $('#btnLiveName').hidden = !name;
+      $('#btnLivePlay').classList.toggle('primary', !name); $('#btnLivePlay').classList.toggle('ghost', name);
+      $('#liveEndLine').textContent = name ? LIVE_NAME_LINE : LIVE_END_LINE;
+    }
+    if (on) { togglePause(true); setTimeout(() => { if (!c.hidden) $($('#btnLiveName').hidden ? '#btnLivePlay' : '#btnLiveName').focus(); }, 50); }
+    // Tonight's show watched to its end: Home's tile says so for the rest of that day (paintTonight).
+    if (on && live.tonight && live.show) { liveSet(TONIGHT_KEY, `${live.tonight}|${live.show.id}`); paintTonight(); }
+    if (on) liveGift();
+    // A happy moment: one quiet line for a free player after a themed show, at most once a day, never opened for them,
+    // and not on install day.
     let offer = false;
-    try { offer = on && !premium.active && !!(live.show && live.show.mins) && localStorage.getItem('luts:liveoffer') !== dayKey(); if (offer) localStorage.setItem('luts:liveoffer', dayKey()); } catch (e) { offer = false; }
+    try { offer = on && !premium.active && !installDay() && !!(live.show && live.show.mins) && localStorage.getItem('luts:liveoffer') !== dayKey(); if (offer) localStorage.setItem('luts:liveoffer', dayKey()); } catch (e) { offer = false; }
     $('#btnLiveOffer').hidden = !offer;
+    if (offer) { sayAll($('#liveEnd')); offerSeen('live_end'); } // (its number of shows, from the list)
   }
-  $('#btnLiveOffer').addEventListener('click', () => openPremium({ live: live.show && live.show.id, moment: true }));
+  $('#btnLiveOffer').addEventListener('click', () => { offerTap('live_end'); openPremium({ live: live.show && live.show.id, moment: true }); });
+  // The end card hands over the day's gift when this show's end earned it (giftByWin): Tonight's show, a new player's
+  // first show, or a show from the list watched to its end. The amount, the day in a row, and tomorrow's gift, in the
+  // words the gift's sheet has. Nothing when today's gift was earned before (Watch again, or a show earlier today).
+  function liveGift() {
+    const box = $('#liveGift');
+    const r = giftByWin() ? earnGift(live.tonight ? 'tonight' : live.first ? 'first' : 'show', live.began) : null;
+    live.first = false;
+    box.hidden = !r;
+    if (!r) return;
+    giftDue = r; // (its sheet on Home only if it has something of its own to say: giftAtHome)
+    $('#liveGiftAmount').textContent = `+${fmtGems(r.gift)}`;
+    $('#liveGiftDay').textContent = chestFor(r.day) ? `Day ${r.day} in a row · bonus chest` : r.day > 1 ? `Day ${r.day} in a row` : 'Your daily gift';
+    // (A show that began before midnight earned yesterday's gift: today's is already waiting on Home, not tomorrow's.)
+    $('#liveGiftNext').hidden = r.late;
+    $('#liveGiftNext').textContent = giftNextWords(fmtGems(r.next));
+  }
   // Each show's signature cracker, picked for the player who goes on to light the same sky.
   const LIVE_SIGNATURE = { galaxy: 'lscomb', golden: 'lspalms', royal: 'lsecho', tricolour: 'flagindia', ocean: 'lshang', rose: 'heart',
     temple: 'lstiers', river: 'lsfence', mountain: 'lsmountain', niagara: 'lsniagara', bridge: 'lsarch', cloud: 'lscloud', fence: 'lstents',
     sakura: 'lspetals', indigo: 'lstide', maple: 'lscurtain', wisteria: 'lsbloom', matcha: 'lsaurora', silk: 'lswash', pearl: 'lscloud',
     lotus: 'lsbloom', peacock: 'peacock', sunset: 'lscurtain', stars: 'lsniagara' };
-  $('#btnLivePlay').addEventListener('click', () => { // into the game on the same landmark, the show's cracker ready
+  // Into the game on the same landmark, ready to light. With Premium the show's cracker is chosen. Without, a free
+  // shell: the show's own when it is free, else the player's when that is free, else Random, so the first thing in
+  // their hands never asks for gems or a free try.
+  const freeShell = (id) => id === 'random' || (!!TYPES[id] && !PREMIUM_SHELLS.has(id) && !SHELL_GEM_COST[id]);
+  function lightThisSky() {
     const sig = live.show && LIVE_SIGNATURE[live.show.id];
+    const pick = sig && TYPES[sig] && (premium.active || freeShell(sig)) ? sig : premium.active || freeShell(settings.shell) ? '' : 'random';
+    coach.act('live'); // the coach's live step is done by either button (the end card's too), before the show is left
     liveEnd(false); togglePause(false);
     stopLive(true);
     setPlayMode('sky');
-    if (sig && TYPES[sig]) { setShell(sig); const chip = shellList.querySelector(`[data-shell="${sig}"]`); if (chip) chip.scrollIntoView({ inline: 'center', block: 'nearest' }); }
-    if (coach.done('sky')) toast(hintFor('sky'), 4000); // (a first player gets the sky coach instead) how this device lights it: the sparkler to a fuse on a phone, Fire elsewhere
+    if (pick) { setShell(pick); const chip = shellList.querySelector(`[data-shell="${pick}"]`); if (chip) chip.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+    if (coach.done('sky')) toast(hintFor('sky'), 4000); // (a first player gets the sky coach instead) how this device lights it: a tap in the sky on a phone, Fire elsewhere
+  }
+  $('#btnLivePlay').addEventListener('click', lightThisSky);
+  // Put your name in the sky (the season's show's end card): Sparkler Name over the same landmark, as Home's tile opens
+  // it, the sparkler in hand. Once the player has written something and stopped, one line says where Share is: what
+  // they wrote goes out by the show's own share (shareShow: the season's words, the Play link and the share tag).
+  let nameAsk = false, nameAskT = 0;
+  function nameThisSky() {
+    funnel('first_name_tap');
+    track('live_name', { show: live.show ? live.show.id : '' });
+    coach.act('live'); // (the coach's live step is done, as by Light this sky yourself)
+    liveEnd(false); togglePause(false);
+    stopLive(true);
+    setPlayMode('spark'); setSparkTool('pen');
+    track.screen('spark_name');
+    nameAsk = true;
+  }
+  $('#btnLiveName').addEventListener('click', nameThisSky);
+  // (from penUp: the writing has rested 2.5 s, still in the sparkler, nothing launched)
+  function nameShareHint() {
+    if (!nameAsk) return;
+    clearTimeout(nameAskT);
+    nameAskT = setTimeout(() => {
+      if (!nameAsk || pen || playMode !== 'spark' || mode !== 'play' || strokes.length < 2 || launch.state !== 'READY') return;
+      nameAsk = false;
+      toast('Now tap Share to send your name in lights', 4500);
+    }, 2500);
+  }
+  // The same way in while the show still plays, for a first-time watcher (shown by liveTick, pointed at by the coach).
+  $('#btnLiveJoin').addEventListener('click', lightThisSky);
+  // ---------- Live Sky: tap to fire with the show ----------
+  // Every show still plays by itself, as it always has. On a phone a tap also adds the player's own crackers to it, from
+  // the tab chosen under the show: Sky bursts a shell where the finger touched, Ground lights a cracker on the ground
+  // under it, and Auto only watches. (No Sparkler here: the owner took it out, 5 Dec 2026.)
+  // Free, as Tap sky is: a free player's tap fires the chosen cracker when it is free, and a free one in place of a gem
+  // or Premium cracker, so a tap never spends gems or a free try and never opens a shop. Capped (shells in flight,
+  // crackers burning) so a weak phone keeps up with the show. Not on a TV, which has no touch.
+  const LIVE_TAP_KEY = 'luts:livetap', LIVE_TAPS = ['auto', 'sky', 'ground']; // ('spark', kept from build 56, reads as Sky)
+  const LIVE_TAP_SAY = { auto: 'Just watching: the show plays by itself', sky: 'Tap the sky to fire with the show', ground: 'Tap to light a cracker on the ground' };
+  let liveTap = (() => { try { const v = localStorage.getItem(LIVE_TAP_KEY); return LIVE_TAPS.includes(v) ? v : 'sky'; } catch (e) { return 'sky'; } })();
+  const liveTabs = $('#liveTabs');
+  const liveTapShown = () => live.on && !document.documentElement.classList.contains('tv');
+  function syncLiveTabs() {
+    const on = liveTapShown();
+    liveTabs.hidden = !on;
+    document.body.classList.toggle('live-tapping', on);
+    document.body.classList.toggle('live-firing', on && liveTap !== 'auto');
+    liveTabs.querySelectorAll('[data-tap]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tap === liveTap)));
+  }
+  liveTabs.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tap]');
+    if (!b || !LIVE_TAPS.includes(b.dataset.tap)) return;
+    liveTap = b.dataset.tap;
+    try { localStorage.setItem(LIVE_TAP_KEY, liveTap); } catch (err) { /* storage unavailable */ }
+    syncLiveTabs();
+    toast(LIVE_TAP_SAY[liveTap], 2200);
+    track('live_tap_tab', { tab: liveTap });
   });
-  $('#btnLiveAgain').addEventListener('click', () => { const sh = live.show; liveEnd(false); togglePause(false); stopLive(true); startLive(sh); });
+  const liveTapCap = () => (Q().maxStars < 300 ? 3 : 6);
+  // The stage's pointerdown, first thing in Live Sky: true when the tap was the player's (fired or lit).
+  function liveTapDown(e) {
+    if (!liveTapShown() || liveTap === 'auto' || !$('#liveGate').hidden || !$('#liveEnd').hidden) return false;
+    const x = e.clientX - arPan.x, y = e.clientY - arPan.y;
+    if (liveTap === 'ground') liveGroundTap(x, y);
+    else liveSkyTap(x, y);
+    return true;
+  }
+  function liveTapCounted(type) {
+    festLaunched([type]);
+    if (window.LUTSGoals) LUTSGoals.tick('launch');
+    achieve('first');
+    if (!live.tapped) { live.tapped = true; track('live_tap', { show: live.show ? live.show.id : '', tab: liveTap }); } // once per show
+    if (live.tapped) $('#btnLiveJoin').hidden = true; // in the show already: no invitation over the ground they tap
+  }
+  function liveSkyTap(x, y) {
+    if (shells.filter((s) => s.user).length >= liveTapCap()) return; // the show's own shells don't count against the player
+    // A different shell every tap (the owner, 5 Dec 2026: "fire random crackers", it was one firework over and over):
+    // drawn from every shell, Premium's only with Premium, and never the one just fired.
+    let type = playerType('random');
+    for (let i = 0; i < 6 && type === live.lastSky; i++) type = playerType('random');
+    live.lastSky = type; (live.skyLog = live.skyLog || []).push(type); if (live.skyLog.length > 20) live.skyLog.shift();
+    liveTapCounted(type);
+    const [dx, dy] = layerShift(VIEW_DEPTH.fx);
+    const tx = x - dx, ty = clamp(y - dy, H * 0.08, H * 0.72);
+    launchShell({ x: tx, y: ty, type, user: true, exact: true, fast: 1.5, tap: true, an: w3dShown() ? anchorAt(tx, ty, 150) : undefined });
+  }
+  // A different ground cracker every tap, as the sky's: fountains, spinners and the ones that throw stars up, all of
+  // which read well lit on the spot and are over in a few seconds. A taste inside the show: a tap never spends gems
+  // (the Premium five and the long strings stay out). Never the one just lit.
+  const LIVE_GROUND = ['flowerpot', 'anar', 'fountain', 'chakri', 'wheel', 'strobe', 'basket', 'silvertower', 'mine', 'roman', 'cake', 'multishot', 'rocket', 'heli', 'popper', 'cometburst'];
+  const liveGroundType = () => {
+    const pool = LIVE_GROUND.filter((t) => ITEMS[t]);
+    let type = pick(pool);
+    for (let i = 0; i < 6 && type === live.lastGround; i++) type = pick(pool);
+    return (live.lastGround = type);
+  };
+  // Every tap fires (seen on a phone, 5 Dec 2026: two pots burning and every tap after them did nothing for six seconds,
+  // and each one sat on its fuse for a second or two before it showed). Now it catches at once, and at the cap the
+  // oldest still burning finishes early to make room, so the newest is always the player's latest tap.
+  function liveGroundTap(x, y) {
+    const burning = groundItems.filter((it) => it.armed && !it.done && it.liveTap);
+    if (burning.length >= liveTapCap()) burning.sort((a, b) => (b.lit - a.lit) || (a.born - b.born))[0].done = true; // the longest burning first
+    const type = liveGroundType();
+    const it = placeItem(type, x, y);
+    if (!it) return;
+    liveTapCounted(type);
+    lightItem(it);
+    it.swept = true; // lit by the player outside a launch, as the sparkler's sweep lights: its shells may fly
+    it.liveTap = true; it.born = gameTime;
+    // Where the finger touched: in a show the Fire bar is hidden, so the forecourt reaches down to the tabs (placeItem
+    // stops where that bar's top would be, which pulled a tap on the lower forecourt up to a thin strip).
+    if (!w3dShown()) {
+      const top = floorTop(), tabs = liveTabs.getBoundingClientRect(), bot = Math.max(groundBottom(), Math.min(H - 12, (tabs.height ? tabs.top : H) - 14));
+      if (y >= top - 40 * U) { const py = clamp(y, top + (groundBottom() - top) * 0.12, bot); it.x = inStreet(type, clamp(x, 30, W - 30), py); it.y = py; it.s = itemScale(py); it.z = itemDepth(py); noteSpot(it); sortItems(); }
+    }
+    it.t = ITEMS[type].fuse; // no fuse to wait out: it catches on the next frame
+  }
+  // (Tonight's show again, while it is still its day, is tonight's show: free to its end, nothing chosen or kept.)
+  $('#btnLiveAgain').addEventListener('click', () => { const sh = live.show, tonight = live.tonight === dayKey() ? live.tonight : ''; liveEnd(false); togglePause(false); stopLive(true); startLive(sh, tonight); });
   $('#btnLiveMore').addEventListener('click', () => { liveEnd(false); togglePause(false); stopLive(); $('#btnHome').click(); openLiveShows(); });
   // A second of show watched (not while paused, hidden or at the gate); at the free minute's end the gate opens.
   // What Live Sky is doing, for checking on a phone over the WebView inspector.
-  window.LUTSLive = { names: () => liveNames.slice(), piece: (name) => liveDirector(0, { one: name }), shot: (g, w, h) => { composite(g, w, h); drawBrandMark(g, w / W); }, sound: Sound, state: () => ({ drones: drones ? { god: drones.id, age: drones.age, n: drones.count } : null, lasers: lasers ? { t: lasers.time, lite: lasers.lite, cues: lasers.cues.map((c) => `${c.kind}:${c.shape || c.mode}`) } : null, on: live.on, show: live.show && live.show.id, seen: live.seen, allowed: live.allowed, paused, premium: premium.active, gate: !$('#liveGate').hidden, tier: measuredTier, stars: stars.length, shells: shells.length, frameMs: Math.round(frameMean) }) };
+  window.LUTSLive = { names: () => liveNames.slice(), piece: (name) => liveDirector(0, { one: name }), shot: (g, w, h) => { composite(g, w, h); drawBrandMark(g, w / W); }, sound: Sound, state: () => ({ drones: drones ? { god: drones.id, age: drones.age, n: drones.count } : null, lasers: lasers ? { t: lasers.time, lite: lasers.lite, cues: lasers.cues.map((c) => `${c.kind}:${c.shape || c.mode}`) } : null, on: live.on, show: live.show && live.show.id, seen: live.seen, allowed: live.allowed, paused, premium: premium.active, gate: !$('#liveGate').hidden, tap: { sky: (live.skyLog || []).slice(), made: ownStat.made, drop: ownStat.drop, max: Q().maxStars, tab: liveTap, shown: !liveTabs.hidden, shells: shells.filter((x) => x.user).length, ground: groundItems.filter((x) => x.armed && !x.done).length, items: groundItems.filter((x) => x.liveTap).map((x) => ({ type: x.type, lit: x.lit, done: x.done, y: Math.round(x.y) })) }, tier: measuredTier, stars: stars.length, shells: shells.length, frameMs: Math.round(frameMean) }) };
   function liveTick() {
     if (!live.on || paused || document.hidden || !$('#liveGate').hidden) return;
     live.watched = (live.watched || 0) + 1; // (unpaused seconds of this show, for everyone: the coach waits 12)
+    // A first-time watcher (the coach's live step not done yet) is invited in after 12 seconds: Light this sky yourself
+    // appears and stays for the rest of this show, so the tap the coach asks for always has its button.
+    // (Not once they have fired into the show from the tabs under it: they have found their way in, and the button would
+    // sit where a tap means the ground. Nor in the season's show, SEASON_SHOWS: nothing dims or covers its greeting in
+    // the sky, and its end card does the asking, Put your name in the sky first. The coach's live step is left undone,
+    // so it still comes in a later show as it would have.)
+    if (live.watched >= 12 && !live.join && !coach.done('live') && !live.tapped && !(live.show && live.show.season)) { live.join = true; $('#btnLiveJoin').hidden = false; }
+    // The New Year countdown (Tonight's show on 31 December) has no end card before its midnight, hours away, and none
+    // at all for Premium (it plays on as Endless Sky): its first minute watched earns the day's gift, with the gift's
+    // toast, as a one-minute show's end card would (the evening reminder says the show is one minute). For everyone.
+    if (live.watched === 60 && live.show && live.show.countdown && giftByWin()) { const r = earnGift(live.tonight ? 'tonight' : 'show', live.began); if (r) { giftToast(r); giftDue = r; } }
     if (premium.active) return;
     if (live.show && live.show.countdown && !live.cdDone) return; // the New Year countdown is free to its climax (then Endless Sky's minute)
     if (live.show && live.show.wave) return; // the Midnight Wave is free all night
@@ -10843,17 +12491,21 @@
     // A free minute running out: a few seconds' notice, then the Premium card while the show waits behind it.
     const left = live.allowed - live.seen;
     if (left > 0 && left <= 3) toast(inLang('Free preview ends in {0}…').replace('{0}', left), 1100);
-    if (left <= 0) liveGate(true);
+    // On install day the preview ends on the show's own end card (light this sky, watch again, another show), not on
+    // the Premium card. Tonight's show from Home does too (on 31 December it is the New Year countdown, which plays on
+    // as Endless Sky after midnight: its free minute ends on the end card as well).
+    if (left <= 0) { if (installDay() || live.tonight) liveEnd(true); else liveGate(true); }
   }
   function liveGate(on) {
     const g = $('#liveGate');
     if (on === !g.hidden) return;
     g.hidden = !on;
     togglePause(on); // the show waits behind the card
+    if (on) { sayAll(g); offerSeen('live_gate'); }
     if (on) setTimeout(() => { if (live.on) $('#btnLivePremium').focus(); }, 50);
     else if (live.on && document.documentElement.classList.contains('tv')) $('#btnLiveExit').focus();
   }
-  $('#btnLivePremium').addEventListener('click', () => openPremium({ live: (live.show && live.show.id) || true }));
+  $('#btnLivePremium').addEventListener('click', () => { offerTap('live_gate'); openPremium({ live: (live.show && live.show.id) || true }); });
   $('#btnLiveGateExit').addEventListener('click', () => $('#btnLiveExit').click());
   // Premium bought (or a pass) at the gate: the show goes on at once, for good.
   window.addEventListener('luts:premium-changed', (e) => { if (e.detail && e.detail.active && live.on) liveGate(false); });
@@ -10949,6 +12601,13 @@
       if (locked && !tag) { tag = document.createElement('i'); tag.className = 'live-lock'; tag.textContent = `👑 · 💎${LIVE_SHOW_GEMS}`; b.append(tag); }
       if (!locked && tag) tag.remove();
     }
+    // Endless Sky's row says what this player gets. It never ends only with Premium: without, the show stops after its
+    // free minute (liveTick), so the row calls it a preview and its line drops "never ends".
+    const endless = $('#liveList').querySelector('.live-show[data-show="endless"]');
+    if (endless) {
+      endless.querySelector('small').textContent = inLang(premium.active ? LIVE_SHOWS[0].line : 'Every landmark, every style');
+      endless.querySelector('em').textContent = inLang(premium.active ? 'Never ends' : 'Free preview: 1 minute');
+    }
     const today = $('#liveToday');
     today.hidden = premium.active;
     today.textContent = inLang(liveDayFree() ? 'Today\'s free show: tap any 👑 show to watch it free' : 'Free again tomorrow');
@@ -10965,13 +12624,14 @@
     $('#liveLockAll').textContent = ` · ${LIVE_ALL_GEMS} 💎`;
     $('#btnLockFree').hidden = !liveDayFree();
     c.hidden = false;
+    offerSeen('live_lock');
     setTimeout(() => { if (!c.hidden) $('#btnLockClose').focus(); }, 50);
   }
   const lockClose = () => { $('#liveLock').hidden = true; };
   const lockPlay = (sh) => { lockClose(); closeSheet($('#liveModal')); closeSheet($('#storeModal')); if (live.on) stopLive(); startLive(sh); };
   $('#btnLockClose').addEventListener('click', lockClose);
   $('#btnLockFree').addEventListener('click', () => { const sh = lockShow; if (!sh || !liveDayFree()) return; liveSet(LIVE_DAY_KEY, `${dayKey()}|${sh.id}`); syncLiveLocks(); lockPlay(sh); });
-  $('#btnLockPremium').addEventListener('click', () => { const sh = lockShow; lockClose(); openPremium({ live: sh && sh.id }); });
+  $('#btnLockPremium').addEventListener('click', () => { const sh = lockShow; lockClose(); offerTap('live_lock'); openPremium({ live: sh && sh.id }); });
   const lockBuy = (n, ids, label) => {
     const sh = lockShow;
     if (!spendGems(n, ids.length > 1 ? 'live_all_shows' : 'live_show')) { lockClose(); openGems({ cost: n, label }); return; }
@@ -11012,6 +12672,7 @@
   // A link straight to a show (#live=galaxy, or lightuptheskies://open?h=live%3Dgalaxy in the app): it opens at once.
   function liveFromHash() {
     const m = location.hash.match(/live=([a-z]+)/);
+    if (m && m[1] === 'nysky') { skyFromLink(); return; } // (the New Year sky's sheet, not a show)
     const sh = m && (m[1] === COUNTDOWN_SHOW.id ? (countdownYear() ? COUNTDOWN_SHOW : null) : LIVE_SHOWS.find((x) => x.id === m[1])); // (the countdown in its weeks)
     if (!sh) return;
     history.replaceState(null, '', location.pathname + location.search);
@@ -11023,13 +12684,103 @@
   window.addEventListener('hashchange', liveFromHash);
   setTimeout(liveFromHash, 0);
   // A brand-new player sees fireworks first: a one-minute show over the Red Fort, then its end card (Light this sky
-  // yourself). The daily gift comes as a toast meanwhile and the welcome tips once they play.
+  // yourself). It is their first day's win: the card hands over the day's gift (liveGift; left early, a toast does,
+  // stopLive), and the welcome tips come once they play. (With giftByWin off the gift is a toast meanwhile, as it was.)
+  // Not when the install came from a shared link: that card or challenge opens in its place (landOn). While the app is
+  // still asking Google Play which link it was (LUTSNative.referrerDue), the show waits for the answer, a moment at most.
+  // From 1 December to 6 January it is the season's show instead (firstPick, SEASON_SHOWS), whose end card leads with
+  // Put your name in the sky. Then the show also waits for this start's copy of config.json (its switch, seasonFirst: a
+  // new install has no copy kept), a moment at most and alongside Google Play's answer.
+  // Never on the website (webViewer), a card viewer only: it plays what was shared, and the show's own start (startLive
+  // taps Start) would be taken there for a tap on Get the app (a Google Play page opened, web_get_app counted).
+  let firstShown = false, firstShow = null, firstId = ''; // firstShow: plays it if it is still due (a landing that showed nothing: landMiss)
   setTimeout(() => {
     let fresh = false;
     try { fresh = !localStorage.getItem('luts:welcomed') && !localStorage.getItem('luts:firstshow'); localStorage.setItem('luts:firstshow', '1'); } catch (e) { /* storage unavailable: skip it */ }
-    if (fresh && !live.on && !location.hash && document.body.classList.contains('home') && sheets.every((s) => s.hidden)) startLive(LIVE_SHOWS.find((x) => x.id === 'royal'));
+    if (webViewer) fresh = false;
+    const cfgDue = fresh && seasonOf() && !cfgNow ? Promise.race([cfgFetched, new Promise((r) => setTimeout(r, 1500))]) : null;
+    const play = () => {
+      if (!fresh || firstShown || landing.on || live.on || location.hash || !document.body.classList.contains('home') || !sheets.every((s) => s.hidden)) return;
+      const sh = firstPick();
+      firstShown = true; firstId = sh.id;
+      startLive(sh, '', true);
+      if (sh.season) funnelSoon('first_season');
+    };
+    const first = () => { if (cfgDue) cfgDue.then(play); else play(); };
+    firstShow = first;
+    if (fresh && !installRef && window.LUTSNative && window.LUTSNative.referrerDue) { window.addEventListener('luts:referrer', () => setTimeout(first, 0), { once: true }); setTimeout(first, 1500); }
+    else first();
   }, 300);
   $('#btnLiveSky').addEventListener('click', openLiveShows);
+  // ----- Tonight's show (Home's tile, home-focus.js) -----
+  // One Live Sky show a day, chosen by the date: the same for every player on the same local date, another the next
+  // day, and none again until the list has gone round. Only the one-minute themed shows (liveTick lets those play to
+  // their end card for a free player), the fireworks shows and the colour washes taken in turn; Tricolour Sky only in
+  // India. On 31 December it is the New Year countdown, free for everyone as it always is.
+  // A tap plays it at once for everyone: no lock sheet, no gems, today's free pick (LIVE_DAY_KEY) not used and nothing
+  // kept (LIVE_OWN_KEY). The list of shows and its locks stay as they are.
+  const TONIGHT_KEY = 'luts:tonight'; // "day|show": watched to its end card that day
+  const TONIGHT_INDIA = new Set(['tricolour']); // India's flag in the sky: for players in India
+  function tonightShow(now = new Date()) {
+    if (now.getMonth() === 11 && now.getDate() === 31 && countdownYear(now)) return COUNTDOWN_SHOW;
+    const one = LIVE_SHOWS.filter((s) => s.mins === 1 && (wishesIndia() || !TONIGHT_INDIA.has(s.id)));
+    const washes = one.filter((s) => s.wash), list = [];
+    one.filter((s) => !s.wash).forEach((s, i) => { list.push(s); if (i % 2 && washes.length) list.push(washes.shift()); });
+    list.push(...washes);
+    const day = Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 864e5); // (the local date's number)
+    return list[day % list.length];
+  }
+  const tonightSeen = (sh = tonightShow()) => { try { return localStorage.getItem(TONIGHT_KEY) === `${dayKey()}|${sh.id}`; } catch (e) { return false; } };
+  // Home's tile: the show's landmark and its name, as the Live Sky list shows them; once watched to its end today, that
+  // and when the next one comes. Painted again when Home shows, when the app comes back and after midnight
+  // (refreshOccasion), and only when something changed.
+  function paintTonight() {
+    const b = $('#homeWatch');
+    if (!b) return; // (a TV, the website's viewer, or the page still loading: no tile)
+    paintStreak(b);
+    const sh = tonightShow(), seen = tonightSeen(sh), cfg = sh.world && WORLD_BY_ID[showWorld(sh.world)];
+    const art = cfg ? `assets/worlds/thumb/${cfg.thumb || cfg.id}.webp` : 'assets/menu/thumb-livesky.webp';
+    const drawn = `${sh.id}|${seen ? 1 : 0}|${art}`;
+    if (b.dataset.tonight === drawn) return;
+    b.dataset.tonight = drawn; b.dataset.show = sh.id;
+    const img = b.querySelector('img'), line = b.querySelector('.tile-text small'), tick = b.querySelector('.tile-badge');
+    if (img && !img.src.endsWith(art)) img.src = art;
+    if (line) line.textContent = seen ? inLang('Watched · new show tomorrow') : inLang(sh.name);
+    if (tick) tick.hidden = !seen;
+    b.classList.toggle('seen', seen);
+  }
+  // The streak, on the same tile (giftByWin): a band along the foot of its picture, small and always there. The day in a
+  // row with its flame, and today's state: the gift still waiting, with what it is, or done, with what tomorrow's is.
+  // While it waits the number is the day that earning it makes (a streak that has lapsed reads Day 1). Each word is a
+  // text of its own, so the page's language reaches it (i18n.js: "Day {0}", "Tomorrow"). Painted with the tile: when Home
+  // shows, when the app comes back, when the gift is earned, and a moment after midnight, when today's is to earn again.
+  function paintStreak(b) {
+    const el = b.querySelector('.tile-streak');
+    if (!el) return;
+    const g = giftByWin() ? giftState() : null;
+    // (One streak on Home: while the band is up, the home bar's My sky button drops its own flame count (timeline.js
+    // streak, days with anything in My sky), which goes by other rules and would read as a second streak. home-focus.css)
+    document.documentElement.classList.toggle('one-streak', !!g);
+    // (Done by a gift dated tomorrow, the clock set back a day: tomorrow pays nothing, so no "Tomorrow" is promised.)
+    const ahead = !!g && g.done && wallet.day > g.today;
+    const gems = g ? (g.done ? giftOn(g.day + 1, addDays(dayKey(), 1)) : giftOn(g.day, g.today)) : 0;
+    const drawn = g ? `${g.today}|${g.done ? 1 : 0}|${g.day}|${gems}|${ahead ? 1 : 0}` : '';
+    if (el.dataset.streak === drawn) return;
+    el.dataset.streak = drawn;
+    el.hidden = !g;
+    b.classList.toggle('gift-waiting', !!g && !g.done);
+    el.replaceChildren();
+    if (!g) return;
+    const part = (cls, ...words) => { const p = document.createElement('span'); p.className = cls; for (const w of words) { const i = document.createElement('span'); i.textContent = w; p.append(i); } return p; };
+    el.append(part('ts-day', '🔥', `Day ${g.day}`, ...(g.done ? ['✓'] : [])));
+    if (!ahead) el.append(g.done ? part('ts-gift', 'Tomorrow', `💎${fmtGems(gems)}`) : part('ts-gift', '🎁', `💎${fmtGems(gems)}`));
+  }
+  function startTonight() {
+    const sh = tonightShow();
+    funnel('tonight_show'); track('tonight_show', { show: sh.id });
+    if (live.on) stopLive();
+    startLive(sh, dayKey());
+  }
   // ----- Public Wishes (home): watch Wishes of India, or write a wish (two first names and an occasion) -----
   const WISH_OCCS = ['diwali', 'love', 'birthday', 'thanks', 'missyou', 'anniversary', 'congrats', 'newyear', 'getwell', 'justbecause'];
   // Two of each occasion's own wishes (already translated). A tap picks the one this wish shares and the sky says.
@@ -11581,9 +13332,13 @@
   syncWallMark();
   $('#btnWallpapers').addEventListener('click', () => openSheet($('#wallModal')));
   $('#wallBack').addEventListener('click', () => closeSheet($('#wallModal')));
+  // (The phone's own preview sets the wallpaper and tells the page nothing, not even whether the player pressed Set or
+  // backed out. So no clean line follows it: the line comes only after a finished set, and the page has no way to know
+  // one yet. cleanMoment('wall') is ready for the day the app says so.)
   document.querySelectorAll('#wallModal [data-wall]').forEach((b) => b.addEventListener('click', () => {
     try { window.LUTSAndroid.wallpaper(b.dataset.wall); } catch (e) { /* an older app */ }
   }));
+  $('#btnWallpapers').addEventListener('click', () => { $('#btnCleanWall').hidden = true; });
   $('#btnLiveExit').addEventListener('click', () => { stopLive(); $('#btnHome').click(); });
   document.addEventListener('keydown', (e) => { if (live.on && (e.key === 'Escape' || e.key === 'Backspace')) { e.preventDefault(); $('#btnLiveExit').click(); } });
 
@@ -12709,7 +14464,8 @@
   // Each show's moment, by its feeling (a show not listed: a hug).
   const SHOW_MOMENT = { rose: 'lovebig', lotus: 'kiss', galaxy: 'lovebig', cloud: 'kiss', sakura: 'shy', wisteria: 'lovebig', golden: 'hug', temple: 'hug',
     tricolour: 'namaste', royal: 'namaste', fence: 'namaste', ocean: 'highfive', bridge: 'highfive', silk: 'happy', river: 'hello', stars: 'meditate',
-    pearl: 'meditate', matcha: 'meditate', safety: 'idea', niagara: 'laugh', mountain: 'bhangra', maple: 'dancer', indigo: 'hug', peacock: 'cute', sunset: 'hug' };
+    pearl: 'meditate', matcha: 'meditate', safety: 'idea', niagara: 'laugh', mountain: 'bhangra', maple: 'dancer', indigo: 'hug', peacock: 'cute', sunset: 'hug',
+    xmas: 'hug' };
   // The caption card (index.html #liveCaption): "Place: line" shows the place as its heading; a Safe Diwali line its
   // question (up to the first ?) as the heading and the tip under it; a short line alone, large. Translations keep the
   // colon and the question mark, so the same split works in every language.
@@ -12767,8 +14523,57 @@
     track('wish_share', { occasion: w.o });
     const where = w.p ? inLang(`from ${w.p}`) : inLang(`from ${w.f}`);
     const blob = shareCard({ art: 'assets/menu/welcome.webp', kicker: wishesName(), title: `For ${w.t}`, line: `${where} · ${inLang(wishLine(w, occ))}` });
-    return shareThing({ title: wishesName(), text: `🎆 ${w.f} → ${w.t}, ${where}: ${inLang(occ.head)}! ${inLang(wishLine(w, occ))}`, url: '', blob, name: wishesIndia() ? 'wishes-of-india.png' : 'wishes-of-the-world.png', src: 'wish' });
+    return shareThing({ title: wishesName(), text: `🎆 ${w.f} → ${w.t}, ${where}: ${inLang(occ.head)}! ${inLang(wishLine(w, occ))}`, url: wishLink(w), blob, name: wishesIndia() ? 'wishes-of-india.png' : 'wishes-of-the-world.png', src: 'wish' });
   }
+  // ----- A Public Wish's own link (#wish=<its id>) -----
+  // A shared wish goes out with a link that opens it, on the website and in the app, the way a card's link opens the
+  // card: its two names, its occasion and that occasion's own line, played as a show. The link holds only the wish's id
+  // (the one it is published under, which anyone can already read), never its names, so what opens is the wish as it
+  // is in the sky now: one that was taken back, removed, reported three times or reported from this phone shows
+  // nothing of itself, and neither does one for a public figure the wish_cfg switches hide (stars.js). Watching only:
+  // nothing can be written or published from it, and on the website its end leads to Google Play like a card's.
+  // '' until the wish is published under this phone's account (the share then goes out without a link, as before).
+  const wishLink = (w) => { const id = window.LUTSWishes && LUTSWishes.idOf ? LUTSWishes.idOf(w) : ''; return id ? rushLink(`wish=${id}`) : ''; };
+  let wishOpening = '';
+  async function openWishLink() {
+    const m = /^#wish=([^&]{0,80})/.exec(location.hash);
+    if (!m || wishOpening === m[1]) return;
+    const id = wishOpening = m[1];
+    // An install's first start (landOn): nobody on this screen asked for it, so what the player opens while it is read
+    // stays theirs.
+    const landed = () => landing.item === `wish=${id}`, here = () => location.hash.slice(1).split('&')[0] === `wish=${id}`;
+    for (let n = 0; n < 40 && !(window.LUTSWishes && window.LUTSFirebase && window.LUTSStars); n++) await new Promise((r) => setTimeout(r, 150)); // (wishes.js and stars.js load after this file)
+    // The switches are read alongside the wish, not after it: an install's first start waits on both with Home idle.
+    const cfg = WISH_ID.test(id) && window.LUTSStars ? LUTSStars.loadCfg(SEEN_DB).catch(() => {}) : null;
+    let w = WISH_ID.test(id) && window.LUTSWishes && LUTSWishes.read ? await LUTSWishes.read(id) : null;
+    if (w && w !== 'offline') {
+      if (!cfg) w = 'offline'; // (the list the switches cover never loaded: as a page that could not be read, never shown unchecked)
+      else {
+        await Promise.race([cfg, new Promise((r) => setTimeout(r, 2500))]); // (offline: the switches as last read)
+        if (LUTSStars.hides(w.t)) w = null; // (a public figure's name with the switches never read on this phone or browser stays hidden too)
+      }
+    }
+    wishOpening = '';
+    if (!here()) return; // another link was opened meanwhile
+    // (nothing to show: at an install's first start that is no landing, and the first show plays after all)
+    if (w === 'offline') { toast('Couldn’t open this page. Check your connection and try again.', 4200); landMiss(); return; }
+    if (!w) { toast('This wish is no longer in the sky.', 4200); landMiss(); return; }
+    // The player has used Home meanwhile: nothing opens over what they opened, or under their finger. The wish waits
+    // until they are back on Home with nothing up and have not touched it for a moment, while the landing's watch lasts
+    // (landWatch: then it comes off the address, no landing).
+    if (landed() && touchedSince()) {
+      while (landed() && (landUp() || Date.now() - landTouch < 1500)) await new Promise((r) => setTimeout(r, 250));
+      if (!landed() || !here()) return;
+    }
+    const o = OCC_IDS.has(w.o) ? w.o : 'custom', occ = OCC_BY_ID[o]; // (a Set: what the wish says can't reach an object's built-ins)
+    incoming = { kind: 'wish', o, t: clean(w.t, 20), f: clean(w.f, 24), h: inLang(occ.head), m: inLang(wishLine({ ...w, o }, occ)), p: occ.theme, w: '', img: '' };
+    if (live.on) stopLive();
+    closeSheets(); closeCardModal();
+    $('#intro').hidden = true; document.body.classList.remove('home');
+    showEnvelope(incoming);
+    if (landed()) { clearTimeout(landTimer); landing.item = ''; landedOn('wish'); } // (counted once it is on screen)
+  }
+  window.addEventListener('hashchange', openWishLink);
   function gratefulNames() {
     const first = skyFor(), seen = new Set([first.toLowerCase()]), out = [first.slice(0, 18)];
     for (const m of window.LUTSTimeline ? LUTSTimeline.list() : []) {
@@ -12945,7 +14750,7 @@
         return 2.5;
       },
       solo(t, c1, c2) { // one shaped cracker alone in the middle of the sky (a tricolour show flies the flags)
-        const pool = o.flags ? LIVE_FLAGS.slice(0, 2).concat('tiger') : Math.random() < 0.15 ? LIVE_FLAGS : LIVE_SOLO;
+        const pool = o.flags ? LIVE_FLAGS.slice(0, 2).concat('tiger') : o.solo ? o.solo : Math.random() < 0.15 ? LIVE_FLAGS : LIVE_SOLO; // (o.solo: a show's own, the season's stars and hearts)
         fire(t, pick(pool), 0.5, band(0.15, 0.3), 1.3, c1, c2);
         return 4;
       },
@@ -13080,15 +14885,48 @@
     let t = o.flagshow ? 0.05 : 0.5, a = 0;
     // The story (see PLACE_FACTS): not in the Character Festival or the Stickman Show, which are stories already.
     const story = !o.chars && !o.stories, themed = !!o.mins && !!live.show && live.show.id !== 'endless' && !live.show.countdown; // (Endless Sky's wash rounds carry a show's mins, the countdown's after midnight too)
-    if (story && !o.safety && !o.wishes && !o.drones && !o.flagshow && PLACE_FACTS[world.id] && (themed || Math.random() < 0.5)) after(1.2, () => { if (live.on) liveCaption(inLang(PLACE_FACTS[world.id]), 7000, 'place'); }, 'director');
-    let moment = story && !o.wishes && !o.drones && !o.flagshow && CH && (CH.anims || []).length && (themed || Math.random() < 0.5) ? (SHOW_MOMENT[o.id] || pick(['hug', 'lovebig', 'namaste', 'highfive', 'kiss'])) : '';
+    // (The season's show, SEASON_SHOWS: its own line, never the landmark's; Royal Red's Red Fort line is Independence Day.
+    // The first show's tap tip, startLive's live.tapTip, waits until that caption has gone, so it never sits on it.)
+    if (o.season) {
+      after(1.2, () => { if (live.on) liveCaption(seasonCaption(o), 7000, 'place'); }, 'director');
+      after(8.8, () => { if (live.on && live.tapTip) { live.tapTip = false; if (liveTap !== 'auto' && !live.tapped) toast(LIVE_TAP_SAY[liveTap], 3500); } }, 'director');
+    } else if (story && !o.safety && !o.wishes && !o.drones && !o.flagshow && PLACE_FACTS[world.id] && (themed || Math.random() < 0.5)) after(1.2, () => { if (live.on) liveCaption(inLang(PLACE_FACTS[world.id]), 7000, 'place'); }, 'director');
+    let moment = story && !o.wishes && !o.drones && !o.flagshow && o.moment !== false && CH && (CH.anims || []).length && (themed || Math.random() < 0.5) ? (SHOW_MOMENT[o.id] || pick(['hug', 'lovebig', 'namaste', 'highfive', 'kiss'])) : '';
     const momentAt = (tt) => { // the figure alone at the top of the sky; the next act waits for its love cracker
       const id = moment; moment = '';
       const sz = fitSize(1.5), an = CH.anim(id, 40);
       fire(tt, 'drawing', 0.5, skyTop() + drawingR(sz), sz, null, null, { anim: id, straight: true, fast: 1.25 });
       return 0.6 + an.times[an.times.length - 1] + 0.9 + 3.6;
     };
+    // The season's show (SEASON_SHOWS) ends on its greeting in sparks instead: MERRY CHRISTMAS, or the New Year's year
+    // and then HAPPY NEW YEAR, in the player's language (seasonGreeting; the text shell draws any script the phone has a
+    // font for), on two lines when it is long (greetLines) but in one burst, alone in the sky. In the clear sky between
+    // the top bar and the landmark's roof, as far as there is room.
+    // Each goes up once the sky has room for all its stars (star() lets a word's go up to maxStars + 700; the finale's
+    // gold rain, or the year, still falling would leave it short), 6 s at most; the greeting follows the year's actual
+    // launch, and the closing king willow the greeting's (6.5 s on, when its stars are out, and once there is room for
+    // the willow's own), so the callers fire none for it. Returns the length when nothing has to wait; the show's end
+    // card waits for whatever is still to come (liveRound).
+    const seasonWords = (tt) => {
+      const h = Math.min(H * 0.13, W * 0.26), ny = o.season === 'newyear';
+      const roof = world.img && world.rect ? world.rect.roof : H * 0.5, y = clamp((skyTop() + 44 + roof) / 2, H * 0.2, belowCaption());
+      const lit = () => stars.length + sparks.length + smokes.length + confettis.length;
+      const wordRoom = () => lit() + Math.min(1500, 950 * Q().count) + 60 <= Q().maxStars + 700; // (textBurst's points and its gold puff)
+      const when = (room, then, n = 0) => { if (!live.on) return; if (n < 20 && !room()) { after(0.3, () => when(room, then, n + 1), 'director'); return; } then(); };
+      const word = (text, th, stack) => launchShell({ tap: true, exact: true, type: 'text', text, x: W / 2, y, textH: th, hold: 3.6, straight: true, size: 1, stack });
+      const g = seasonGreeting(ny), lines = greetLines(g.text, g.lang).map((l) => { try { return l.toLocaleUpperCase(g.lang); } catch (e) { return l.toUpperCase(); } });
+      const greet = () => when(wordRoom, () => {
+        word(lines.join('\n'), lines.length > 1 ? h * 0.8 : h, true);
+        fire(1.8, 'star', 0.17, band(0.25, 0.35), 0.6, ny ? '#ffcf6b' : '#ff3355', '#fff1c9');
+        fire(2.1, 'star', 0.83, band(0.25, 0.35), 0.6, ny ? '#b56bff' : '#33ff88', '#fff1c9');
+        after(6.5, () => when(() => lit() < Q().maxStars * 0.4, () => fire(0, 'kingwillow', 0.5, band(0, 0.08), 1.3)), 'director');
+      });
+      if (ny) after(tt + 0.4, () => when(wordRoom, () => { word(String(seasonYear()), h * 1.1, false); after(5.6, greet, 'director'); }), 'director');
+      else after(tt + 0.4, greet, 'director');
+      return (ny ? 5.6 : 0) + 0.4 + 6.5 + 1.5;
+    };
     const thanks = (tt) => { // the gratitude finale: the people lit up, each name in light between two hearts
+      if (o.season) return seasonWords(tt);
       if (!story || !(themed || Math.random() < 0.25)) return 0;
       const names = gratefulNames(), list = names.length ? names : [inLang('Thank you')];
       after(tt, () => { if (live.on) liveCaption(inLang(names.length ? 'Tonight’s sky is for…' : 'Who are you grateful for?'), 3600, 'big'); }, 'director');
@@ -13338,7 +15176,7 @@
       [0.33, 0.67].forEach((x) => fire(t, 'kamuro', x, band(0.0, 0.12), 1.45, '#ffcf6b'));
       t += 1.2;
       t += thanks(t + 1.5);
-      fire(t, 'kingwillow', 0.5, band(0, 0.08), 1.3);
+      if (!o.season) fire(t, 'kingwillow', 0.5, band(0, 0.08), 1.3); // (the season's greeting fires its own, seasonWords)
       directorUntil = gameTime + t + 2;
       return t + 6;
     }
@@ -13354,7 +15192,7 @@
     }
     t += 6.5;
     t += thanks(t);
-    fire(t, 'kingwillow', 0.5, band(0, 0.08), 1.3);
+    if (!o.season) fire(t, 'kingwillow', 0.5, band(0, 0.08), 1.3); // (the season's greeting fires its own, seasonWords)
     directorUntil = gameTime + t + 2;
     return t + 6;
   }
@@ -14170,6 +16008,7 @@
   }
   function updateGround(dt) {
     let burning = 0;
+    { let own = 0; for (const it of groundItems) if (it.liveTap && it.lit && !it.done) own++; ownShare = Math.min(Q().maxStars, Math.max(160, 110 * own)); }
     for (let i = groundItems.length - 1; i >= 0; i--) {
       const it = groundItems[i], def = ITEMS[it.type];
       if (it.done) { it.gone += dt; if (it.gone >= (def.keep ?? 0.7)) groundItems.splice(i, 1); continue; }
@@ -14187,8 +16026,8 @@
         continue;
       }
       burning++;
-      runningGroundEffect = it.swept ? 'swept' : true;
-      try { atDepth(it, () => def.run(it, it.t, dt)); } finally { runningGroundEffect = false; }
+      runningGroundEffect = it.swept ? 'swept' : true; ownGround = !!it.liveTap;
+      try { atDepth(it, () => def.run(it, it.t, dt)); } finally { runningGroundEffect = false; ownGround = false; }
       if (it.t >= it.dur) it.done = true;
     }
     if (burning >= 5) achieve('festival');
@@ -15012,25 +16851,26 @@
   // A 3D world's forecourt is roomier, so it takes more where the phone has particles to spare.
   // Mega Burst (Premium or the Diwali Pass): up to 20, or 12 on a lower-end phone or a 3D show cut back for one,
   // so a bigger row never costs smoothness.
-  const MEGA = 20;
+  const MEGA = 20, BURST_FREE = 8, BURST_LOW = 6; // (the Premium page states these three: premiumFacts)
   const megaBurst = () => premium.active;
   // A lower-end phone: 4 GB or less in the app, or one measured too slow for the middle tier. Measured from the device,
   // not the Detail setting (which starts at Low for everyone). Free players line up 6 there.
   const lowEndPhone = () => lowMemPhone || measuredTier === 0;
   const burstMax = () => {
-    const free = lowEndPhone() ? 6 : w3dShown() && Q().maxStars >= 300 ? 12 : 8;
+    const free = lowEndPhone() ? BURST_LOW : w3dShown() && Q().maxStars >= 300 ? 12 : BURST_FREE;
     if (!megaBurst()) return free;
     return !lowEndPhone() && !lite3d ? MEGA : 12;
   };
-  // At the cap: a free player hears what Premium allows (no sheet opens over their show).
-  const burstFull = () => (megaBurst() ? toast(`Up to ${burstMax()} crackers at once. Tap Burst all!`, 3500)
+  // At the cap: a free player hears what Premium allows (no sheet opens over their show; on install day, the cap alone).
+  const burstFull = () => (megaBurst() || installDay() ? toast(`Up to ${burstMax()} crackers at once. Tap Burst all!`, 3500)
     : toast(`Up to ${burstMax()} crackers at once. 👑 Premium lights up to ${MEGA}! Tap to see`, 4000, 'premium'));
   // Upsells for free players: a tappable toast (it opens Premium) at a natural break, never a sheet over play. At most one
   // a minute and 8 a session, none while recording, in Live Sky or a card show, so a family's evening isn't nagged.
   const UPSELL_GAP = 60000, UPSELL_MAX = 8;
   let upsellAt = -1e9, upsells = 0;
   function upsell(msg) {
-    if (premium.active || nativeRecording === 'recording' || live.on || mode !== 'play' || upsells >= UPSELL_MAX) return false;
+    if (premium.active || installDay() || nativeRecording === 'recording' || live.on || mode !== 'play' || upsells >= UPSELL_MAX) return false; // (none on install day)
+    if (skyBusy()) return false; // the player is tapping the sky: a toast that opens Premium would sit under the finger
     const now = performance.now();
     if (now - upsellAt < UPSELL_GAP) return false;
     upsellAt = now; upsells++;
@@ -15038,13 +16878,14 @@
     return true;
   }
   // After a free player's show: what Premium adds to what they just did, then the other perks in turn.
-  const UPSELL_PERKS = ['Premium: every cracker and shell, any time', 'Premium: clean videos without our mark',
-    'Premium: 3D landmarks and AR crackers on your street', 'Premium: all 36 Live Sky shows, all night'];
+  // (each a function: the last one's number of shows is read from the list when it is said)
+  const UPSELL_PERKS = [() => 'Premium: every cracker and shell, any time', () => 'Premium: clean videos without our mark',
+    () => 'Premium: 3D landmarks and AR crackers on your street', () => say('Premium: all {0} Live Sky shows, all night', premiumFacts().shows)];
   let perkAt = 0;
   function upsellAfterShow(s) {
     const pass = passOnSale(), showPass = !!pass && !s.multi && !!(perkAt % 2);
     const msg = s.multi ? `Premium bursts up to ${MEGA} crackers at once`
-      : showPass ? `Celebration Pass ${pass.price}: all of Premium until 15 Nov` : UPSELL_PERKS[perkAt % UPSELL_PERKS.length];
+      : showPass ? `Celebration Pass ${pass.price}: all of Premium until 15 Nov` : UPSELL_PERKS[perkAt % UPSELL_PERKS.length]();
     if (upsell(msg)) perkAt++;
   }
   // A free player's 6th cracker on the street: what Premium allows (the limit itself stays 8, 6 on a smaller phone).
@@ -15068,7 +16909,6 @@
   }
   // Premium from the store, or a device that entered the old reviewer code.
   const burstEntitled = () => true; // Burst all, AR and multi-place are free for everyone
-  const tapSkyEntitled = () => premium.active; // Tap Sky is Premium
   const waitingItems = () => groundItems.filter((it) => !it.armed && !it.done);
   // Crackers that burn more than 10 s (a Hazaar ladi): one waits on the street at a time, so a Burst all stays short.
   const longWaiting = (type) => ITEMS[type].dur > 10 && waitingItems().some((it) => ITEMS[it.type].dur > 10);
@@ -15163,33 +17003,47 @@
     window.addEventListener('pointermove', move, { passive: false });
     window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   }
-  // Premium "Tap sky": every tap fires a fast shell that bursts where you touched, for a relaxed show. No points are
-  // earned. Shells in flight are capped (fewer on the low tier) so a weak phone never floods with particles.
-  let tapSky = false;
-  try { tapSky = localStorage.getItem('luts:tapsky') === '1'; } catch (e) { /* ignore */ }
-  const tapSkyOn = () => tapSky && tapSkyEntitled() && mode === 'play' && playMode === 'sky' && !rush.on && launch.state === 'READY';
+  // Tap sky: every tap fires a fast shell that bursts where you touched, for a relaxed show. Free for everyone, and on
+  // until the player switches it off (luts:tapsky '0'). A tap spends nothing and uses no shot and no free try, and it
+  // earns no launch points (those come from Fire). It does count as a cracker lit, as one from Fire or the sparkler
+  // does: toward the day's goal and festival challenge, the First spark badge and the combo. Shells in flight are capped
+  // (fewer on the low tier) so a weak phone never floods with particles. Not in a Rush (its own taps) or in Live Sky (a
+  // show is watched, not fired).
+  const tapSkyOn = () => tapSky && mode === 'play' && playMode === 'sky' && !rush.on && !live.on && launch.state === 'READY';
+  // The shell a tap fires. With Premium, the chosen one. Without, always a free one: the chosen shell when it is free,
+  // Random in place of a gem or Premium shell (as in a Rush). So a tap never spends gems, never takes a free try or a
+  // shot, and never opens a shop, whatever is chosen and whatever the balance: the special shells are lit on purpose,
+  // with Fire or the sparkler, at their price.
+  const tapShell = () => (!premium.active && (PREMIUM_SHELLS.has(settings.shell) || SHELL_GEM_COST[settings.shell]) ? 'random' : settings.shell);
   function tapFire(x, y) {
+    tapAt = performance.now(); // (a tap over the cap fires nothing, but the finger is on the sky all the same: skyBusy)
     if (shells.length >= (Q().maxStars < 300 ? 3 : 6)) return;
-    // Each tap is a launch of the chosen shell, so it costs that shell's gems like Fire does.
-    const sel = selection(), cost = gemCost(sel);
-    if (cost > gems()) { openGems({ cost, label: sel.label }); return; }
-    if (!useShot('sky', settings.shell)) return;
-    spendGems(cost);
-    festLaunched([settings.shell]);
+    const pick = tapShell();
+    tapSpell++;
+    festLaunched([pick]);
+    // A cracker lit, as lightItem counts one: the day's goal (Light 20 crackers) and the First spark badge. The shell is
+    // not added to `tried` (the kinds of crackers lit, shown on the Premium sheet and counted for a badge).
+    if (window.LUTSGoals) LUTSGoals.tick('launch'); achieve('first');
+    firstTapFire();
     el.hint.classList.add('gone');
     const [dx, dy] = layerShift(VIEW_DEPTH.fx);
     const tx = x - dx, ty = clamp(y - dy, H * 0.08, H * 0.72);
     // Each shell leaves from the tube waiting on the ground.
     const tube = groundItems.find((it) => it.launcher), tip = tube && tipPos(tube);
     const [sx, sy] = tip && tip[1] > ty + 40 ? tip : [undefined, undefined]; // (a tap right by the tube flies from below)
-    launchShell({ x: tx, y: ty, sx, sy, type: playerType(settings.shell), user: true, exact: true, fast: 1.5, tap: true, an: w3dShown() ? anchorAt(tx, ty, 150) : undefined });
+    launchShell({ x: tx, y: ty, sx, sy, type: playerType(pick), user: true, exact: true, fast: 1.5, tap: true, an: w3dShown() ? anchorAt(tx, ty, 150) : undefined });
+  }
+  // The first tap that fires, once per install, in Analytics: how many players find that a tap lights the sky.
+  function firstTapFire() {
+    try { if (localStorage.getItem('luts:first:tapfire')) return; localStorage.setItem('luts:first:tapfire', '1'); } catch (e) { return; }
+    track('first_moment', { what: 'tap_fire' });
   }
   const tapSkyBtn = $('#btnTapSky');
   tapSkyBtn.addEventListener('click', () => {
-    if (!tapSkyEntitled()) { openPremium(); return; }
     tapSky = !tapSky;
     try { localStorage.setItem('luts:tapsky', tapSky ? '1' : '0'); } catch (e) { /* ignore */ }
     toast(tapSky ? 'Tap anywhere in the sky to fire' : 'Tap sky off');
+    el.hint.textContent = hintFor(playMode); // (how Sky is lit just changed)
     syncBurstAll();
   });
   const burstAllBtn = $('#btnBurstAll'), fillBtn = $('#btnFillStreet');
@@ -15201,10 +17055,8 @@
     $('#burstAllLabel').textContent = paid && n > 1 ? `Burst all · ${n}` : 'Burst all';
     burstAllBtn.disabled = busy || (paid && n < 2);
     $('#btnAR').classList.toggle('locked', !premium.active); // AR is Premium
-    const sky = tapSkyEntitled();
-    tapSkyBtn.classList.toggle('locked', !sky);
-    tapSkyBtn.setAttribute('aria-pressed', String(sky && tapSky));
-    $('#tapSkyLabel').textContent = sky && tapSky ? 'Tap sky: on' : 'Tap sky';
+    tapSkyBtn.setAttribute('aria-pressed', String(tapSky));
+    $('#tapSkyLabel').textContent = tapSky ? 'Tap sky: on' : 'Tap sky';
     tapSkyBtn.hidden = mode !== 'play' || rush.on || playMode !== 'sky';
     tapSkyBtn.disabled = launch.state !== 'READY';
     burstAllBtn.title = paid ? 'Light every cracker on the street together' : 'Premium: light many crackers together';
@@ -15310,38 +17162,52 @@
 
   // ---------- Cracker loader ----------
   // The bar under the street shows the crackers the player loaded, not all of them; one screen (#loadModal) lists every
-  // sky and ground cracker as thumbnails. Sky and Ground are a bar each, with slots of their own:
-  //  - slots 1 and 2 are free for everyone;
-  //  - slots 3 to 8 open once and for good with gems (SLOT_GEMS, by bar);
-  //  - Premium (the Diwali Pass too) opens every slot. Its crackers rest past the open slots when it lapses, and come back
-  //    with it; the slots bought with gems stay.
+  // sky and ground cracker as thumbnails. Sky and Ground are a bar each, with 8 slots of their own (MAX_SLOTS), all open
+  // for everyone, for good: no slot is sold. Premium (the Diwali Pass too) has no limit; its crackers rest past the 8th
+  // slot when it lapses, and come back with it.
   // A slot holds any cracker: loading one costs nothing, and a cracker's own rule (free, gems a launch, a free try or
-  // Premium) still applies when it is lit. A player from before the loader keeps the whole bar and every slot.
-  // luts:rack = { sky: [ids], ground: [ids], bought: { sky: n, ground: n }, classic, full (classic, never changed: new
-  // crackers join), crowned (Premium's crackers were loaded for them once) }
-  const RACK_KEY = 'luts:rack', FREE_SLOTS = 2, MAX_SLOTS = 8, SLOT_GEMS = [10, 15, 20, 30, 40, 60];
+  // Premium) still applies when it is lit. A player from before the loader keeps the whole bar, without a limit.
+  // luts:rack = { sky: [ids], ground: [ids], classic, full (classic, never changed: new crackers join), crowned
+  // (Premium's crackers were loaded for them once), topped (the old two-slot bar was filled up once), bought (slots
+  // opened with gems when they were sold: read by nothing now, kept as it was) }
+  const RACK_KEY = 'luts:rack', MAX_SLOTS = 8, TOP_UP = 5;
   const RACK_ORDER = { sky: DOCK_ORDER, ground: ITEM_ORDER };
-  const RACK_STARTER = { sky: ['random', 'peony'], ground: ['flowerpot', 'anar'] };
+  // A new player's bar: crackers that are free to light, every one, so nothing in the first bar asks for gems.
+  const RACK_STARTER = { sky: ['random', 'peony', 'chrysanthemum', 'ring', 'strobe'], ground: ['flowerpot', 'anar', 'notes', 'pencil', 'bijili', 'kuruvi'] };
   const SIDES = ['sky', 'ground'];
   rack = (() => {
     let r = null;
     try { r = JSON.parse(localStorage.getItem(RACK_KEY) || 'null'); } catch (e) { /* storage unavailable */ }
-    if (!r || typeof r !== 'object') r = returning ? { classic: true, full: true } : {};
-    r.bought = r.bought && typeof r.bought === 'object' ? r.bought : {};
+    const kept = !!r && typeof r === 'object'; // a bar saved by an earlier start
+    if (!kept) r = returning ? { classic: true, full: true } : {};
     for (const side of SIDES) {
       r[side] = r.full ? [...RACK_ORDER[side]] : [...new Set(Array.isArray(r[side]) ? r[side] : [])].filter((id) => RACK_ORDER[side].includes(id));
       if (!r[side].length) r[side] = [...RACK_STARTER[side]];
-      r.bought[side] = Math.min(Math.max(0, Math.floor(+r.bought[side]) || 0), SLOT_GEMS.length);
     }
+    // Once, for a player whose bar had two slots: each side is filled up to five with free crackers they don't have
+    // yet, after their own, so nothing they placed moves or leaves. (A whole bar from before the loader needs none.)
+    // A player whose Premium or pass has lapsed (crowned) has Premium's crackers saved after their own: their own were
+    // the two free slots and any they bought, the rest were resting out of sight. The free crackers go in right after
+    // their own, ahead of the resting ones, or the six new slots would fill with crackers they can no longer light.
+    // While Premium is on, the bar has no limit and is left as it is: the top-up waits for the first start without it.
+    if (!r.topped && !r.classic && !premium.active) {
+      for (const side of SIDES) {
+        const slots = 2 + Math.min(6, Math.max(0, Math.floor(+(r.bought && r.bought[side])) || 0)); // (what was open when slots were sold)
+        const own = r.crowned ? r[side].slice(0, slots) : r[side];
+        const mine = [...own];
+        for (const id of RACK_STARTER[side]) if (mine.length < TOP_UP && !mine.includes(id)) mine.push(id);
+        r[side] = [...mine, ...r[side].slice(own.length).filter((id) => !mine.includes(id))];
+      }
+    }
+    if (!kept || !premium.active) r.topped = true;
     return r;
   })();
   // (full: the lists aren't kept, so a build's new crackers join a whole bar.)
-  const saveRack = () => { try { localStorage.setItem(RACK_KEY, JSON.stringify(rack.full ? { classic: true, full: true, bought: rack.bought, crowned: rack.crowned } : rack)); } catch (e) { /* storage unavailable */ } };
+  const saveRack = () => { try { localStorage.setItem(RACK_KEY, JSON.stringify(rack.full ? { classic: true, full: true, topped: true, bought: rack.bought, crowned: rack.crowned } : rack)); } catch (e) { /* storage unavailable */ } };
   saveRack(); // written now, so the next launch knows this player's rack from one from before the loader
-  const rackOpen = (side) => (rack.classic || premium.active ? Infinity : FREE_SLOTS + rack.bought[side]);
+  const rackOpen = (side) => (rack.classic || premium.active ? Infinity : MAX_SLOTS);
   const rackShown = (side) => rack[side].slice(0, rackOpen(side));
   const barShells = () => rackShown('sky');
-  const slotPrice = (side) => (rack.classic || premium.active ? 0 : SLOT_GEMS[rack.bought[side]] || 0);
   const rackActive = (side) => (side === 'sky' ? settings.shell : settings.item);
   const rackList = (side) => (side === 'sky' ? shellList : groundList);
   const rackChip = (side, id) => rackList(side).querySelector(side === 'sky' ? `[data-shell="${id}"]` : `[data-item="${id}"]`);
@@ -15352,7 +17218,7 @@
     if (!rack.full) { rack.sky.push(...[...PREMIUM_SHELLS].filter((id) => !rack.sky.includes(id))); rack.ground.push(...PREMIUM_FIRST.filter((id) => !rack.ground.includes(id))); }
     saveRack();
   }
-  // The tiles at the bar's ends: Load opens the screen, an empty slot too, and the next slot to buy shows what it costs.
+  // The tiles at the bar's ends: Load opens the screen, and so does Add while a slot is empty.
   const rackTiles = {};
   for (const side of SIDES) {
     const tile = (cls, html) => {
@@ -15370,7 +17236,6 @@
       ends,
       load: tile('rack-load', '<span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8h16v11H4zM4 8l2.5-4h11L20 8M12 11v5M9.5 13.5h5"/></svg></span><span>Load</span>'),
       add: tile('rack-add', '<span class="ico" aria-hidden="true">+</span><span>Add</span>'),
-      lock: tile('rack-lock', '<span class="ico" aria-hidden="true">🔒</span><span></span><em class="chip-gem"></em>'),
     };
     ends.append(rackTiles[side].load, reload);
     rackList(side).prepend(ends);
@@ -15383,20 +17248,15 @@
     crownRack();
     for (const side of SIDES) {
       const list = rackList(side), active = rackActive(side), loaded = rackShown(side), shown = loaded.includes(active) || !rackChip(side, active) ? loaded : [active, ...loaded];
-      const room = loaded.length < Math.min(rackOpen(side), RACK_ORDER[side].length), price = slotPrice(side), t = rackTiles[side];
-      const key = [shown.join(), room, price].join('|');
+      const room = loaded.length < Math.min(rackOpen(side), RACK_ORDER[side].length), t = rackTiles[side];
+      const key = [shown.join(), room].join('|');
       if (key === barKeys[side]) continue;
       barKeys[side] = key;
       for (const c of list.querySelectorAll('.shell-chip')) c.hidden = true;
       const row = [t.ends];
       for (const id of shown) { const c = rackChip(side, id); c.hidden = false; c.classList.toggle('rack-guest', !loaded.includes(id)); row.push(c); }
       if (room) row.push(t.add);
-      if (price) {
-        t.lock.children[1].textContent = inLang('Slot {0}').replace('{0}', FREE_SLOTS + rack.bought[side] + 1);
-        t.lock.children[2].textContent = `💎${price}`;
-        row.push(t.lock);
-      } else t.lock.remove();
-      if (!room) t.add.remove();
+      else t.add.remove();
       list.prepend(...row); // the hidden chips stay after them
     }
     syncShots();
@@ -15470,13 +17330,12 @@
     img.addEventListener('error', () => { img.src = drawn(); }, { once: true });
     img.src = chip.querySelector('img').src || drawn();
   };
-  let loadBack = false; // the screen waits under the gem or free-try sheet it opened
-  let loadWant = null; // the cracker tapped into a full bar: it goes in once a slot opens
+  let loadBack = false; // the screen waits under the free-try sheet it opened
   let loadPicked = {}; // the last cracker loaded on this visit, by bar (it's the one chosen on the way out)
   let loadDropped = new Set();
   function openLoader(side) {
     if (launch.state !== 'READY') return;
-    loadWant = null; loadPicked = {}; loadDropped = new Set();
+    loadPicked = {}; loadDropped = new Set();
     buildLoader();
     setLoadFilter('all');
     showOffer();
@@ -15514,7 +17373,7 @@
     const prem = premium.active;
     $('#loadLine').textContent = prem ? 'Every slot is open and every cracker is free.'
       : rack.classic ? 'All your crackers stay. Take out any you don’t want in your bar.'
-        : 'Two slots are free in each bar. 💎 is the price of a launch, 👑 is Premium.';
+        : 'Each bar holds 8 crackers. 💎 is the price of a launch, 👑 is Premium.';
     for (const sec of loadGrid.children) {
       const side = sec.dataset.side, loaded = new Set(rackShown(side));
       for (const b of sec.querySelectorAll('.load-tile')) {
@@ -15545,50 +17404,17 @@
         b.addEventListener('click', () => dropCracker(side, id));
         slots.append(b);
       }
-      if (open !== Infinity) {
-        for (let n = shown.length; n < open; n++) { const e = document.createElement('span'); e.className = 'load-slot empty'; e.textContent = '+'; slots.append(e); }
-        for (let n = open; n < MAX_SLOTS; n++) {
-          const b = document.createElement('button');
-          b.type = 'button'; b.className = 'load-slot shut';
-          const cost = n === open ? slotPrice(side) : 0;
-          b.disabled = !cost;
-          b.innerHTML = '<span aria-hidden="true">🔒</span><small></small>';
-          b.lastChild.textContent = cost ? `💎${cost}` : '';
-          b.setAttribute('aria-label', inLang('Slot {0}').replace('{0}', n + 1));
-          if (cost) b.addEventListener('click', () => showOffer(side));
-          slots.append(b);
-        }
-      }
+      if (open !== Infinity) for (let n = shown.length; n < open; n++) { const e = document.createElement('span'); e.className = 'load-slot empty'; e.textContent = '+'; slots.append(e); }
       row.append(head, slots);
       tray.append(row);
       slots.scrollLeft = scrolled[SIDES.indexOf(side)] || 0;
     }
   }
-  // The offer under the tray: a slot's price and Premium, when the player tapped a shut slot or filled a bar.
-  let offerSide = null;
-  function showOffer(side, full) {
-    offerSide = side || null;
-    const box = $('#loadOffer');
-    box.hidden = !side;
-    if (!side) return;
-    const cost = slotPrice(side), n = FREE_SLOTS + rack.bought[side] + 1, bar = side === 'sky' ? 'Sky' : 'Ground';
-    $('#loadOfferLine').textContent = inLang(full ? '{0} bar is full. Take one out or open a slot.' : 'Open a slot in your {0} bar for good?').replace('{0}', inLang(bar));
-    if (full && !cost) $('#loadOfferLine').textContent = inLang('{0} bar is full. Take one out, or go Premium for every slot.').replace('{0}', inLang(bar));
-    const buy = $('#btnLoadSlot');
-    buy.hidden = !cost;
-    buy.textContent = cost ? `${inLang('Slot {0}').replace('{0}', n)} · 💎${cost}` : '';
-  }
-  function openSlot() {
-    const side = offerSide, cost = side && slotPrice(side);
-    if (!cost) return;
-    const n = FREE_SLOTS + rack.bought[side] + 1;
-    if (cost > gems()) { loadBack = true; openGems({ cost, label: inLang('Slot {0}').replace('{0}', n) }); return; }
-    spendGems(cost, 'slot');
-    rack.bought[side]++;
-    track('slot_open', { bar: side, slot: n, gems: cost });
-    if (loadWant && loadWant.side === side) { insertCracker(side, loadWant.id); loadWant = null; }
-    saveRack(); syncBar(); showOffer(); paintLoader();
-    toast(inLang('Slot {0} is open').replace('{0}', n));
+  // The line under the tray when the player taps a ninth cracker into a full bar: take one out. Nothing is sold here:
+  // every slot is open for everyone, and slots are not among the things Premium is sold for.
+  function showOffer(side) {
+    $('#loadOffer').hidden = !side;
+    if (side) $('#loadOfferLine').textContent = inLang('{0} bar is full. Take one out to load another.').replace('{0}', inLang(side === 'sky' ? 'Sky' : 'Ground'));
   }
   function insertCracker(side, id) {
     if (rack.full) rack.full = false;
@@ -15609,8 +17435,7 @@
     if (rackShown(side).includes(id)) { dropCracker(side, id); return; }
     const key = rackTryKey(side, id);
     if (rackTier(side, id) === 'premium' && itemLocked(key)) { loadBack = true; offerTry(key); return; }
-    if (rackShown(side).length >= rackOpen(side)) { loadWant = { side, id }; showOffer(side, true); return; }
-    loadWant = null;
+    if (rackShown(side).length >= rackOpen(side)) { showOffer(side); return; }
     insertCracker(side, id);
     saveRack(); syncBar(); showOffer(); paintLoader();
   }
@@ -15640,12 +17465,10 @@
     }
     syncBar();
   }
-  function releaseLoader() { loadBack = false; loadWant = null; loadGrid.textContent = ''; $('#loadTray').textContent = ''; showOffer(); }
+  function releaseLoader() { loadBack = false; loadGrid.textContent = ''; $('#loadTray').textContent = ''; showOffer(); }
   $('#loadBack').addEventListener('click', () => closeSheet(loadModal));
   $('#btnLoadDone').addEventListener('click', () => closeSheet(loadModal));
   $('#btnLoadClear').addEventListener('click', clearRack);
-  $('#btnLoadSlot').addEventListener('click', openSlot);
-  $('#btnLoadPremium').addEventListener('click', () => openPremium({ slots: true }));
   window.addEventListener('luts:premium-changed', () => { syncBar(); if (!loadModal.hidden) { showOffer(); paintLoader(); } });
   for (const side of SIDES) {
     for (const c of rackList(side).querySelectorAll('.shell-chip')) {
@@ -15744,6 +17567,7 @@
     if (penRaf) { cancelAnimationFrame(penRaf); flushPen(); }
     penPts = null; penSparkDue = 0;
     pen = null; Sound.sparklerStop(); syncDrawingAction();
+    if (strokes.length > 1) nameShareHint(); // (after Put your name in the sky: where Share is, once)
   }
   let sparkTool = 'pen', eraser = null, strokesDirty = false;
   function sparkDown(x, y) {
@@ -16186,7 +18010,11 @@
   }
   el.toast.addEventListener('click', () => {
     if (!el.toast.dataset.badge || !el.toast.classList.contains('show')) return;
-    if (el.toast.dataset.badge === 'premium') { el.toast.classList.remove('show'); openPremium({ toast: true }); return; } // an upsell: tap to see Premium
+    // The toast sits over the sky where taps fire: a tap that lands on it within 1.5 s of a sky tap was meant for the
+    // sky, so it opens nothing (no Premium sheet, no share). A tap after a pause is the player's own choice and works.
+    if (performance.now() - tapAt < 1500) return;
+    if (el.toast.dataset.badge === 'premium') { el.toast.classList.remove('show'); offerTap('toast'); openPremium({ toast: true }); return; } // an upsell: tap to see Premium
+    if (el.toast.dataset.badge.startsWith('clean:')) { const what = el.toast.dataset.badge.slice(6); el.toast.classList.remove('show'); offerTap(`clean_${what}`); openPremium({ clean: true, moment: true }); return; } // the clean line
     shareBadge(el.toast.dataset.badge);
   });
   function renderAch() {
@@ -16489,26 +18317,8 @@
   };
 
   // ---------- Remote switches (config.json on the web site) and one limit for every unprompted sheet ----------
-  // So a prompt that annoys players in Diwali week can be turned down without a release. The game starts with the
-  // built-in values, then the last copy fetched, and fetches a fresh copy for the next start; a failed fetch changes nothing.
-  const CFG_KEY = 'luts:config', CFG_URL = 'https://stalinpusparaj.github.io/light-up-the-skies/config.json';
-  const CFG_DEFAULTS = {
-    premiumAfterShows: 3, premiumMax: 10, // the first automatic Premium sheet, and how many in all
-    notifyAsk: true,
-    promptsPerSession: 1, promptsPerDay: 2, promptQuietSecs: 90,
-  };
-  function readConfig(raw) {
-    const c = { ...CFG_DEFAULTS };
-    if (raw && typeof raw === 'object') for (const k of Object.keys(CFG_DEFAULTS)) if (typeof raw[k] === typeof CFG_DEFAULTS[k]) c[k] = raw[k];
-    return c;
-  }
-  let CFG = CFG_DEFAULTS;
-  try { CFG = readConfig(JSON.parse(localStorage.getItem(CFG_KEY) || 'null')); } catch (e) { CFG = { ...CFG_DEFAULTS }; }
-  {
-    fetch(CFG_URL, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((raw) => {
-      if (raw && typeof raw === 'object') { try { localStorage.setItem(CFG_KEY, JSON.stringify(raw)); } catch (e) { /* storage unavailable */ } }
-    }).catch(() => { /* offline: keep what we have */ });
-  }
+  // (The switches themselves, CFG, are read near the top of this file: the phone's reminders ask for one of them
+  // while the page is still loading, before this line is reached.)
   // Unprompted sheets (Premium after a show, the rating ask): one a session, two a day, none in the first 90 seconds.
   const PROMPT_KEY = 'luts:prompts', bootAt = Date.now();
   let promptsThisSession = 0;
@@ -16540,19 +18350,22 @@
     st.shows = (st.shows || 0) + 1;
     // A day-2 return (or a finished festival challenge) after a few shows; never in the session Premium was shown.
     const due = st.shows >= 3 && (now - st.first >= DAY || ratePending) && now - (st.asked || 0) >= 30 * DAY && !premiumShownThisSession && mayPrompt();
-    const calm = mode === 'play' && launch.state === 'READY' && !arOn && !roomAr && !rush.on && !document.hidden && nativeRecording === 'idle';
+    const calm = mode === 'play' && launch.state === 'READY' && !arOn && !roomAr && !rush.on && !document.hidden && nativeRecording === 'idle'
+      && !skyBusy(); // (not while the sky is being tapped: Play's sheet would open under the finger; the show still counts)
     const native = window.LUTSNative;
     if (due && calm && native && typeof native.service === 'function') {
       st.asked = now; ratePending = false; countPrompt();
       native.service('review').catch(() => { /* Play declined to show it: try again next month */ });
     }
     try { localStorage.setItem(RATE_KEY, JSON.stringify(st)); } catch (e) { /* storage unavailable */ }
+    recapTurn(now - 1500); // (Your 2026 Sky: the count as it stands, while the show ended in 2026; every caller waits 1.5 s)
   }
   // A free player's happy moment, a show just ended: Premium, after the 3rd show ever (config.json), then at most every other day
   // (daily in Diwali week) on the 3rd show of a day, 10 times in all. Never over a sheet or the rating ask.
   const PM_KEY = 'luts:pmoment';
   function showEndedForPremium() {
-    if (premium.active || !nativeApp) return;
+    if (premium.active || !nativeApp || installDay()) return; // (install day: not offered, and not counted as a show toward it)
+    if (live.on) return; // a Live Sky show (Tonight's show too) is never one of "the 3rd show", and never ends on this page
     let st = {};
     try { st = JSON.parse(localStorage.getItem(PM_KEY) || '{}') || {}; } catch (e) { return; }
     const now = Date.now(), today = dayKey();
@@ -16562,8 +18375,10 @@
     try { rated = (JSON.parse(localStorage.getItem(RATE_KEY) || '{}') || {}).asked || 0; } catch (e) { /* ignore */ }
     const due = (st.n || 0) < CFG.premiumMax && (st.last ? now - st.last >= (festToday() ? DAY : 2 * DAY) - 36e5 && st.today >= 3 : st.shows >= CFG.premiumAfterShows) && mayPrompt();
     const calm = mode === 'play' && launch.state === 'READY' && now - rated > 60000 && nativeRecording === 'idle'
-      && !arOn && !roomAr && !rush.on && !document.hidden && premiumPanel.hidden && sheets.every((s) => s.hidden);
-    if (due && calm) { st.last = now; st.n = (st.n || 0) + 1; countPrompt(); premiumShownThisSession = true; openPremium({ moment: true, auto: true }); }
+      && !arOn && !roomAr && !rush.on && !document.hidden && premiumPanel.hidden && sheets.every((s) => s.hidden)
+      && !skyBusy(); // (never under a finger that is tapping the sky: it waits for another show's end)
+    // (autoPremiumOk: no other automatic Premium page today, and nothing it would open over; it waits for another show's end)
+    if (due && calm && autoPremiumOk()) { st.last = now; st.n = (st.n || 0) + 1; countPrompt(); premiumShownThisSession = true; openPremium({ moment: true, auto: true }); }
     try { localStorage.setItem(PM_KEY, JSON.stringify(st)); } catch (e) { /* storage unavailable */ }
   }
 
@@ -17140,6 +18955,7 @@
     manage: { android: 'https://play.google.com/store/account/subscriptions?package=com.stalinpusparaj.lightuptheskies', ios: 'https://apps.apple.com/account/subscriptions' },
   };
   $('#premiumPlay').addEventListener('click', () => webFunnel('get_app')); // (the website's paywall: Get it on Google Play)
+  if ($('#setUsagePolicy')) $('#setUsagePolicy').href = `${PREMIUM_LINKS.privacy}#analytics`; // Settings → Privacy: what the statistics are
   const PLAN_NAMES = { annual: 'Yearly', monthly: 'Monthly', lifetime: 'Lifetime', other: 'Premium' };
   const premiumPanel = $('#premiumPanel'), premiumPlans = $('#premiumPlans');
   const nativeApp = window.LUTSNative;
@@ -17169,6 +18985,44 @@
     return `${start} Renews automatically until cancelled. Cancel anytime in your ${storeAccount()} settings, at least 24 hours before the renewal date.`;
   }
 
+  // ---------- Premium's own numbers ----------
+  // Every number the Premium page, the Live Sky cards, the lock sheet and the Premium toasts state, read from the list
+  // or the rule that decides it, so adding a show or a cracker never leaves a sentence wrong. (The puzzles, Magic
+  // Spirals and Public Wishes keep theirs in their own files; a page without one of them says nothing about it.)
+  const REAL_PLACES = WORLDS.filter((w) => w.image && !w.made && !w.global); // the landmarks: real places (not Golden Manor, not Harbour City)
+  function premiumFacts() {
+    const dp = (window.DiyaPath && DiyaPath.facts) || {}, SG = window.SkyGears || {}, PW = window.LUTSWishes || {};
+    // The shows a free player always has in the list today: Endless Sky's first minute, the open one-minute shows, and
+    // in their weeks the New Year countdown and the Midnight Wave. The page names Tonight's show apart, so on a day when
+    // Tonight's show is one of these it is not counted twice (a TV has no Tonight's show: there all of them count).
+    const tv = document.documentElement.classList.contains('tv'), tonight = tv ? '' : tonightShow().id;
+    const open = [...LIVE_FREE_SHOWS].filter((id) => id !== tonight && (id === COUNTDOWN_SHOW.id ? !!countdownYear() : id === WAVE_SHOW.id ? waveSoon() : LIVE_SHOWS.some((x) => x.id === id)));
+    // Each puzzle game's Premium chapters let a free player into their first levels (taster), so those are free too.
+    const freeLevels = (dp.free || 0) + (dp.taster || 0);
+    return {
+      shows: LIVE_SHOWS.length, showsOpen: open.length, showGems: LIVE_SHOW_GEMS, allShowGems: LIVE_ALL_GEMS, preview: LIVE_FREE,
+      liveCrackers: LIVE_CRACKERS.length, liveCrackerGems: SHELL_GEM_COST[LIVE_CRACKERS[0][0]],
+      premiumItems: PREMIUM_ITEMS.size, premiumShells: PREMIUM_SHELLS.size, crackers: ITEM_ORDER.length,
+      landmarks: REAL_PLACES.length, landmarks3d: REAL_PLACES.filter((w) => SCENES_3D[w.id]).length,
+      levels: dp.levels || 0, freeLevels, moreLevels: (dp.levels || 0) - freeLevels, taster: dp.taster || 0, hints: dp.hints || 0, archive: dp.archive || 0, scenes: dp.scenes || 0,
+      wishFree: PW.FREE_A_DAY || 0, wishMax: PW.PREMIUM_A_DAY || 0, slots: SG.MAX_SLOTS || 0, freeSlots: SG.FREE_SLOTS || 0,
+      mega: MEGA, burstFree: BURST_FREE, burstLow: BURST_LOW, rack: MAX_SLOTS, reasons: PAGES_MAX, reasonsFree: PAGES_FREE,
+      graceFree: GRACE_FREE, gracePremium: GRACE_PREMIUM,
+    };
+  }
+  // A sentence with a number in it: translated first, then the number written the player's way (numFmt), so the
+  // translations hold when a count changes ("All {0} light shows, all night").
+  const say = (text, ...vals) => vals.reduce((t, v, i) => t.split(`{${i}}`).join(typeof v === 'number' ? numFmt(v) : String(v)), inLang(text));
+  // The page's own sentences with a number (index.html: data-say holds the sentence, data-facts the numbers' names).
+  function sayAll(root = document) {
+    const F = premiumFacts();
+    for (const n of root.querySelectorAll('[data-say]')) n.textContent = say(n.dataset.say, ...(n.dataset.facts || '').split(',').filter(Boolean).map((k) => F[k]));
+  }
+  // Which quiet offer sells: counted when one is shown (once each showing, never on a repaint) and when it is tapped.
+  // where: toast, live_end, live_gate, live_lock, clean_card, clean_photo, clean_video, clean_share, clean_wall.
+  function offerSeen(where) { track('premium_offer', { where, act: 'seen' }); }
+  function offerTap(where) { track('premium_offer', { where, act: 'tap' }); }
+
   function renderPaywall() {
     if (premiumPanel.hidden) return;
     const web = premium.status === 'web', busy = ['loading', 'purchasing', 'restoring'].includes(premium.status);
@@ -17177,27 +19031,34 @@
     // The headline speaks to what the player reached for; the rest of the sheet lists everything Premium adds.
     const tried = intent.tried && crackerName(intent.tried); // the Premium cracker or shell the player just lit for free
     const wanted = intent.sivakasi && crackerName(intent.sivakasi); // the one whose chip they tapped with no light left
-    let pitch = tried ? [`You just lit ${tried}`, 'Keep it, and every other cracker, free with Premium, with 1,000 levels in each puzzle game.']
-      : (intent.diwali || (intent.moment && festToday())) && festSeason().id === 'holiday' ? ['Celebrate the holidays with Premium', 'Every cracker free, every Live Sky show and 1,000 levels in each puzzle game, all through the holidays.']
-      : intent.diwali || (intent.moment && festToday()) ? ['Celebrate with Premium', 'Every cracker free and 1,000 levels in each puzzle game, all through the festival.']
-      : intent.live ? ['Every light show, all night', 'All 36 Live Sky shows with no time limit, 23 star-mine crackers free, and no mark on wallpapers.']
-      : intent.wishes ? ['Light up more names tonight', wishesIndia() ? 'Publish up to 10 wishes a day in Wishes of India, with every cracker free.' : 'Publish up to 10 wishes a day in Wishes of the World, with every cracker free.']
+    // (A sentence with a number is said with say(): its number is read from premiumFacts, never typed here.)
+    const F = premiumFacts();
+    // With nothing reached for, the four things most players want, in this order: every cracker free, every light show
+    // all night, photos and videos without the mark, every puzzle level.
+    const four = say('Every cracker free, every light show all night, clean photos and videos with no mark, and all {0} levels in each puzzle game.', F.levels);
+    let pitch = tried ? [`You just lit ${tried}`, say('Keep it, and every other cracker, free with Premium, with {0} levels in each puzzle game.', F.levels)]
+      // After a photo, a video, a card or a wallpaper that went out with the mark (the clean line): what Premium does to it.
+      : intent.clean ? ['Clean photos and videos', 'Premium saves your photos, videos, cards and wallpapers without our mark, and every cracker is free.']
+      : (intent.diwali || (intent.moment && festToday())) && festSeason().id === 'holiday' ? ['Celebrate the holidays with Premium', say('Every cracker free, every Live Sky show and {0} levels in each puzzle game, all through the holidays.', F.levels)]
+      : intent.diwali || (intent.moment && festToday()) ? ['Celebrate with Premium', say('Every cracker free and {0} levels in each puzzle game, all through the festival.', F.levels)]
+      : intent.live ? ['Every light show, all night', say('All {0} Live Sky shows with no time limit, {1} star-mine crackers free, and no mark on wallpapers.', F.shows, F.liveCrackers)]
+      : intent.wishes ? ['Light up more names tonight', say(wishesIndia() ? 'Publish up to {0} wishes a day in Wishes of India, with every cracker free.' : 'Publish up to {0} wishes a day in Wishes of the World, with every cracker free.', F.wishMax)]
       : intent.moment ? ['Loved that show?', 'Premium makes every cracker free and opens every puzzle level with unlimited hints.']
       : intent.hints ? ['Unlimited hints with Premium', 'Never get stuck in Diya Path or Rocket Rush, with every cracker free.']
-      : intent.levels ? ['Unlock 1,000 levels each in Diya Path and Rocket Rush', 'Every chapter of both puzzle games opens now, with every cracker free.']
+      : intent.levels ? [say('Unlock {0} levels each in Diya Path and Rocket Rush', F.levels), 'Every chapter of both puzzle games opens now, with every cracker free.']
         : intent.ar ? ['Fireworks in your room with AR', 'Point your camera and light crackers on your own floor and sky.']
-        : intent.view3d ? ['India’s landmarks in 3D', 'Walk the forecourt of all 15 landmarks in 3D and look around as the fireworks burst.']
-        : intent.countdown ? ['Every landmark and a drone finale with both names', 'Every cracker free, clean photos and videos, 3D landmarks, AR and 1,000 levels in each puzzle game.']
-        : intent.reasons ? ['Ten reasons on every card', 'Premium cards hold up to 10 reasons that turn through after the show.']
+        : intent.view3d ? ['India’s landmarks in 3D', say('Walk the forecourt of all {0} landmarks in 3D and look around as the fireworks burst.', F.landmarks3d)]
+        : intent.countdown ? ['Every landmark and a drone finale with both names', say('Every cracker free, clean photos and videos, 3D landmarks, AR and {0} levels in each puzzle game.', F.levels)]
+        : intent.reasons ? ['Ten reasons on every card', say('Premium cards hold up to {0} reasons that turn through after the show.', F.reasons)]
         : intent.scenes ? ['Sacred backgrounds for Diya Path', abroad() ? 'Play before glowing sacred backgrounds, temples and shrines.' : 'Play before Lakshmi, Ganesha, Balaji, the Golden Temple and more.']
         : intent.styles ? [abroad() ? 'Golden lamps and royal boards' : 'Golden diyas and royal boards', 'Premium dresses Diya Path in gold, with palace, river ghat and temple boards.']
         : intent.archive ? ['Play every past daily puzzle', 'Missed a day? Premium opens every past Daily Diya and Daily Rocket.']
           : wanted ? [`Light the ${wanted} with Premium`, 'Unlock this cracker and every other Premium cracker whenever you like.']
           : intent.gems ? ['Every cracker free with Premium', 'Finales, cakes and rocket combos need no gems, with unlimited puzzle hints.']
-            : festSeason().id === 'holiday' ? ['Make this New Year unforgettable', 'Every cracker free, every Live Sky show, clean photos and videos, 3D landmarks, AR and 1,000 levels in each puzzle game.']
-            : window.LUTSCountry && !LUTSCountry.india() ? ['Make every celebration unforgettable', 'Every cracker free, clean photos and videos, 3D landmarks, AR and 1,000 levels in each puzzle game.']
-            : ['Make this celebration unforgettable', 'Every cracker free, clean photos and videos, 3D landmarks, AR and 1,000 levels in each puzzle game.'];
-    if (tv) pitch = ['Every cracker. Every level.', 'Premium makes every cracker free and opens 1,000 levels each in Diya Path and Rocket Rush with unlimited hints.'];
+            : festSeason().id === 'holiday' ? ['Make this New Year unforgettable', four]
+            : window.LUTSCountry && !LUTSCountry.india() ? ['Make every celebration unforgettable', four]
+            : ['Make this celebration unforgettable', four];
+    if (tv) pitch = ['Every cracker. Every level.', say('Premium makes every cracker free and opens {0} levels each in Diya Path and Rocket Rush with unlimited hints.', F.levels)];
     const passLive = passOnSale();
     $('#premiumPass').hidden = !passLive;
     $('#premiumPass').disabled = gemStore.status === 'purchasing';
@@ -17211,8 +19072,11 @@
     if (premium.plans.length) { const yr = premium.plans.find((x) => x.kind === 'annual') || premium.plans[0]; funnelOnce(yr.trial ? 'paywall_trial' : yr.intro ? 'paywall_intro' : 'paywall_no_offer'); }
     $('#premiumTitle').textContent = pitch[0];
     $('#premiumSub').textContent = pitch[1];
+    sayAll(premiumPanel); // the chips and the lines under the plans that state a number
+    $('#premiumPlaces').textContent = REAL_PLACES.filter((w) => SCENES_3D[w.id]).map((w) => inLang(w.name)).join(' · '); // the 3D landmarks by name, from the list
     renderValue(intent, tv, web);
-    renderVs($('#premiumVs'), tv);
+    renderVs($('#premiumVs'));
+    renderCompare();
     document.querySelectorAll('#premiumPanel .premium-store').forEach((n) => { n.textContent = storeAccount(); });
     $('#premiumGet').hidden = !web;
     for (const node of [premiumPlans, $('#btnPremiumBuy'), $('#premiumTrust'), $('#premiumFine'), $('#btnPremiumRestore')]) node.hidden = web;
@@ -17285,21 +19149,23 @@
     const sum = ITEM_ORDER.reduce((n, t) => n + (GEM_COST[t] || 0), 0) + DOCK_ORDER.reduce((n, t) => n + (SHELL_GEM_COST[t] || 0), 0);
     const gem = (n) => `💎\u2060${numFmt(n)}`; // the word joiner keeps 💎 with its number
     const month = (GEM_COST.finale + GEM_COST.cake) * 30; // the anchor: a grand finale and a wedding cake each evening
+    // (Every number here is read from premiumFacts, and the Premium sky shells are named from their own list.)
+    const F = premiumFacts(), shellNames = [...PREMIUM_SHELLS].map((id) => inLang(shellLabel(id))).join(', ');
     const rows = [
-      { id: 'premium5', ico: '🧨', b: 'Five Premium crackers', s: 'The thousand-cracker Hazaar ladi, saravedi, seven shot, double shot and Lakshmi vedi. One free try each.' },
-      { id: 'premiumSky', ico: '🦚', b: 'Three Premium sky shells', s: 'Peacock, butterfly and magic wand bursts. One free try each.' },
+      { id: 'premium5', ico: '🧨', b: say('{0} Premium crackers', F.premiumItems), s: 'The thousand-cracker Hazaar ladi, saravedi, seven shot, double shot and Lakshmi vedi. One free try each.' },
+      { id: 'premiumSky', ico: '🦚', b: say('{0} Premium sky shells', F.premiumShells), s: `${shellNames} · ${inLang('1 free try each')}` },
       { id: 'crackers', ico: '🎆', b: 'Every cracker, free, every night', s: `Grand finales, wedding cakes, sutli bombs and more. One of each costs ${gem(sum)} without Premium.` },
-      { id: 'live', ico: '📺', b: 'All 36 light shows, all night', s: 'All 36 shows with no time limit: leave it on the TV all night.' },
-      { id: 'starmine', ico: '🎇', b: '23 star-mine crackers', s: 'Star mine, Niagara, Rainbow comb, Petal storm and every Live Sky set piece, yours to fire for free.' },
+      { id: 'live', ico: '📺', b: say('All {0} light shows, all night', F.shows), s: say('All {0} shows with no time limit: leave it on the TV all night.', F.shows) },
+      { id: 'starmine', ico: '🎇', b: say('{0} star-mine crackers', F.liveCrackers), s: 'Star mine, Niagara, Rainbow comb, Petal storm and every Live Sky set piece, yours to fire for free.' },
       { id: 'clean', ico: '✨', b: 'No mark, anywhere', s: 'Your photos, videos, Live Sky and live wallpapers stay clean, without our mark.' },
-      { id: 'levels', ico: '🧩', b: '1,000 levels each, all open', s: `Diya Path and Rocket Rush: 300 more levels each, every chapter now, and unlimited hints (${gem(PUZZLE_HINT_GEMS)} each without Premium).` },
-      { id: 'worlds', ico: '🏛️', b: 'India in 3D, and in your room', s: tv ? 'All 15 landmarks in 3D, and the sacred Diya Path backgrounds.' : 'All 15 landmarks in 3D, AR fireworks, and the sacred Diya Path backgrounds.' },
-      { id: 'wishes', ico: '🎆', b: '10 Public Wishes a day', s: wishesIndia() ? 'Wishes of India writes your loved ones’ names over the whole country: 2 a day free, up to 10 with Premium.' : 'Wishes of the World writes your loved ones’ names in the sky for players everywhere: 2 a day free, up to 10 with Premium.' },
-      { id: 'spirals', ico: '🌀', b: 'Magic Spirals, every gear and pen', s: 'Every ring, bar and big rolling gear, the rainbow pen and 5 signature slots. Without Premium they cost gems.' },
+      { id: 'levels', ico: '🧩', b: say('{0} levels each, all open', F.levels), s: say('Diya Path and Rocket Rush: {0} more levels each, every chapter now, and unlimited hints ({1} each without Premium).', F.moreLevels, gem(PUZZLE_HINT_GEMS)) },
+      { id: 'worlds', ico: '🏛️', b: 'India in 3D, and in your room', s: say(tv ? 'All {0} landmarks in 3D, and the sacred Diya Path backgrounds.' : 'All {0} landmarks in 3D, AR fireworks, and the sacred Diya Path backgrounds.', F.landmarks3d) },
+      { id: 'wishes', ico: '🎆', b: say('{0} Public Wishes a day', F.wishMax), s: say(wishesIndia() ? 'Wishes of India writes your loved ones’ names over the whole country: {0} a day free, up to {1} with Premium.' : 'Wishes of the World writes your loved ones’ names in the sky for players everywhere: {0} a day free, up to {1} with Premium.', F.wishFree, F.wishMax) },
+      { id: 'spirals', ico: '🌀', b: 'Magic Spirals, every gear and pen', s: say('Every ring, bar and big rolling gear, the rainbow pen and {0} signature slots. Without Premium they cost gems.', F.slots) },
       { id: 'streak', ico: '🔥', b: 'A safer streak', s: 'Miss a day twice a week and keep your streak and its bigger gifts.' },
     ].filter((r) => !(tv && r.tv === false));
     // The Premium crackers lead; after a free try (or a tap on a locked chip), the row it is in leads, lit up.
-    const want = intent && (intent.tried || intent.sivakasi), lead = want ? (String(want).startsWith('shell:') ? 'premiumSky' : 'premium5') : intent && intent.live ? 'live' : '';
+    const want = intent && (intent.tried || intent.sivakasi), lead = want ? (String(want).startsWith('shell:') ? 'premiumSky' : 'premium5') : intent && intent.live ? 'live' : intent && intent.clean ? 'clean' : '';
     rows.sort((a, b) => (b.id === lead) - (a.id === lead));
     const list = $('#premiumStack');
     list.innerHTML = '';
@@ -17333,27 +19199,69 @@
     // The safety net: Google Play's own refund window (Android app only).
     $('#premiumRefund').hidden = !(nativeApp && nativeApp.platform === 'android') || tv;
   }
-  // Free vs Premium at a glance: nine rows, each cell its own text so the page's translation finds it. 👑 is Premium only.
-  function renderVs(list, tv) {
+  // Free and Premium, row by row: the one list both comparisons are drawn from, the short one at a glance (renderVs:
+  // the rows marked glance, on the Premium page and in the gem sheet) and the full one under "What Premium changes"
+  // (renderCompare), so the two can never say different things. The Free column is what a free player really has:
+  // each row was checked against the code that decides it, and every number is read from premiumFacts.
+  // [what, free, Premium, glance, phones only, the row's id in the full table]
+  function vsRows() {
+    const F = premiumFacts(), tv = document.documentElement.classList.contains('tv');
+    return [
+      ['Hazaar ladi, saravedi, seven shot and more', '1 free try each', 'Any time', true],
+      [say('{0} Premium sky shells', F.premiumShells), '1 free try each', 'Any time'],
+      ['Big crackers: finale, cake, sutli bomb…', 'Cost gems', 'All free', true],
+      ['Ground crackers at once, and Fill street', say('{0} ({1} on smaller phones)', F.burstFree, F.burstLow), say('Up to {0}, one tap', F.mega), true],
+      ['Diya Path & Rocket Rush levels, each', `${numFmt(F.freeLevels)} / ${numFmt(F.levels)}`, say('All {0} puzzle levels', F.levels), true],
+      ['Puzzle chapters', 'Open with stars', 'All open now'],
+      ['Puzzle hints', say('{0} a day', F.hints), 'Unlimited', true],
+      ['Past daily puzzles', 'Today’s', say('Last {0} days', F.archive)],
+      [abroad() ? 'Golden lamps & royal boards' : 'Golden diyas & royal boards', 'Classic', 'All styles', false, false, 'premiumStylesRow'],
+      ['Sacred backgrounds: Lakshmi, Ganesha, Balaji and more', 'Night', `+${numFmt(F.scenes)}`], // (Night, and this many more)
+      ['Your photos, videos, Live Sky and wallpapers', 'With our mark', 'Clean, no mark', true],
+      // Light shows: Tonight's show from Home plays to its end every day; the list keeps a few shows open always (the
+      // New Year countdown and the Midnight Wave among them in their weeks), one more of the player's choice a day, and
+      // any kept with gems. A free player's show stops after its first minute (liveTick): only Premium plays a longer one whole.
+      // (A TV has no Tonight's show: its tile is on the phone's Home only.)
+      ['Live Sky shows', say(tv ? '{0} always open, 1 more a day, more with gems' : 'Tonight’s show, {0} always open, 1 more a day, more with gems', F.showsOpen), say('All {0}, all night', F.shows), true],
+      ['Shows longer than a minute', 'Free preview: 1 minute', 'Unlimited', true],
+      [say('Star mine, Niagara and {0} more Live Sky crackers', F.liveCrackers - 2), say('{0} gems a launch', F.liveCrackerGems), 'All free'],
+      [say('Magic Spirals: every gear, pen and {0} signature slots', F.slots), '1 slot, more with gems', 'All', true],
+      ['Streaks forgive a missed day', 'Once a week', 'Twice a week'],
+      [say('{0} landmarks in 3D, look around', F.landmarks3d), '2D', '2D & 3D', true],
+      ['AR fireworks and sparkler in your room', '–', '✓', true, true],
+      // What both have, the free game's own: a tap in the sky fires, every slot of the cracker bar, cards and reminders.
+      [say('Tap the sky to fire, all {0} cracker slots', F.rack), '✓', '✓', true],
+      ['Cards with a name in fireworks, Send and reminders', '✓', '✓', true, true], // (a TV sends no card and writes no sparkler)
+      [say(tv ? 'Everyday crackers and {0} landmarks in 2D' : 'Everyday crackers, sparkler writing, {0} landmarks in 2D', F.landmarks), '✓', '✓', true],
+    ];
+  }
+  // At a glance: each cell its own text so the page's translation finds it. 👑 is Premium only.
+  function renderVs(list) {
     if (!list) return;
-    const rows = [['', 'Free', '👑 Premium'],
-      ['Light shows (Live Sky)', '4 + 1 a day', 'All 36, no videos'],
-      ['Premium crackers & shells', '1 try each', 'Always'],
-      ['Big crackers (finale, cake…)', '💎 Gems', 'Free'],
-      ['Ground crackers at once', '8 (6 on smaller phones)', 'Up to 20 · Fill street'],
-      ['Ads', 'Shown', 'None', 'ads'],
-      ['Photos, videos, wallpapers', 'With our mark', 'Clean'],
-      ['3D landmarks & AR', '2D', '✓'],
-      ['Puzzle levels / hints', '700 · 3 a day', '1,000 · unlimited'],
-      ['Magic Spirals gears & pens', 'Some · 💎 Gems', 'All'],
-      ['Everyday crackers, 15 landmarks, Character Festival, Stickman Show, Pataka Chor, Nataraja Rescue, Duels', '✓', '✓']];
+    const rows = [['', 'Free', '👑 Premium', true], ...vsRows().filter((r) => r[3])];
     list.innerHTML = '';
-    for (const [k, f, p, tag] of rows) {
-      if (tv && tag === 'ads') continue;
+    for (const [k, f, p, , phone] of rows) {
       const li = document.createElement('li');
       if (!k) li.className = 'vs-head';
+      if (phone) li.classList.add('no-tv'); // (a TV has no camera, sends no card: no AR row, no cards row)
       for (const [cls, t] of [['vs-k', k], ['vs-f', f], ['vs-p', p]]) { const c = document.createElement('span'); c.className = cls; c.textContent = t; li.append(c); }
       list.append(li);
+    }
+  }
+  // The full table, every row.
+  function renderCompare() {
+    const body = $('#premiumCompare');
+    if (!body) return;
+    body.innerHTML = '';
+    for (const [k, f, p, , phone, id] of vsRows()) {
+      const tr = document.createElement('tr'), th = document.createElement('th'), free = document.createElement('td'), paid = document.createElement('td'), b = document.createElement('b');
+      if (phone) tr.className = 'no-tv';
+      if (id) th.id = id;
+      th.scope = 'row'; th.textContent = k;
+      if (f === '✓') { const fb = document.createElement('b'); fb.textContent = f; free.append(fb); } else free.textContent = f;
+      b.textContent = p; paid.append(b);
+      tr.append(th, free, paid);
+      body.append(tr);
     }
   }
   // "₹29.00" or "Rs. 29" or "$0.99": the number and the symbol in front of it.
@@ -17370,7 +19278,26 @@
     return pct >= 5 && pct < 95 ? pct : 0;
   }
 
+  // The Premium page that opens by itself (intent.auto: after a show, after a free try's show, a previewed background
+  // running out), whichever path asks: never on install day, one a day from all of them together (luts:pauto, the day
+  // of the last), never over a sheet, a Live Sky show (Tonight's show too: its end card's quiet line is its offer), a
+  // recording, a share or a card being played, and never while Home is showing. A tap always opens the page.
+  const PAUTO_KEY = 'luts:pauto';
+  const puzzleUp = () => ['diya-open', 'rr-open', 'gears-open'].some((c) => document.body.classList.contains(c)); // a puzzle covers Home
+  const homeShowing = () => mode === 'intro' && !puzzleUp();
+  const shareUp = () => sending || !$('#shareApps').hidden || !$('#shareBar').hidden; // the app's share row or bar, or the phone's sheet
+  function autoPremiumOk() {
+    if (premium.active || installDay() || document.hidden || !premiumPanel.hidden) return false;
+    try { if (localStorage.getItem(PAUTO_KEY) === dayKey()) return false; } catch (e) { return false; }
+    if (live.on || mode === 'card' || mode === 'envelope' || homeShowing()) return false;
+    if (nativeRecording !== 'idle' || (rec && !rec.quiet) || shotShare || shareUp()) return false;
+    return !document.querySelector('.modal:not([hidden]), .live-gate:not([hidden])') && !$('#settings').classList.contains('open');
+  }
   function openPremium(intent) {
+    if (intent && intent.auto) {
+      if (!autoPremiumOk()) return;
+      try { localStorage.setItem(PAUTO_KEY, dayKey()); } catch (e) { /* storage unavailable */ }
+    }
     premium.intent = intent || null;
     const from = typeof intent === 'string' ? intent : Object.keys(intent || {}).find((k) => intent[k]) || 'menu';
     funnel('paywall_open');
@@ -17393,6 +19320,69 @@
     if (nativeApp && nativeApp.platform === 'android') nativeApp.premium('paywall', Object.keys(intent || {}).find((k) => intent[k]) || 'menu');
     requestAnimationFrame(() => $('#btnClosePremium').focus({ preventScroll: true }));
   }
+  // ---------- The clean line ----------
+  // A free player's photo, video, card and wallpaper carry the app's mark, and Premium's carry none. Once one of them
+  // has been saved or sent, one quiet line says so, where the player is: under nothing and beside nothing they still
+  // have to press. Only after the save or the send has finished (never beside Send, Save or Share before they are used,
+  // never while a share sheet or the app's own share row is up, never during a recording); once a day across every
+  // place (luts:cleanoffer, the day of the last); never on install day, for Premium, on a TV, in the website's card
+  // viewer, or while Home is showing. A tap opens Premium about clean photos and videos. The mark itself is untouched.
+  // what: card (the end card of a card's show), photo, video, share (a picture card), wall (the wallpapers' sheet: not
+  // said yet, as the app can't tell the page that a wallpaper was set).
+  const CLEAN_KEY = 'luts:cleanoffer', CLEAN_LINE = 'With Premium it has no app mark';
+  // cleanWait: a save that finished while the share row was up, said once the row has closed. cleanAway: one that went to
+  // another app (a video shared from the app's share row), said once the player is back. Either is dropped after
+  // five minutes (cleanAt): the line belongs to what was just saved, not to whatever is on screen much later.
+  let cleanWait = null, cleanAway = null, cleanAt = 0;
+  const CLEAN_KEEP = 5 * 60000;
+  const cleanMay = () => {
+    if (premium.active || installDay() || webViewer || document.documentElement.classList.contains('tv')) return false;
+    try { return localStorage.getItem(CLEAN_KEY) !== dayKey(); } catch (e) { return false; }
+  };
+  const cleanHide = () => { $('#btnCleanCard').hidden = true; $('#btnCleanWall').hidden = true; };
+  // Says the line if it may be said now; true when it was. lead: what just happened ("Photo saved"), said before it in
+  // the same toast so one toast does not push out the other.
+  function cleanMoment(what, lead = '') {
+    if (!cleanMay()) return false;
+    if (nativeRecording !== 'idle' || (rec && !rec.quiet)) return false;
+    if (shareUp() || document.hidden) { cleanWait = what; cleanAt = Date.now(); return false; } // said once the share row has closed
+    cleanWait = null;
+    let shown = '';
+    if (what === 'wall') {
+      if ($('#wallModal').hidden) return false;
+      $('#btnCleanWall').hidden = false; shown = 'wall';
+      offerSeen('clean_wall');
+    } else if (mode === 'card' && !$('#greeting').hidden) {
+      // On the end card, above the card itself: nothing on the card moves, Send and Save video stay where they are.
+      const b = $('#btnCleanCard');
+      b.hidden = false;
+      if (b.getBoundingClientRect().top >= 0) { shown = 'card'; offerSeen('clean_card'); } else b.hidden = true; // (no room above the card: the toast instead)
+    }
+    if (!shown) {
+      if (mode !== 'play' && mode !== 'card') return false; // (Home, an envelope: nothing about Premium there)
+      // (The end card with no room for its line: the toast is still the card's, so it is counted as clean_card.)
+      const kind = mode === 'card' && !$('#greeting').hidden ? 'card' : what;
+      toast(`${lead ? `${inLang(lead)} · ` : ''}👑 ${inLang(CLEAN_LINE)}`, 5000, `clean:${kind}`); // (toast counts it as seen)
+    }
+    try { localStorage.setItem(CLEAN_KEY, dayKey()); } catch (e) { /* storage unavailable */ }
+    return true;
+  }
+  // Back from another app (the one a video was shared to), or a share row closed: what
+  // was waiting is said now.
+  function cleanBack() {
+    if (document.hidden) return;
+    const what = cleanAway || cleanWait;
+    if (!what) return;
+    cleanAway = null;
+    if (Date.now() - cleanAt > CLEAN_KEEP) { cleanWait = null; return; }
+    setTimeout(() => { if (!document.hidden) cleanMoment(what); }, 400); // (once the page has settled back in front)
+  }
+  document.addEventListener('visibilitychange', cleanBack);
+  window.addEventListener('focus', cleanBack);
+  $('#btnCleanCard').addEventListener('click', () => { offerTap('clean_card'); cleanHide(); openPremium({ clean: true, moment: true }); });
+  $('#btnCleanWall').addEventListener('click', () => { offerTap('clean_wall'); cleanHide(); closeSheet($('#wallModal')); openPremium({ clean: true, moment: true }); });
+  window.addEventListener('luts:premium-changed', (e) => { if (e.detail && e.detail.active) cleanHide(); });
+
   // The sheet's pictures (the hero and the screenshots) are let go as it closes and come back as it opens: kept decoded
   // behind it, on a Samsung M11 (under 100 MB free) the next Magic Spirals launch froze for over 6 s.
   function premiumPictures(on) {
@@ -17542,6 +19532,9 @@
   function syncLaunchUi() {
     // A show that ran to the end (not one that was blocked while igniting) is a happy moment to ask for a rating.
     if (launch.state === 'READY' && lastLaunchState !== 'READY' && lastLaunchState !== 'IGNITING') {
+      // (The first show of the day earns the day's gift. Only one that came back down by itself: a launch cut short,
+      // Home pressed mid-flight, ends here too, from another state.)
+      if (lastLaunchState === 'RETURNING') giftWin('show');
       if (triedNow) afterTry(); // a free try's show ends on Premium alone
       else {
         setTimeout(showEndedForRating, 1500);
@@ -17606,7 +19599,7 @@
     if (sweepBusy()) return; // what the sparkler lit is still going: Fire would clear it and fire it again
     const s = fireAll() ? allSelection() : selection();
     if (s.writing && !strokes.length) { toast('Write something first, then light it up'); return; }
-    if (s.writing) track('feature_complete', { feature: 'spark_name' });
+    if (s.writing) { track('feature_complete', { feature: 'spark_name' }); nameAsk = false; } // (lit or shared: no word on Share after it)
     if (roomAr && !s.writing && !s.ground && !(arSpot && arSpot.seen)) { toast(arSpot ? 'Point your phone at your cracker spot' : 'Tap the floor to place your cracker first'); return; }
     return launchWithGems(s);
   }
@@ -18801,6 +20794,8 @@
     get folk() { return w3d ? w3d.folk : null; },
     // For tests: the shell types the card show on screen has launched so far.
     get cardShells() { return cardShells.slice(); },
+    // For tests: where the card show on screen put the name in the sky ({ y, h }), or null before it is launched.
+    get cardName() { return cardName && { ...cardName }; },
     // ----- Fireworks Street (chor.js): Ground mode on the bazaar street, with only the crackers the player finds -----
     chor: {
       get on() { return chor.on; },
@@ -18969,7 +20964,7 @@
     // opts.caption: the share text's first line; opts.layer(g, sx, sy): draws the puzzle's own canvas into each frame of a
     // web recording (the web recorder sees only the sky; the native one records the screen and needs no layer).
     recordSky(start, opts = {}) {
-      setShareCaption(`${opts.caption || '🚀 I lit up the sky with Rocket Rush in Light Up the Skies 🎆'}\nPlay it: ${appLink()}${getApp('level')}`);
+      setShareCaption(`${opts.caption || '🚀 I lit up the sky with Rocket Rush in Light Up the Skies 🎆'}\nPlay it: ${homeAndApp('level')}`);
       if (nativeRecorder) {
         if (nativeRecording !== 'idle') return null;
         nativeRecordingReady = start; // the show starts once the screen recorder has
@@ -18987,7 +20982,7 @@
     },
     // A finished level's picture card to the share sheet, the same way Daily Sky results are shared.
     shareResult({ kicker = '', title = '', big = '', stars = -1, line = '', text = '', name = 'light-up-the-skies.png', art = 'assets/menu/diya-path.png' }) {
-      return shareThing({ title, text, url: appLink(), blob: shareCard({ art, kicker, title, big, stars, line }), name, src: 'level' });
+      return shareThing({ title, text, url: homeLink('level'), blob: shareCard({ art, kicker, title, big, stars, line }), name, src: 'level' });
     },
     // My sky (timeline.js): a moment to the share sheet. A card, a dedication and a badge share as from their own
     // screens; anything else as a picture card (the app's mark for free players) with the keywords and the Play link.
@@ -19007,11 +21002,11 @@
       if (!art && e.r && typeof e.r === 'object' && e.r.w) art = worldArt(e.r.w, '');
       if (!art) art = e.th || '';
       const blob = shareCard({ art, emoji: art ? '' : e.i || '✨', kicker: `${inLang('My sky')} · ${when}`, title: inLang(MOMENT_TITLE[e.k] || 'My sky'), line });
-      return shareThing({ title: inLang('My sky'), text: `${e.i || '✨'} ${line}\n${SHARE_WORDS}`, url: appLink(), blob, name: 'my-sky.png', src: 'mysky' });
+      return shareThing({ title: inLang('My sky'), text: `${e.i || '✨'} ${line}\n${SHARE_WORDS}`, url: homeLink('mysky'), blob, name: 'my-sky.png', src: 'mysky' });
     },
     // A puzzle's own recorded clip to the share bar, the same way a recorded show is offered.
     shareVideo(blob, name, type, caption) {
-      setShareCaption(`${caption}\nPlay it: ${appLink()}${getApp('level')}`);
+      setShareCaption(`${caption}\nPlay it: ${homeAndApp('level')}`);
       deliverVideo(blob, name, type);
     },
     gems, addGems, toast, buzz, dayKey,
@@ -19086,8 +21081,24 @@
     dailyStreak: () => dailyStreak(),
     // Light someone up for the home screen's Today card: lit someone up today yet, and the diya streak.
     joyToday: () => !!todayJoy(), joyStreak: () => joyStreak(),
+    // Home's Tonight's show tile (home-focus.js): the show of a date, the tile's words and picture, and its tap.
+    tonight: (now) => tonightShow(now).id, paintTonight: () => paintTonight(), playTonight: () => startTonight(),
+    // The one streak (the daily gift's days in a row) as it stands on a date: for the tests.
+    gift: (now) => ({ ...giftState(now), byWin: giftByWin(), reminder: streakReminder() }),
+    // The numbers the Premium page states, and the rows of its Free and Premium comparison (tests read both from here).
+    premiumFacts: () => premiumFacts(), vsRows: () => vsRows(),
+    // For the tests too: the Premium toasts' lines, a show's end as the automatic Premium page hears of it, and the
+    // clean line asked for as a finished save or send asks for it.
+    upsellPerks: () => UPSELL_PERKS.map((f) => f()), showEnded: () => showEndedForPremium(), cleanMoment: (what) => cleanMoment(what),
+    // A Live Sky show is starting by its scripted tap on Start the show: not the player's own tap (home-focus.js keeps
+    // the last thing played from Home, and a show from the list is Live Sky, not Start the show).
+    liveStarting: () => !!live.boot,
     // True once today's Daily Sky, Diya or Rocket is played (the streak is safe for today).
     playedToday() { const st = loadRush(), k = dayKey(); return (st.days || {})[k] !== undefined || !!(st.diya || {})[k] || !!(st.rocket || {})[k]; },
+    // Home's Play row (home-focus.js): today's Daily Sky played, and its tile's badge and line put right for the day
+    // (after local midnight with Home on screen nothing else repaints them).
+    dailyPlayed() { return (loadRush().days || {})[dayKey()] !== undefined; },
+    syncDaily: () => syncRushTiles(),
     // For the 30 Days of Gratitude Challenge (gratitude.js): its thank-you show, badges, share card and links.
     grat: {
       play(c) {
@@ -19114,15 +21125,22 @@
   };
   window.dispatchEvent(new Event('luts:game'));
 
+  sayAll(); // the page's sentences that state a number (the Live Sky cards, Premium's chips), before any of them shows
+  renderCompare(); // and the full Free and Premium table, there from the start as it was when it was written in the page
   resize();
   syncSettingsUi();
   syncLaunchUi();
   syncWorldUi();
   restoreSelectedWorld();
   incoming = readHash();
+  landing.started = true;
   if (incoming) { keepReceived(incoming); $('#intro').hidden = true; showEnvelope(incoming); }
-  else openRushFromHash(); // a friend's challenge or the Daily Sky, opened from a link
+  else if (!landReply(true)) openRushFromHash(); // a friend's challenge or the Daily Sky, opened from a link (or, at an install's first start, the card to answer)
   linkOpened(); // (counted now, before the routes in the later files read their link and clear it)
+  openWishLink(); // a Public Wish's own link
+  // The app was opened: one anonymous mark a day (funnel keeps it to one), beside first_fire, to see how many of the
+  // players who open the app go on to light a firework. The app only: the website counts its own web_ steps.
+  if (window.LUTSNative) funnelSoon('app_open');
   document.body.classList.toggle('home', !$('#intro').hidden);
   // Entering or leaving the menu swaps the Particle Festival world for the classic sky and back.
   let wasHome = document.body.classList.contains('home');
@@ -19158,13 +21176,21 @@
       && !document.body.classList.contains('launch-active');
     const lvLabel = (q) => { const n = first(q), b = n && n.querySelector('b'); return b && b.textContent.trim() === '1' ? 'Tap here to play level 1' : 'Tap here to play the next level'; };
     const lighterOrFire = () => (touchFirst() && vis('#lighterGrip') ? '#lighterGrip' : '#btnFire');
-    // flow: when() its screen is up; steps: [target, label, until] — until 'tap' (a tap in the target) or 'act' (coach.act)
+    let litOnce = false; // the first firework has been lit (celebrateFirst's mark), read until it is there
+    const firstLit = () => { if (!litOnce) try { litOnce = !!localStorage.getItem('luts:first:burst'); } catch (e) { /* none */ } return litOnce; };
+    // flow: when() its screen is up; steps: [target, label, until, spot, drag, taps] — until 'tap' (a tap in the target)
+    // or 'act' (coach.act); spot: a ring over the open stage, not a control; drag / taps: how the finger moves
     const FLOWS = {
-      sky: { when: () => inPlay('sky'), steps: () => [[lighterOrFire(), touchFirst() ? 'Hold the sparkler and drag it to a cracker’s fuse' : 'Tap Fire to light your first firework', 'act', false, touchFirst() && vis('#lighterGrip')]] },
+      // Sky, touch: a tap anywhere fires (a dashed ring over the open sky, a finger tapping in it); with Tap sky switched
+      // off, the sparkler as before. A mouse or a remote: Fire.
+      sky: { when: () => inPlay('sky'), steps: () => (touchFirst() && tapSky ? [['#stage', 'Tap anywhere in the sky', 'act', true, false, true]]
+        : [[lighterOrFire(), touchFirst() ? 'Hold the sparkler and drag it to a cracker’s fuse' : 'Tap Fire to light your first firework', 'act', false, touchFirst() && vis('#lighterGrip')]]) },
       ground: { when: () => inPlay('ground'), steps: () => [['#groundList .shell-chip:not([hidden])', 'Tap a cracker to place it on the street', 'tap'], [lighterOrFire(), touchFirst() ? 'Now sweep the sparkler across the fuses' : 'Tap Fire', 'act']] },
-      load: { when: () => playMode !== 'spark' && inPlay(playMode) && done('sky') && tried.size > 0, steps: () => [[`#${playMode === 'ground' ? 'groundList' : 'shellList'} .rack-load`, 'Tap here to load the crackers you want', 'tap']] },
+      // (after a first firework of any kind: a tap in the sky lights one without adding to `tried`)
+      load: { when: () => playMode !== 'spark' && inPlay(playMode) && done('sky') && (tried.size > 0 || firstLit()), steps: () => [[`#${playMode === 'ground' ? 'groundList' : 'shellList'} .rack-load`, 'Tap here to load the crackers you want', 'tap']] },
       spark: { when: () => inPlay('spark'), steps: () => [['#stage', 'Trace here: draw with your finger to write in light', 'act', true]] },
-      live: { when: () => live.on && !paused && (live.watched || 0) >= 12 && vis('#btnLiveExit'), steps: () => [['#btnLiveExit', 'Your turn: tap here to light this sky yourself', 'tap']] },
+      // (#btnLiveJoin does what the end card's Light this sky yourself does: the same sky, ready to tap. Never Home.)
+      live: { when: () => live.on && !paused && (live.watched || 0) >= 12 && vis('#btnLiveJoin'), steps: () => [['#btnLiveJoin', 'Your turn: tap here to light this sky yourself', 'tap']] },
       daily: { when: () => sheetOpen('rushModal') && vis('#btnRushGo'), steps: () => [['#btnRushGo', 'Tap here to start: burst the lanterns as they rise', 'tap']] },
       diya: { when: () => vis('#diyaMap') && !!first('#diyaMap .diya-level:not([disabled]):not(.won):not(.premium-only)'), steps: () => { const q = '#diyaMap .diya-level.next, #diyaMap .diya-level:not([disabled]):not(.won):not(.premium-only)'; return [[q, lvLabel(q), 'tap']]; } },
       rocket: { when: () => vis('#rrMap') && !!first('#rrMap .diya-level:not([disabled]):not(.won):not(.premium-only)'), steps: () => { const q = '#rrMap .diya-level.next, #rrMap .diya-level:not([disabled]):not(.won):not(.premium-only)'; return [[q, lvLabel(q), 'tap']]; } },
@@ -19232,6 +21258,7 @@
       cur = { f, i, n: FLOWS[f].steps().length, q: s[0], until: s[2], spot: !!s[3] };
       box.querySelector('.coach-text').textContent = tr(s[1]);
       box.classList.toggle('drag', !!s[4]);
+      box.classList.toggle('taps', !!s[5]);
       box.querySelector('.coach-skip').textContent = tr('Skip');
       box.classList.toggle('tv', isTv());
       box.classList.toggle('spot', cur.spot);
@@ -19260,6 +21287,10 @@
     const names = Object.keys(FLOWS), PLAY = ['sky', 'ground', 'spark'];
     const loop = setInterval(() => {
       if (document.hidden) return;
+      // The show was left with the live step still up (Home, Back): the step goes, not marked done, so it can come back
+      // in another show, and the next screen's coach gets its turn. Left alone it would wait for good on a button that
+      // is gone, and no other coach would ever show. (Behind the show's end card live.on is still true: it waits.)
+      if (cur && cur.f === 'live' && !live.on) hide();
       if (cur) {
         if (!FLOWS[cur.f].when() && (cur.f === 'load' || PLAY.includes(cur.f) && playMode !== cur.f)) { hide(); } // (another mode: its own coach comes next; this one waits)
         else if (!FLOWS[cur.f].when() || blocked(cur.f)) { box.hidden = true; return; } else { box.hidden = false; place(); return; }
@@ -19274,8 +21305,8 @@
   })();
   window.LUTSCoach = coach;
   // A first: a burst of gold sparks from the middle of the screen, a warm line and a short buzz. Once each, ever.
-  function celebrateFirst(what, line) {
-    try { if (localStorage.getItem(`luts:first:${what}`)) return; localStorage.setItem(`luts:first:${what}`, '1'); } catch (e) { return; }
+  function celebrateFirst(what, line) { // true: this was the first
+    try { if (localStorage.getItem(`luts:first:${what}`)) return false; localStorage.setItem(`luts:first:${what}`, '1'); } catch (e) { return false; }
     const wrap = document.createElement('div');
     wrap.className = 'first-burst'; wrap.setAttribute('aria-hidden', 'true');
     const cols = ['#ffd36b', '#ff7a59', '#fff1c9', '#ff4fd8', '#5ff0ff'];
@@ -19295,9 +21326,487 @@
     document.body.append(card);
     setTimeout(() => card.classList.add('out'), 2200);
     setTimeout(() => card.remove(), 2500);
+    return true;
   }
   window.LUTSFirst = celebrateFirst;
   { const end = track.levelEnd; track.levelEnd = (m, result) => { end(m, result); if (result === 'win') celebrateFirst('win', 'Your first win! The sky is proud of you ✨'); }; }
+
+  // ---------- Your 2026 Sky: the player's year, as a short story over fireworks and one picture to share ----------
+  // From 26 December to 10 January on the phone's calendar, in the app only (never the website's card viewer, never a
+  // TV), while config.json's recap switch is on. Made only from what this phone already keeps, and only from 2026:
+  // shows of the player's own (luts:rate, the rating ask's count), the people lit up and the cards made (My sky's
+  // moments, Light someone up, the Gratitude Challenge, My cards), the longest run of days in a row (days with a moment,
+  // a dedication, a thank-you or a Daily Sky, and the daily gift's own days in a row), the Live Sky show watched longest,
+  // the Daily Skies played and the badges earned. A fact that is zero is left out; with none at all it is the player's
+  // first sky of 2026. It opens from a row at the top of My sky and of the home menu, and invites once ever by itself,
+  // from 28 December, on Home (recapMayAsk). The story ends on a 1080x1920 picture: the player's own landmark under a
+  // sky of fireworks, "My 2026 Sky", the facts, and the app's mark for a free player (none with Premium), shared with
+  // the game's own share path (the keywords, the website's address and the Play link, tagged recap) or saved.
+  const RECAP_KEY = 'luts:recap'; // { asked: when the one invitation showed, s26: luts:rate's shows as 2027 began }
+  const RECAP = { y0: new Date(2026, 0, 1).getTime(), y1: new Date(2027, 0, 1).getTime(), from: new Date(2026, 11, 26).getTime(), ask: new Date(2026, 11, 28).getTime(), until: new Date(2027, 0, 11).getTime() };
+  const RECAP_WORDS = 'New Year 2027 fireworks game · 2026 year recap · my year in review · Happy New Year 2027 wishes · virtual fireworks';
+  const RECAP_TAGS = '#NewYear2027 #HappyNewYear2027 #YearInReview #Fireworks';
+  const recapGet = () => { try { const v = JSON.parse(localStorage.getItem(RECAP_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
+  const recapPut = (v) => { try { localStorage.setItem(RECAP_KEY, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } };
+  const in26 = (t) => Number.isFinite(t) && t >= RECAP.y0 && t < RECAP.y1;
+  const recapTv = () => document.documentElement.classList.contains('tv') || !!(window.LUTSNative && window.LUTSNative.tv);
+  const recapAvailable = (now = Date.now()) => !!CFG.recap && !!window.LUTSNative && !webViewer && !recapTv() && now >= RECAP.from && now < RECAP.until;
+  const rateState = () => { try { const v = JSON.parse(localStorage.getItem('luts:rate') || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
+  // luts:rate's count is for all time, and from 1 January it goes on with 2027's shows. So 2026's is kept as it stands
+  // (s26, with when: s26at) at every start in 2026 and after every show that ended in 2026 (showEndedForRating), never
+  // in 2027. In 2027 only a count kept in 2026 is told: a player who first starts this build in 2027 (an update after
+  // New Year, an older build's shows since 1 January) gets no shows fact rather than a wrong one. Nothing is kept from
+  // a luts:rate with no first show (a new phone before its cloud copy comes back: cloudsave.js carries luts:recap).
+  function recapTurn(at = Date.now()) {
+    if (at >= RECAP.y1) return;
+    const st = rateState();
+    if (!in26(st.first) || !(st.shows > 0)) return;
+    const r = recapGet();
+    if (r.s26 === Math.floor(st.shows) && in26(r.s26at)) return;
+    r.s26 = Math.floor(st.shows); r.s26at = at;
+    recapPut(r);
+  }
+  function recapShows(now = Date.now()) {
+    const st = rateState();
+    if (now < RECAP.y1) return in26(st.first) && st.shows > 0 ? Math.floor(st.shows) : 0;
+    const r = recapGet();
+    return Number.isFinite(r.s26) && r.s26 > 0 && in26(r.s26at) ? r.s26 : 0; // (never a guess)
+  }
+  const atDay = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+  const of26 = (k) => typeof k === 'string' && /^2026-\d\d-\d\d$/.test(k);
+  // The facts, in the order they are told: { k, ico, n, big, label, wide }. since: the first day of 2026 anything was
+  // lit on this phone (only when that is before today). name: the name the player signs with, if any. world: their sky.
+  function recapData(now = Date.now()) {
+    const tl = (window.LUTSTimeline ? window.LUTSTimeline.list() : []).filter((e) => in26(e.at));
+    const who = (s) => String(s || '').trim().toLowerCase();
+    const people = new Set(), cards = new Set(), days = new Set();
+    let first = Infinity;
+    const seen = (t) => { if (in26(t) && t < first) first = t; };
+    for (const e of tl) {
+      days.add(dayKey(new Date(e.at))); seen(e.at);
+      if ((e.k === 'card' || e.k === 'joy') && who(e.a && e.a[0])) people.add(who(e.a[0]));
+      if (e.k === 'card') cards.add(String(e.r != null ? e.r : e.id));
+    }
+    for (const j of joys) if (of26(j.d)) { days.add(j.d); seen(atDay(j.d)); if (who(j.t)) people.add(who(j.t)); }
+    let thanks = [];
+    try { const g = JSON.parse(localStorage.getItem('luts:gratitude') || 'null'); thanks = g && Array.isArray(g.e) ? g.e : []; } catch (e) { thanks = []; }
+    for (const x of thanks) if (x && of26(x.d)) { days.add(x.d); seen(atDay(x.d)); if (x.c !== 'self' && who(x.t)) people.add(who(x.t)); } // (Thank yourself: a day, not a person)
+    for (const m of myCards) if (m.kind === 'made' && in26(m.created)) { cards.add(m.id); seen(m.created); if (who(m.c && m.c.t)) people.add(who(m.c.t)); }
+    const daily = Object.keys(loadRush().days || {}).filter(of26);
+    for (const k of daily) { days.add(k); seen(atDay(k)); }
+    // The longest run of days in a row, and the daily gift's own (its Day N, up to the last gift: the part in 2026).
+    let best = 0, run = 0, prev = '';
+    for (const k of [...days].sort()) { run = prev && dayKey(new Date(atDay(prev) + 36e5 * 30)) === k ? run + 1 : 1; best = Math.max(best, run); prev = k; }
+    if (typeof wallet.day === 'string' && /^\d{4}-\d\d-\d\d$/.test(wallet.day) && wallet.streak > 0 && wallet.day >= '2026-01-01') {
+      const end = wallet.day > '2026-12-31' ? '2026-12-31' : wallet.day, after = Math.round((atDay(wallet.day) - atDay(end)) / 864e5);
+      const part = Math.min(Math.floor(wallet.streak) - after, Math.round((atDay(end) - RECAP.y0) / 864e5) + 1);
+      if (part > best) best = part;
+    }
+    // The favourite: the Live Sky show watched longest (My sky keeps each watch's seconds).
+    const fav = new Map();
+    for (const e of tl) if (e.k === 'live' && e.a && e.a[0]) fav.set(e.a[0], (fav.get(e.a[0]) || 0) + (e.r && Number.isFinite(e.r.s) ? e.r.s : (Number(e.a[1]) || 1) * 60));
+    const top = [...fav].sort((a, b) => b[1] - a[1])[0];
+    const badges = Object.values(achieved).filter(in26).length;
+    seen(BORN); seen(rateState().first); Object.values(achieved).forEach(seen);
+    const facts = [];
+    const add = (k, n, ico, one, many) => { if (n > 0) facts.push({ k, ico, n, big: numFmt(n), label: n === 1 ? one : many }); };
+    add('shows', recapShows(now), '🎆', 'show lit', 'shows lit');
+    add('people', people.size, '💖', 'person lit up', 'people lit up');
+    add('cards', cards.size, '💌', 'card made', 'cards made');
+    if (best >= 2) facts.push({ k: 'streak', ico: '🔥', n: best, big: numFmt(best), label: 'days in a row' });
+    if (top) facts.push({ k: 'fav', ico: '📺', big: top[0], label: 'Favourite show', wide: true });
+    add('daily', daily.length, '🏮', 'Daily Sky played', 'Daily Skies played');
+    add('badges', badges, '🏆', 'badge earned', 'badges earned');
+    let name = '', wid = '';
+    try { name = clean(localStorage.getItem('luts:from') || '', 20); } catch (e) { name = ''; }
+    try { const w = JSON.parse(localStorage.getItem(WORLD_KEY) || 'null'); wid = w && isWorld(w.id) ? w.id : ''; } catch (e) { wid = ''; }
+    return { facts: facts.slice(0, 6), since: Number.isFinite(first) && dayKey(new Date(first)) < dayKey(new Date(now)) ? first : 0, name, world: wid || world.id };
+  }
+  const recapDate = (t) => { try { return new Date(t).toLocaleDateString(window.LUTSLang ? LUTSLang.locale() : 'en-IN', { day: 'numeric', month: 'long' }); } catch (e) { return new Date(t).toDateString(); } };
+  const recapSince = (d) => inLang('Lighting up the sky since {0}').replace('{0}', recapDate(d.since));
+
+  // The picture, 1080x1920 (WhatsApp Status, Instagram and Facebook stories). over: any words that would only fit
+  // squeezed (the tests ask for none, in every language).
+  async function recapPicture(d, mark = !premium.active) {
+    if (document.fonts && document.fonts.load) await Promise.all(['700 112px Cinzel', '300 38px Outfit', '600 44px Outfit'].map((f) => document.fonts.load(f).catch(() => {})));
+    const cfg = WORLD_BY_ID[d.world];
+    const [scene, city, icon] = await Promise.all([cfg && cfg.image ? loadArt(`${WORLD_DIR}scenes/${cfg.image}.jpg`) : null,
+      cfg && cfg.image ? null : loadArt('assets/worlds/bg/night-city-skyline.webp'), mark ? loadArt('assets/icons/icon-512.png') : null]);
+    const c = document.createElement('canvas');
+    c.width = 1080; c.height = 1920;
+    const g = c.getContext('2d'), over = [], X = 540, ROOF = 1330;
+    const bg = g.createLinearGradient(0, 0, 0, 1920);
+    bg.addColorStop(0, '#1d1650'); bg.addColorStop(0.5, '#0d0b2c'); bg.addColorStop(1, '#05051a');
+    g.fillStyle = bg; g.fillRect(0, 0, 1080, 1920);
+    // The player's own landmark at the bottom, its roof where the words end; its top melts into the night.
+    if (scene) {
+      const h = (scene.naturalHeight / scene.naturalWidth) * 1080, top = ROOF - (cfg.sceneRoof || 0.38) * h;
+      g.drawImage(scene, 0, top, 1080, h);
+      if (top + h < 1920) { g.fillStyle = '#05051a'; g.fillRect(0, top + h, 1080, 1920 - top - h); }
+      const fade = g.createLinearGradient(0, top, 0, top + 380);
+      fade.addColorStop(0, 'rgba(13,11,44,1)'); fade.addColorStop(1, 'rgba(13,11,44,0)');
+      g.fillStyle = fade; g.fillRect(0, top, 1080, 380);
+    } else if (city) {
+      const h = Math.min(640, (city.naturalHeight / city.naturalWidth) * 1080);
+      g.fillStyle = '#03040b'; g.fillRect(0, 1880, 1080, 40);
+      g.drawImage(city, 0, 1900 - h, 1080, h);
+    }
+    // The sky: stars, then bursts in the landmark's own colours (the same picture each time for the same year).
+    const rnd = mulberry(2026 + d.facts.reduce((t, f) => t + (f.n || 7), 0) + (d.name || '').length);
+    const cols = (cfg && cfg.preset && cfg.preset.colors) || ['#ffd36b', '#ff7ab8', '#7fe3ff', '#fff1c9', '#b98cff'];
+    for (let i = 0; i < 140; i++) { g.fillStyle = `rgba(255,255,255,${0.25 + rnd() * 0.55})`; g.fillRect(rnd() * 1080, rnd() * ROOF * 0.9, 2 + rnd() * 2, 2 + rnd() * 2); }
+    const burst = (x, y, r, col) => {
+      g.save(); g.globalCompositeOperation = 'lighter';
+      const glow = g.createRadialGradient(x, y, 0, x, y, r * 1.35);
+      glow.addColorStop(0, rgba(col, 0.32)); glow.addColorStop(1, rgba(col, 0));
+      g.fillStyle = glow; g.fillRect(x - r * 1.4, y - r * 1.4, r * 2.8, r * 2.8);
+      const n = 40 + Math.floor(rnd() * 24);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * TAU + rnd() * 0.12, rr = r * (0.72 + rnd() * 0.28), droop = rr * 0.1;
+        const x1 = x + Math.cos(a) * rr * 0.22, y1 = y + Math.sin(a) * rr * 0.22, x2 = x + Math.cos(a) * rr, y2 = y + Math.sin(a) * rr + droop;
+        const lg = g.createLinearGradient(x1, y1, x2, y2);
+        lg.addColorStop(0, rgba(col, 0)); lg.addColorStop(1, rgba(col, 0.95));
+        g.strokeStyle = lg; g.lineWidth = 4; g.beginPath(); g.moveTo(x1, y1); g.quadraticCurveTo((x1 + x2) / 2, (y1 + y2) / 2 - droop * 0.4, x2, y2); g.stroke();
+        g.fillStyle = '#fff8e8'; g.beginPath(); g.arc(x2, y2, 4, 0, TAU); g.fill();
+      }
+      g.restore();
+    };
+    const spots = d.facts.length ? [[170, 260, 200], [900, 200, 230], [540, 640, 260], [190, 1010, 220], [880, 900, 240], [120, 1330, 150]] : [[540, 760, 330], [190, 300, 200], [890, 340, 220], [230, 1150, 180], [860, 1120, 200]];
+    spots.forEach(([x, y, r], i) => burst(x + (rnd() - 0.5) * 80, y + (rnd() - 0.5) * 80, r * (0.85 + rnd() * 0.3), cols[i % cols.length]));
+    g.fillStyle = 'rgba(5,4,20,0.28)'; g.fillRect(0, 0, 1080, ROOF);
+    // Words: each at the largest size that fits its width, in up to `rows` lines; past the smallest, squeezed (over).
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const rtl = document.documentElement.dir === 'rtl';
+    g.direction = rtl ? 'rtl' : 'ltr'; // (Arabic: an icon before the words sits at their right)
+    const CJK = /[\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/;
+    const split = (text, bits, maxW, rows) => {
+      const out = [];
+      let line = '';
+      for (const b of bits) {
+        const t = line + b;
+        if (line.trim() && g.measureText(t.trim()).width > maxW) { out.push(line.trim()); line = b.trim() ? b : ''; } else line = t;
+      }
+      if (line.trim()) out.push(line.trim());
+      return out.length <= rows && out.every((l) => g.measureText(l).width <= maxW) ? out : null;
+    };
+    // (between words; Chinese, Japanese, Korean and Thai may also break between letters)
+    const wrap = (text, maxW, rows) => (g.measureText(text).width <= maxW ? [text] : rows < 2 ? null
+      : split(text, text.split(/(\s+)/), maxW, rows) || (CJK.test(text) ? split(text, [...text], maxW, rows) : null));
+    const fit = (text, maxW, sizes, face, rows = 1) => {
+      for (const px of sizes) { g.font = face(px); if (g.measureText(text).width <= maxW) return { px, ls: [text] }; } // one line if it can
+      if (rows > 1) for (const px of sizes) { g.font = face(px); const ls = wrap(text, maxW, rows); if (ls) return { px, ls }; }
+      const px = sizes[sizes.length - 1]; g.font = face(px); over.push(text);
+      return { px, ls: [text] };
+    };
+    const put = (r, y, maxW, lh = 1.15) => r.ls.forEach((l, i) => g.fillText(l, X, y + (i - (r.ls.length - 1) / 2) * r.px * lh, maxW));
+    const goldText = (y0, y1) => { const t = g.createLinearGradient(0, y0, 0, y1); t.addColorStop(0, '#fff2c4'); t.addColorStop(1, '#f2a83a'); return t; };
+    const CINZEL = (px) => `700 ${px}px Cinzel, Georgia, serif`, OUTFIT = (w) => (px) => `${w} ${px}px Outfit, sans-serif`;
+    g.shadowColor = 'rgba(0,0,0,0.55)'; g.shadowBlur = 18;
+    const title = fit(inLang('My 2026 Sky'), 960, [112, 100, 88, 76, 64], CINZEL, 2);
+    let y = 210 + (title.ls.length - 1) * title.px * 0.58;
+    g.fillStyle = goldText(y - 70, y + 70); put(title, y, 960);
+    y += (title.ls.length + 1) * title.px * 0.58 + 26;
+    if (d.name) { const r = fit(d.name, 900, [52, 44, 38], OUTFIT(600)); g.fillStyle = '#ffffff'; put(r, y, 900); y += 64; }
+    if (d.since) { const r = fit(recapSince(d), 940, [38, 34, 30, 27, 24], OUTFIT(300), 2); g.fillStyle = '#ddd6ff'; put(r, y + (r.ls.length - 1) * r.px * 0.58, 940); y += 40 + r.ls.length * r.px * 1.15; }
+    g.shadowBlur = 0;
+    const tile = (x, ty, w, h) => { g.fillStyle = 'rgba(10,8,30,0.62)'; g.strokeStyle = 'rgba(255,210,122,0.42)'; g.lineWidth = 2; roundRect(g, x, ty, w, h, 34); g.fill(); g.stroke(); };
+    const EMOJI = (px) => `${px}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+    let after = 1010; // where Here's to 2027 goes
+    if (d.facts.length) {
+      // The numbers two or three to a row (three for three, five or six), the favourite show a row of its own under
+      // them; all of it between the words above and the landmark's roof, made smaller when the words above took room.
+      const nums = d.facts.filter((f) => !f.wide), cols = nums.length >= 5 || nums.length === 3 ? 3 : Math.max(1, Math.min(2, nums.length)), rows = [];
+      for (let i = 0; i < nums.length; i += cols) rows.push(nums.slice(i, i + cols));
+      d.facts.filter((f) => f.wide).forEach((f) => rows.push([f]));
+      const gap = 24, top = y + 14, room = 1215 - top, full = rows.reduce((t, r) => t + (r[0].wide ? 190 : 240), 0) + gap * (rows.length - 1);
+      const k = Math.min(1, room / full), NH = 240 * k, WH = 190 * k, sz = (list) => list.map((px) => Math.round(px * Math.max(0.8, k)));
+      const w = (960 - gap * (cols - 1)) / cols;
+      let ty = top + Math.max(0, (room - full * k) / 2);
+      for (const r of rows) {
+        const h = r[0].wide ? WH : NH, tw = r[0].wide ? 960 : w, x0 = 60 + (960 - (r.length * tw + (r.length - 1) * gap)) / 2;
+        (rtl ? r.slice().reverse() : r).forEach((f, i) => { // (right to left: the first fact on the right)
+          const x = x0 + i * (tw + gap), cx = x + tw / 2;
+          tile(x, ty, tw, h);
+          g.save(); g.translate(cx - X, 0);
+          if (f.wide) {
+            const lab = fit(`${f.ico} ${inLang(f.label)}`, tw - 60, sz([36, 32, 28, 26]), OUTFIT(500));
+            g.fillStyle = '#ebe5fb'; put(lab, ty + h * 0.26, tw - 60);
+            const big = fit(inLang(f.big), tw - 60, sz([68, 60, 52, 46, 40]), CINZEL, 2);
+            g.fillStyle = goldText(ty + h * 0.45, ty + h * 0.95); put(big, ty + h * 0.66, tw - 60, 1.05);
+          } else {
+            g.font = EMOJI(Math.round(50 * k)); g.fillStyle = '#fff'; g.fillText(f.ico, X, ty + h * 0.19);
+            const big = fit(f.big, tw - 40, sz([92, 80, 68, 58]), CINZEL);
+            g.fillStyle = goldText(ty + h * 0.32, ty + h * 0.62); put(big, ty + h * 0.48, tw - 40);
+            const lab = fit(inLang(f.label), tw - 36, sz([34, 31, 28, 25, 23]), OUTFIT(400), 3);
+            g.fillStyle = '#ebe5fb'; put(lab, ty + h * 0.8, tw - 36, 1.1);
+          }
+          g.restore();
+        });
+        ty += h + gap;
+      }
+      after = ty - gap + 56;
+    } else {
+      // A first sky: one big burst, and the year to come.
+      g.font = EMOJI(120); g.fillStyle = '#fff'; g.fillText('✨', X, 640);
+      const r = fit(inLang('My first sky of 2026'), 920, [84, 74, 64, 56, 48], CINZEL, 2);
+      g.fillStyle = goldText(760, 900); put(r, 830, 920, 1.1);
+    }
+    g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 16;
+    const toast27 = fit(inLang('Here’s to 2027 ✨'), 940, [46, 40, 34, 30], OUTFIT(600), 2);
+    g.fillStyle = '#ffe3a3'; put(toast27, after, 940);
+    g.shadowBlur = 0;
+    if (mark) {
+      // The app's mark, as on every free player's picture (shareCard's footer): none with Premium.
+      g.direction = 'ltr';
+      g.fillStyle = 'rgba(8,6,20,0.78)'; g.fillRect(0, 1740, 1080, 180);
+      g.fillStyle = 'rgba(255,210,122,0.4)'; g.fillRect(0, 1740, 1080, 2);
+      if (icon) { g.save(); roundRect(g, 70, 1765, 130, 130, 30); g.clip(); g.drawImage(icon, 70, 1765, 130, 130); g.restore(); }
+      g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+      g.fillStyle = '#ffd77e'; g.font = '700 46px Cinzel, Georgia, serif'; g.fillText(APP_NAME, 228, 1822, 800);
+      g.fillStyle = '#d2cdea'; g.font = '400 30px Outfit, sans-serif'; g.fillText(`by ${MAKER} · free on Google Play`, 228, 1874, 800);
+    }
+    const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
+    return { blob, over };
+  }
+  // The caption: the year in the player's language, then the search words and hashtags (English, as every caption's),
+  // the website's address and the Play link (shareThing), both tagged recap.
+  function recapCaption(d) {
+    const C = window.LUTSCountry, local = C && C.greet && C.greet('newyear') ? ` · ${C.greet('newyear')}` : '';
+    const lines = d.facts.length ? d.facts.map((f) => (f.wide ? `${f.ico} ${inLang(f.label)}: ${inLang(f.big)}` : `${f.ico} ${f.big} ${inLang(f.label)}`)) : [`✨ ${inLang('My first sky of 2026')}`];
+    return `🎆 ${inLang('My 2026 Sky')}\n${lines.join('\n')}\n${inLang('Here’s to 2027 ✨')}\n\n${RECAP_WORDS}${local}\n${RECAP_TAGS}\n${inLang('Make your own 2026 Sky:')}`;
+  }
+
+  // ----- The story -----
+  let recapEl = null, recapSt = null, recapRaf = 0, recapFire = null, recapAskEl = null, recapInert = [], recapFocus = null;
+  const rNode = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  function recapSlides(d) {
+    if (!d.facts.length) return [{ kind: 'first' }, { kind: 'spark' }, { kind: 'card' }];
+    const s = [{ kind: 'intro' }];
+    for (let i = 0; i < d.facts.length; i += 3) s.push({ kind: 'facts', facts: d.facts.slice(i, i + 3) });
+    s.push({ kind: 'card' });
+    return s;
+  }
+  function recapBuild() {
+    const el = rNode('div', 'recap');
+    el.id = 'recap'; el.hidden = true;
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Your 2026 Sky');
+    el.innerHTML = `<canvas class="recap-sky" aria-hidden="true"></canvas><div class="recap-bars" aria-hidden="true"></div>
+      <button type="button" class="recap-x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <div class="recap-stage"></div>
+      <div class="recap-foot"><span class="recap-hint">Tap to go on</span><button type="button" class="recap-skip">Skip</button></div>`;
+    document.body.appendChild(el);
+    el.querySelector('.recap-x').addEventListener('click', (e) => { e.stopPropagation(); recapClose(); });
+    el.querySelector('.recap-skip').addEventListener('click', (e) => { e.stopPropagation(); if (recapSt) recapGo(recapSt.slides.length - 1); });
+    // A tap goes on; a tap near the start edge goes back (as stories do).
+    el.addEventListener('click', (e) => {
+      if (!recapSt || e.target.closest('button, a')) return;
+      const x = e.clientX / Math.max(1, innerWidth), back = document.documentElement.dir === 'rtl' ? x > 0.72 : x < 0.28;
+      recapGo(recapSt.i + (back ? -1 : 1));
+    });
+    return el;
+  }
+  function recapFact(f) {
+    const li = rNode('li', f.wide ? 'wide' : '');
+    li.dataset.fact = f.k;
+    li.append(rNode('span', 'recap-ico', f.ico));
+    if (f.wide) li.append(rNode('small', '', f.label), rNode('b', '', f.big)); else li.append(rNode('b', '', f.big), rNode('small', '', f.label));
+    li.querySelector('.recap-ico').setAttribute('aria-hidden', 'true');
+    return li;
+  }
+  function recapGo(i, again = false) {
+    const st = recapSt;
+    if (!st) return;
+    i = clamp(i, 0, st.slides.length - 1);
+    if (i === st.i && !again) return;
+    st.i = i;
+    const s = st.slides[i], stage = recapEl.querySelector('.recap-stage'), d = st.d, last = i === st.slides.length - 1;
+    stage.textContent = '';
+    stage.dataset.slide = s.kind;
+    recapEl.querySelectorAll('.recap-bars i').forEach((b, k) => b.classList.toggle('on', k <= i));
+    recapEl.querySelector('.recap-foot').hidden = last;
+    if (s.kind === 'intro' || s.kind === 'first') {
+      stage.append(rNode('div', 'recap-big', s.kind === 'first' ? '✨' : '🎆'));
+      if (d.name) { const nm = rNode('p', 'recap-name', d.name); nm.setAttribute('data-no-i18n', ''); stage.append(nm); } // (a name is never translated)
+      stage.append(rNode('h2', 'recap-title', s.kind === 'first' ? 'Your first sky of 2026' : 'Your 2026 Sky'), rNode('p', 'recap-sub', 'Your year in fireworks'));
+      if (d.since) stage.append(rNode('p', 'recap-since', recapSince(d)));
+    } else if (s.kind === 'spark') {
+      stage.append(rNode('div', 'recap-big', '🎇'), rNode('p', 'recap-title recap-line', 'Every sky starts with one spark.'), rNode('p', 'recap-sub', 'Here’s to 2027 ✨'));
+    } else if (s.kind === 'facts') {
+      const ul = rNode('ul', 'recap-facts');
+      s.facts.forEach((f) => ul.appendChild(recapFact(f)));
+      stage.append(rNode('p', 'recap-kicker', 'Your 2026 Sky'), ul);
+    } else {
+      if (st.failed && !st.told) { st.told = true; toast('Something went wrong. Please try again.'); }
+      const img = rNode('img', 'recap-card');
+      img.alt = 'My 2026 Sky'; img.width = 1080; img.height = 1920; img.decoding = 'async';
+      if (st.url) img.src = st.url; else img.classList.add('wait');
+      const go = rNode('div', 'recap-go'), share = rNode('button', 'btn primary recap-share'), save = rNode('button', 'btn ghost recap-save', 'Save picture');
+      share.type = save.type = 'button';
+      const glyph = rNode('span', 'btn-ico share-glyph'); glyph.setAttribute('aria-hidden', 'true');
+      share.append(glyph, rNode('span', '', 'Share'));
+      share.disabled = !st.blob && !st.failed; save.disabled = !st.blob; // (no picture: Share sends the words and the links alone)
+      if (st.failed) save.hidden = true;
+      share.addEventListener('click', recapShare); save.addEventListener('click', recapSave);
+      go.append(share, save);
+      // (no picture could be made: the year's title in its place, and the words still go out)
+      stage.append(st.failed ? rNode('h2', 'recap-title', 'Your 2026 Sky') : img, go);
+      if (st.blob || st.failed) share.focus({ preventScroll: true });
+    }
+    if (recapFire) { recapFire(); if (s.kind !== 'facts') setTimeout(() => { if (recapFire) recapFire(); }, 260); }
+  }
+  // Fireworks behind the story: a few bursts a second on its own small canvas, stopped as it closes (and while hidden).
+  function recapSky(on) {
+    cancelAnimationFrame(recapRaf); recapRaf = 0; recapFire = null;
+    const c = recapEl.querySelector('.recap-sky');
+    if (!on) { c.width = c.height = 1; return; }
+    c.width = Math.max(1, Math.round(innerWidth)); c.height = Math.max(1, Math.round(innerHeight));
+    const g = c.getContext('2d'), low = lowEnd3d() || measuredTier === 0, calm = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const cols = ['#ffd36b', '#ff7ab8', '#7fe3ff', '#fff1c9', '#b98cff', '#ff8a3d'], parts = [];
+    let next = 0, last = 0;
+    recapFire = () => {
+      const x = rand(0.15, 0.85) * c.width, y = rand(0.1, 0.45) * c.height, n = low || calm ? 30 : 72, col = pick(cols), sp = rand(1.8, 2.8) * Math.min(1.6, c.width / 360);
+      for (let i = 0; i < n; i++) { const a = (i / n) * TAU + rand(0, 0.2), v = sp * rand(0.7, 1); parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, col }); }
+    };
+    const step = (t) => {
+      recapRaf = requestAnimationFrame(step);
+      if (document.hidden) return;
+      const dt = Math.min(3, (t - (last || t)) / 16.7); last = t;
+      if (t > next) { if (next) recapFire(); next = t + (calm ? 3000 : rand(650, 1200)); }
+      g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,0.2)'; g.fillRect(0, 0, c.width, c.height);
+      g.globalCompositeOperation = 'lighter';
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const p = parts[i];
+        p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 0.03 * dt; p.vx *= 0.985; p.vy *= 0.985; p.life -= 0.013 * dt;
+        if (p.life <= 0) { parts.splice(i, 1); continue; }
+        g.fillStyle = rgba(p.col, Math.min(1, p.life * 1.4)); g.fillRect(p.x - 2, p.y - 2, 4, 4);
+      }
+    };
+    recapRaf = requestAnimationFrame(step);
+  }
+  function recapOpen(from = 'menu') {
+    if (!recapAvailable() || recapSt) return false;
+    if (!recapEl) recapEl = recapBuild();
+    recapAskClose();
+    const d = recapData(), st = { d, slides: recapSlides(d), i: -1, from, blob: null, url: '', over: [] };
+    recapSt = st;
+    recapFocus = document.activeElement;
+    recapEl.querySelector('.recap-bars').innerHTML = st.slides.map(() => '<i></i>').join('');
+    recapEl.hidden = false;
+    document.body.classList.add('recap-open');
+    // What is under it keeps still for a screen reader, a keyboard and a TV remote.
+    recapInert = [$('#intro'), ...document.querySelectorAll('.modal:not([hidden])')].filter((n) => n && !n.inert);
+    recapInert.forEach((n) => { n.inert = true; });
+    recapSky(true);
+    recapGo(0);
+    recapEl.querySelector('.recap-skip').focus({ preventScroll: true });
+    funnel('recap_open');
+    track('recap_open', { from, facts: d.facts.length });
+    track.screen('your_2026_sky');
+    const failed = () => {
+      if (recapSt !== st) return;
+      st.failed = true;
+      if (st.slides[st.i].kind === 'card') recapGo(st.i, true); // (it says so: recapGo)
+    };
+    recapPicture(d).then((r) => {
+      if (recapSt !== st) return;
+      if (!r.blob) { failed(); return; } // (a phone short of memory: toBlob gives nothing)
+      st.blob = r.blob; st.over = r.over; st.url = URL.createObjectURL(r.blob);
+      if (st.slides[st.i].kind === 'card') recapGo(st.i, true);
+    }).catch(failed);
+    return true;
+  }
+  function recapClose() {
+    if (!recapSt) return false;
+    const st = recapSt;
+    recapSt = null;
+    recapSky(false);
+    recapEl.hidden = true;
+    recapEl.querySelector('.recap-stage').textContent = '';
+    if (st.url) URL.revokeObjectURL(st.url);
+    document.body.classList.remove('recap-open');
+    recapInert.forEach((n) => { n.inert = false; }); recapInert = [];
+    track.back();
+    if (recapFocus && recapFocus.isConnected && recapFocus.focus) recapFocus.focus({ preventScroll: true });
+    return true;
+  }
+  async function recapShare() {
+    const st = recapSt;
+    if (!st || (!st.blob && !st.failed)) return;
+    const ok = await shareThing({ title: inLang('My 2026 Sky'), text: recapCaption(st.d), url: homeLink('recap'), blob: st.blob || null, name: 'my-2026-sky.png', src: 'recap' });
+    if (ok) funnel('recap_share');
+  }
+  function recapSave() {
+    const st = recapSt;
+    if (!st || !st.blob) return;
+    download(st.blob, 'my-2026-sky.png');
+    track('recap_save', { facts: st.d.facts.length });
+    toast('Picture saved');
+  }
+  // ----- The one invitation -----
+  // Once ever, from 28 December, on Home and nowhere else: never on install day, after an install's landing, over a
+  // Live Sky show, a sheet, the Premium page, a share, a recording, the menu or a coach's step; within the limits every
+  // unprompted page keeps (none in a start's first seconds, one a session, two a day: mayPrompt), and it is the day's
+  // one automatic page (luts:pauto, which the Premium page that opens by itself keeps too).
+  function recapMayAsk(now = Date.now()) {
+    if (!recapAvailable(now) || now < RECAP.ask || recapGet().asked || recapSt || document.hidden) return false;
+    if (installDay() || landing.on || landing.item || landing.short || live.on || !homeShowing() || !document.body.classList.contains('home')) return false;
+    // (domOpen: a sheet, the Premium page, Settings, Choose your world, the share row, the Fireworks Street picker)
+    domOpenAt = -1e9; const over = domOpen();
+    if (over.menu || over.chor || (window.HomeMenu && window.HomeMenu.isOpen())) return false;
+    if (shareUp() || nativeRecording !== 'idle' || (rec && !rec.quiet)) return false;
+    if (document.querySelector('.chor-tut:not([hidden]), .live-gate:not([hidden]), .open-app:not([hidden]), .cloud-ask:not([hidden]), .coach:not([hidden]), .first-card')) return false;
+    try { if (localStorage.getItem(PAUTO_KEY) === dayKey()) return false; } catch (e) { return false; }
+    return mayPrompt();
+  }
+  function recapAsk() {
+    const r = recapGet();
+    r.asked = Date.now(); recapPut(r);
+    countPrompt();
+    try { localStorage.setItem(PAUTO_KEY, dayKey()); } catch (e) { /* storage unavailable */ }
+    if (!recapAskEl) {
+      recapAskEl = rNode('div', 'recap-ask');
+      recapAskEl.id = 'recapAsk';
+      recapAskEl.innerHTML = `<div class="recap-ask-box" role="dialog" aria-modal="true" aria-labelledby="recapAskTitle"><span class="recap-ask-ico" aria-hidden="true">🎆</span>
+        <b id="recapAskTitle">Your 2026 Sky is ready</b><p>See your year in fireworks and share it with your people.</p>
+        <button type="button" class="btn primary" id="btnRecapSee">Show me</button><button type="button" class="btn ghost" id="btnRecapLater">Not now</button></div>`;
+      document.body.appendChild(recapAskEl);
+      recapAskEl.querySelector('#btnRecapSee').addEventListener('click', () => { recapAskClose(); recapOpen('ask'); });
+      recapAskEl.querySelector('#btnRecapLater').addEventListener('click', () => recapAskClose());
+      recapAskEl.addEventListener('pointerdown', (e) => { if (e.target === recapAskEl) recapAskClose(); });
+    }
+    recapAskEl.hidden = false;
+    track('recap_invite');
+    recapAskEl.querySelector('#btnRecapSee').focus({ preventScroll: true });
+  }
+  function recapAskClose() { if (!recapAskEl || recapAskEl.hidden) return false; recapAskEl.hidden = true; return true; }
+  // Looked for every few seconds while it may still come: Home after a start's quiet seconds, or on coming back to Home.
+  if (CFG.recap && window.LUTSNative && Date.now() < RECAP.until && !recapGet().asked) {
+    const t = setInterval(() => {
+      if (Date.now() >= RECAP.until || recapGet().asked) { clearInterval(t); return; }
+      if (recapMayAsk()) { clearInterval(t); recapAsk(); }
+    }, 2500);
+  }
+  // Escape closes the story (or the invitation) and nothing under it, wherever the focus is (after a tap it is on the
+  // page itself); the arrows turn its slides. Taken first, so Home's, the menu's and the sheets' own keys never see it.
+  document.addEventListener('keydown', (e) => {
+    const asking = !!recapAskEl && !recapAskEl.hidden;
+    if (!recapSt && !asking) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (!recapAskClose()) recapClose(); return; }
+    if (recapSt && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      recapGo(recapSt.i + ((e.key === 'ArrowRight') !== (document.documentElement.dir === 'rtl') ? 1 : -1));
+    }
+  }, true);
+  recapTurn();
+  // Something else took the screen (a link opening into the app): the story goes.
+  window.addEventListener('hashchange', () => { if (location.hash.length > 1) { recapAskClose(); recapClose(); } });
+  window.LUTSRecap = {
+    available: () => recapAvailable(), open: (from) => recapOpen(from), close: () => recapClose(), isOpen: () => !!recapSt,
+    back: () => recapAskClose() || recapClose(),
+    // (tests: the facts as told, the slide shown, the picture's words that would only fit squeezed, a picture to look at)
+    data: () => recapData(), slide: () => (recapSt ? { i: recapSt.i, n: recapSt.slides.length, kind: recapSt.slides[recapSt.i].kind, ready: !!recapSt.blob, over: recapSt.over.slice() } : null),
+    picture: (mark) => recapPicture(recapData(), mark), caption: () => recapCaption(recapData()), go: (i) => recapGo(i),
+  };
   if (document.fonts && document.fonts.load) {
     for (const font of ['800 40px Outfit', '300 16px Outfit', '40px "Great Vibes"']) document.fonts.load(font).catch(() => {});
   }

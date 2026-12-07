@@ -9,14 +9,30 @@
  *                             Stats, Shop (only with es_cfg.shop) and Settings (edit, check-in, plan, host key, delete)
  *  ?j=role.secret             joins first (co-host or moderator; photographer and screen links go to their own pages)
  *  ?new=1                     the create wizard (in the app only; on the web it points to the app)
+ *  ?new=1&kind=mosaic         the wizard for a Photo Mosaic event (the home tile; only with es_cfg.mz on): a picture
+ *                             step (event-mosaic-host.js), the mosaic size on the plan step, approval and selfie tiles
+ *                             on, no disposable camera; the event is made photos-only with its packed mz, then its
+ *                             picture goes to es/{code}/mz (ES.mosaic.init) and the big screen to md 'mosaic'
+ *                             Either wizard opened again from its address (a reload, the WebView restarted behind the
+ *                             camera or the photo picker; for a mosaic also the home tile) comes back on its step with
+ *                             every answer (luts:es-wiz, 30 minutes, this staff account; see wizDraft)
  *  ?tv=1                      TV layout
  *
+ * A Photo Mosaic event's dashboard (plan P8; the rest is ESMHost.live in event-mosaic-host.js): the Live tab opens on
+ * the #mzBox card (fill, match, readout, who places the photos, Reveal, Complete the art, Save picture, Explore) and
+ * has no disposable camera; while the Live tab shows, a co-host's console is the fallback leader (window.ESMLead,
+ * event-mosaic-lead.js, loaded on demand) once no screen has held the lease for 30 s; Downloads has #dlMzBox (the
+ * picture and the reveal video, brand mark on Free, the mosaic caption); Back closes the explore view first.
+ *
  * Load order: event-config.js, event-host.js (this file: it sets the i18n globals and starts on DOMContentLoaded),
- * i18n.js, event-sky.js, event-media.js, event-zip.js, event-pdf.js, event-mp4.js, drone-show.js, event-fx.js,
+ * i18n.js, event-sky.js, event-media.js, event-mosaic.js, event-mosaic-view.js, event-mosaic-host.js, event-zip.js, event-pdf.js, event-mp4.js, drone-show.js, event-fx.js,
  * event-print.js, event-export.js, event-stats.js, tv.js. Lazy: event-packer.js (gallery pages when no wall runs it),
+ * event-mosaic-lead.js (a Photo Mosaic's host fallback leader, on the Live tab),
  * event-shop.js (es_cfg.shop), face/face-search.js (selfie search, bundled; its model data from cfg.faceBase).
  *
  * Test hooks: window.EventHost.state(), refresh(), flush(), visible(), selectTab(), openEvent(), showMine(), tune().
+ * state() has kind ('' | 'mosaic') and stepId (the wizard step's panel id); step stays the 1-based index; mz (the
+ * Photo Mosaic card's ESMHost.live state(), null until a mosaic event opened). tune({mzFree, mzPeek, mzPeekMin, mzLease}).
  */
 /* STRINGS:
 My events
@@ -465,6 +481,17 @@ Write a question of at least 3 characters
 Write the question first
 {0} of 1 poll
 {0} of 5 polls
+Photo Mosaic
+Choose a picture first
+Mosaic size
+Extra small
+{0} · {1} × {2} tiles
+This picture is too faint for a mosaic. Try a bolder photo or a template.
+Use a template or add starter photos
+The mosaic picture is sent the next time you open this event with a connection.
+No photos in the picture yet
+Update the app to make this
+Update to run the mosaic
 */
 (function () {
   'use strict';
@@ -577,6 +604,7 @@ Write the question first
       case 'BUSY': return 'Busy. Try again in a moment.';
       case 'BOOKED': return 'Event Sky is full right now';
       case 'DENIED': return 'That isn\'t allowed for your role.';
+      case 'EMPTY': return 'No photos in the picture yet'; // a Photo Mosaic export before the first photo
       default: return 'Something went wrong. Try again.';
     }
   }
@@ -772,6 +800,10 @@ Write the question first
         h('div', { class: 'eh-qrrow' }, cv, h('div', null, raw('p', url, { class: 'eh-link' }), h('div', { class: 'eh-row wrap' }, btn('Copy', () => copy(url)), btn('Share', () => shareText(T('Manage on a laptop'), url)))))));
     } catch (e) { toastErr(e); }
   }
+  // Photos a guest may take on this event: one on every plan (LUTS_EVENT.photosEach; 0 means the plan's count), the
+  // plan's count on a Photo Mosaic.
+  const photosEachCfg = () => { const n = (window.LUTS_EVENT || {}).photosEach; return Number.isInteger(n) && n >= 0 ? n : 1; };
+  const shotsMax = (e) => e.cap.pg; // (the camera's shots are the same number as Settings' "Photos per guest")
   function recoverSheet() {
     const code = h('input', { type: 'text', maxlength: '8', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'Event code' });
     const key = h('input', { type: 'text', maxlength: '24', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'Your host key' });
@@ -793,8 +825,19 @@ Write the question first
   const playOn = () => !!(window.LUTSNative && S.cfg && S.cfg.play); // cfg.play comes from RTDB es_cfg.gp (event-sky.js mergeCfg)
   // RevenueCat's app user id (anonymous, per install): written on each pass so the verifier finds the order by itself.
   const RC_RE = /^[A-Za-z0-9$:._-]{1,100}$/;
-  function passState(detail) {
+  // Purchases in Google Analytics under the game's own event names (game.js track): purchase_start when Google Play's
+  // sheet is asked for, purchase_done when Play says purchased, with the product id only (es_g25_1, es_wish_reel).
+  // Through the Android app's bridge, which follows the app's Usage statistics switch; nothing anywhere else.
+  let buySku = '';
+  function trackBuy(name, sku) {
+    try { const a = window.LUTSAndroid; if (a && typeof a.logEvent === 'function' && /^[a-z][a-z0-9_]{0,39}$/.test(sku)) a.logEvent(name, JSON.stringify({ sku })); } catch (e) { /* analytics never breaks a purchase */ }
+  }
+  // live: the app has just sent this state (luts:eventsky). The last state is also read again whenever a pass picker
+  // or Downloads opens (loadPasses, reelLoad), and it still says "purchased" then: that is not another purchase.
+  function passState(detail, live) {
     if (!detail || typeof detail !== 'object') return;
+    if (live && detail.event === 'purchased') trackBuy('purchase_done', buySku || 'es_pass'); // (a pass that arrives later, after "Payment processing", has no sku here)
+    if (live && (detail.event || detail.status === 'error' || detail.status === 'unavailable')) buySku = '';
     P.status = String(detail.status || '');
     P.unsupported = detail.message === 'store-unsupported'; // (Galaxy, Indus, iOS: no Play billing, so no Wish Reel to sell)
     if (typeof detail.rcUser === 'string' && RC_RE.test(detail.rcUser)) P.rcUser = detail.rcUser;
@@ -976,6 +1019,7 @@ Write the question first
     }
     function buy(id) {
       P.buying = id; P.msg = '';
+      buySku = id; trackBuy('purchase_start', id);
       try { window.LUTSNative.premium('es-buy', id); } catch (e) { P.buying = ''; P.msg = 'Passes aren\'t available right now.'; }
       render();
     }
@@ -1006,21 +1050,39 @@ Write the question first
   }
 
   // ================================================================================================= wizard ===
-  const W = { step: 1, tpl: '', world: '', fns: [], sel: { plan: 'free', proof: { kind: 'none' } }, picker: null, made: null, checkSeq: 0, dateOk: false };
+  // The steps by panel id. W.step is the 1-based index into W.steps: an ordinary event keeps 1..6 (details 2, plan 4,
+  // done 6); a Photo Mosaic event has its picture step after the details.
   const STEP_IDS = ['wTpl', 'wDetails', 'wTime', 'wPlan', 'wPrivacy', 'wDone'];
-  function openWizard() {
+  const MOSAIC_STEPS = ['wTpl', 'wDetails', 'wPic', 'wTime', 'wPlan', 'wPrivacy', 'wDone'];
+  const W = { step: 1, tpl: '', world: '', fns: [], sel: { plan: 'free', proof: { kind: 'none' } }, picker: null, made: null, checkSeq: 0, dateOk: false,
+    kind: '', steps: STEP_IDS, lock: false, chip: '', grid: '', gridPick: '', portrait: false, mzUnsent: false, noDraft: false };
+  const stepId = () => W.steps[W.step - 1] || '';
+  const stepOf = (id) => W.steps.indexOf(id) + 1;
+  const wizUrl = (kind) => `event-host.html?new=1${kind === 'mosaic' ? '&kind=mosaic' : ''}${S.tv ? '&tv=1' : ''}`;
+  // o.kind 'mosaic': the Photo Mosaic wizard (the home tile), kept in the address so a reload (or the WebView coming
+  // back from the camera) stays in it; o.boot: opened from the address, so a picture and answers kept from before may
+  // come back (wizDraft).
+  function openWizard(o = {}) {
     stopEvent();
     setView('new');
     setHeader('Create an event', '');
-    try { history.replaceState(null, '', `event-host.html?new=1${S.tv ? '&tv=1' : ''}`); } catch (e) { /* file: */ }
+    const want = o.kind === 'mosaic';
+    const kept = o.boot && S.app && (want || reloaded()) ? wizDraft() : null;
+    try { history.replaceState(null, '', wizUrl(want ? 'mosaic' : '')); } catch (e) { /* file: */ }
     if (!S.app) { // the website stays a card viewer: creating happens in the app (§0.14)
       setView('mine'); showMine(); $('mineWeb').hidden = false; $('lnkPlay').href = ES.urls.play('event_host', 'web');
       $('mineWeb').scrollIntoView({ block: 'center' });
       return;
     }
-    Object.assign(W, { step: 1, tpl: '', world: '', fns: [], sel: { plan: 'free', proof: { kind: 'none' } }, made: null, dateOk: false });
+    Object.assign(W, { step: 1, tpl: '', world: '', fns: [], sel: { plan: 'free', proof: { kind: 'none' } }, made: null, dateOk: false,
+      kind: '', steps: STEP_IDS, lock: false, chip: '', grid: '', gridPick: '', portrait: false, mzUnsent: false, noDraft: false });
     P.msg = ''; P.buying = '';
-    $('tplList').querySelectorAll('.eh-tpl').forEach((b) => b.setAttribute('aria-checked', 'false'));
+    if (PIC) PIC.reset();
+    if (!o.boot) picForget(); // a new wizard starts without the last one's picture (mounted or not)
+    if (!o.boot) wizForget(); // (and without its answers)
+    setKind(want ? 'mosaic' : '', { lock: want });
+    if (W.kind && o.boot && pic()) pic().restore().catch(() => {});
+    $('wMzSelf').checked = true;
     $('wTitle').value = ''; $('wNames').value = ''; $('wGuests').value = ''; $('wContact').value = ''; $('wNote').value = ''; $('wErr').textContent = '';
     langOptions($('wLang'), (window.LUTSLang && LUTSLang.lang) || 'en');
     const start = Math.ceil((Date.now() + 30 * MIN) / HOUR) * HOUR;
@@ -1030,36 +1092,123 @@ Write the question first
     days.value = '30';
     let tz = 'Asia/Kolkata'; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch (e) { /* default */ }
     $('wTz').textContent = F('Times are in {0}.', tz); W.tz = tz;
-    wizGo(1);
+    wizGo(kept ? wizRestore(kept) : 1);
   }
+  // This page itself loaded again (a reload, or the page restored from history), not opened afresh.
+  function reloaded() {
+    try { const n = performance.getEntriesByType('navigation')[0]; return !!n && (n.type === 'reload' || n.type === 'back_forward'); } catch (e) { return false; }
+  }
+  // The Photo Mosaic switch (step 1): offered only with es_cfg.mz on and the mosaic scripts loaded (a stale cached page
+  // without them makes ordinary events); locked on when the wizard came from the home tile. Each kind has its own list
+  // of occasions (#tplList, #mzTplList), so a choice made in one list is dropped when the switch moves.
+  function setKind(kind, o = {}) {
+    W.kind = kind === 'mosaic' && mzAvail() ? 'mosaic' : '';
+    W.steps = W.kind ? MOSAIC_STEPS : STEP_IDS;
+    if (o.lock !== undefined) W.lock = !!o.lock && !!W.kind;
+    $('wMzBox').hidden = !mzAvail();
+    $('wMz').checked = !!W.kind; $('wMz').disabled = W.lock;
+    $('tplList').hidden = !!W.kind; $('mzTplList').hidden = !W.kind;
+    W.tpl = ''; W.chip = '';
+    for (const id of ['tplList', 'mzTplList']) $(id).querySelectorAll('.eh-tpl').forEach((b) => b.setAttribute('aria-checked', 'false'));
+    if (o.url) { try { history.replaceState(null, '', wizUrl(W.kind)); } catch (e) { /* file: */ } }
+  }
+  const ALL_STEPS = MOSAIC_STEPS; // every step's panel (wPic shows only for a Photo Mosaic event)
   function wizGo(step) {
-    W.step = step;
-    STEP_IDS.forEach((id, i) => { $(id).hidden = i + 1 !== step; });
+    W.step = clamp(step, 1, W.steps.length);
+    const id = stepId();
+    ALL_STEPS.forEach((s) => { $(s).hidden = s !== id; });
     const ol = $('wizSteps'); ol.textContent = '';
-    for (let i = 1; i <= 5; i++) ol.append(h('li', { class: i <= step ? 'on' : '' }));
-    $('wizNav').hidden = step === 6;
-    $('wPrev').hidden = step === 1;
-    $('wNext').textContent = step === 5 ? 'Create the event' : 'Next';
-    $('wNext').hidden = step === 1 && !W.tpl;
-    if (step === 2) renderFnEditor($('wFns'), W.fns, 8, true);
-    if (step === 4) enterPlan();
-    if (step === 5) enterPrivacy();
+    for (let i = 1; i < W.steps.length; i++) ol.append(h('li', { class: i <= W.step ? 'on' : '' }));
+    $('wizNav').hidden = id === 'wDone';
+    $('wPrev').hidden = W.step === 1;
+    $('wNext').textContent = id === 'wPrivacy' ? 'Create the event' : 'Next';
+    $('wNext').hidden = W.step === 1 && !W.tpl;
+    if (id === 'wDetails') renderFnEditor($('wFns'), W.fns, 8, true);
+    if (id === 'wPic' && pic()) pic().enter();
+    if (id === 'wPlan') enterPlan();
+    if (id === 'wPrivacy') enterPrivacy();
+    if (id === 'wDone') enterDone();
+    wizSave();
     window.scrollTo(0, 0);
-    const first = $(STEP_IDS[step - 1]).querySelector('input,button,select');
+    const first = $(id).querySelector('input,button,select');
     if (first) setTimeout(() => { try { first.focus(); } catch (e) { /* fine */ } }, 20);
   }
-  function pickTpl(tpl) {
-    W.tpl = tpl;
+  // chip: the Photo Mosaic occasion button (several map to 'party'; the chip itself is not stored)
+  function pickTpl(tpl, chip) {
+    applyTpl(tpl, chip);
+    wizGo(2);
+  }
+  // The occasion's defaults (pickTpl, and a saved wizard coming back before its own answers are put over them).
+  function applyTpl(tpl, chip) {
+    W.tpl = tpl; W.chip = chip ? chip.dataset.chip || '' : '';
     const T0 = ES.TEMPLATES[tpl];
-    $('tplList').querySelectorAll('.eh-tpl').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.tpl === tpl)));
+    $('tplList').querySelectorAll('.eh-tpl').forEach((b) => b.setAttribute('aria-checked', String(!chip && b.dataset.tpl === tpl)));
+    $('mzTplList').querySelectorAll('.eh-tpl').forEach((b) => b.setAttribute('aria-checked', String(b === chip)));
     $('wNamesLabel').textContent = T0.namesLabel;
     W.world = T0.world;
     worldPicker($('wWorlds'), W.world, (w) => { W.world = w; });
     W.fns = (T0.fns || []).map((n) => ({ n, at: 0 }));
     $('wFnBox').hidden = !(T0.fns && T0.fns.length);
-    $('wApprove').checked = !!T0.approve;
-    $('wDp').checked = T0.dp === 'on';
-    wizGo(2);
+    // Photo Mosaic: approval on whatever the occasion (no automatic face or nudity check; the host may turn it off)
+    $('wApprove').checked = W.kind === 'mosaic' ? true : !!T0.approve;
+    $('wDp').checked = W.kind !== 'mosaic' && T0.dp === 'on';
+  }
+  // ---- the wizard kept across a WebView restart ----
+  // The Android WebView can be recreated while the camera or the photo picker is open (the picture itself is kept in
+  // IndexedDB by event-mosaic-host.js, 'mzwiz'). The step and every answer are kept here too, on this phone only
+  // (localStorage luts:es-wiz: not in cloud save, whose keys cloudsave.js lists, and never uploaded), for 30 minutes,
+  // with the staff account they were made under. They come back when the wizard opens from its address: a Photo Mosaic
+  // wizard on any open (?new=1&kind=mosaic is the home tile's link, which is how it is reached again after Android
+  // restarts the app; the picture comes back the same way), an ordinary one only when that page itself is reloaded or
+  // restored (its address exists only after Create an event, which always starts afresh). The package is not kept (it
+  // rests on the store's credits, read again on the plan step), so a wizard saved past the plan step comes back on it.
+  // Gone when the event is made, when the wizard is left with Back (its picture too), after 30 minutes, and on another
+  // account (a saved wizard names its account; one saved before this phone had one is its first account's).
+  const WIZ_KEY = 'luts:es-wiz', WIZ_MS = 30 * MIN;
+  const WIZ_VALS = ['wTitle', 'wNames', 'wLang', 'wGuests', 'wOpens', 'wCloses', 'wDays', 'wContact', 'wNote', 'wDpAt'];
+  const WIZ_CHECKS = ['wApprove', 'wDp', 'wMzSelf'];
+  const staffUid = () => String((window.ES && ES.staff && ES.staff.uid()) || '');
+  let wizT = 0;
+  // A fresh saved wizard of this account (one too old, or another account's, is deleted), else null.
+  function wizDraft() {
+    const d = lsGet(WIZ_KEY, null);
+    if (!d) return null;
+    if (d.v !== 1 || !(Date.now() - d.at < WIZ_MS) || (d.u && d.u !== staffUid())) { lsSet(WIZ_KEY, null); return null; }
+    return d;
+  }
+  function wizSave() {
+    clearTimeout(wizT); wizT = 0;
+    const id = stepId();
+    if (S.view !== 'new' || W.noDraft || !id || id === 'wDone') return;
+    if (!W.tpl) { lsSet(WIZ_KEY, null); return; } // (no occasion yet: nothing answered)
+    const f = {}, c = {};
+    for (const k of WIZ_VALS) f[k] = String($(k).value || '');
+    for (const k of WIZ_CHECKS) c[k] = !!$(k).checked;
+    lsSet(WIZ_KEY, { v: 1, at: Date.now(), u: staffUid(), kind: W.kind, lock: W.lock, st: id, tpl: W.tpl, chip: W.chip, world: W.world,
+      fns: W.fns.map((x) => ({ n: String(x.n || ''), at: +x.at || 0 })), grid: W.gridPick, f, c });
+  }
+  const wizSaveSoon = () => { clearTimeout(wizT); wizT = setTimeout(wizSave, 300); };
+  function wizForget() { clearTimeout(wizT); wizT = 0; lsSet(WIZ_KEY, null); }
+  // A saved wizard of this kind put back over the fresh one (openWizard): → the step to show.
+  function wizRestore(d) {
+    if (!d || d.kind !== W.kind || !ES.TEMPLATES[d.tpl]) return 1;
+    const list = W.kind ? $('mzTplList') : $('tplList');
+    const chip = [...list.querySelectorAll('.eh-tpl')].find((b) => (W.kind ? b.dataset.chip === d.chip && b.dataset.mz === d.tpl : b.dataset.tpl === d.tpl));
+    if (!chip) return 1;
+    if (W.kind) { W.lock = !!d.lock; $('wMz').disabled = W.lock; }
+    applyTpl(d.tpl, W.kind ? chip : null);
+    if (ES.WORLDS.includes(d.world)) { W.world = d.world; worldPicker($('wWorlds'), W.world, (w) => { W.world = w; }); }
+    if (Array.isArray(d.fns)) W.fns = d.fns.slice(0, 8).map((x) => ({ n: String((x && x.n) || '').slice(0, 30), at: +(x && x.at) || 0 }));
+    for (const k of WIZ_VALS) {
+      const v = d.f && d.f[k], el = $(k);
+      if (typeof v !== 'string') continue;
+      if (el.tagName === 'SELECT' && ![...el.options].some((o) => o.value === v)) continue;
+      el.value = v;
+    }
+    for (const k of WIZ_CHECKS) if (d.c && typeof d.c[k] === 'boolean') $(k).checked = d.c[k];
+    W.gridPick = /^[A-Z]{1,3}$/.test(d.grid || '') ? d.grid : '';
+    const at = stepOf(d.st);
+    return at > 0 && d.st !== 'wDone' ? Math.min(at, stepOf('wPlan')) : 1;
   }
   // Functions editor: rows of {n, at}; dates optional.
   function renderFnEditor(ul, list, max, withTime) {
@@ -1082,14 +1231,15 @@ Write the question first
   function wizTimes() {
     return { opensAt: fromLocal($('wOpens').value), closesAt: fromLocal($('wCloses').value), gd: +$('wDays').value || 30 };
   }
-  function wizValidate(step) {
-    if (step === 2 && !ES.clean($('wTitle').value, 60)) { toast('Add a title'); $('wTitle').focus(); return false; }
-    if (step === 3) {
+  function wizValidate(id) {
+    if (id === 'wDetails' && !ES.clean($('wTitle').value, 60)) { toast('Add a title'); $('wTitle').focus(); return false; }
+    if (id === 'wPic' && !(pic() && pic().has())) { toast('Choose a picture first'); return false; }
+    if (id === 'wTime') {
       const t = wizTimes();
       if (!(t.closesAt > t.opensAt)) { toast('Check-in must close after it opens'); return false; }
       if (t.opensAt > Date.now() + 199 * DAY) { toast('Check-in opens within 200 days'); return false; }
     }
-    if (step === 4) {
+    if (id === 'wPlan') {
       if (W.sel.proof.kind === 'buy') { toast('Pay with Google Play first to use this package.'); return false; }
       if (W.sel.proof.kind === 'none' && W.picker && W.picker.freeUsed) { toast(freeUsedMsg()); return false; }
       if (!W.dateOk) { toast($('wDate').textContent || 'Checking your date…'); return false; }
@@ -1110,6 +1260,24 @@ Write the question first
     if (fns.length > cp.fm) box.append(h('p', { class: 'eh-muted' }, F('Only the first {0} functions are kept on this plan.', cp.fm)));
     const gd = Math.min(wizTimes().gd, cp.gd);
     box.append(h('p', { class: 'eh-muted' }, F('The gallery is kept for {0} days on this plan.', gd)));
+    if (W.kind === 'mosaic' && window.ESM) mzPlanNotes(box, cp);
+  }
+  // The mosaic's size for the package picked (ESM.gridsOffered: no XL in Phase 1; the package's default first, unless
+  // the host picked another that it also offers), the picture checked again at that size, and on Free a photo gets
+  // the hint that templates read better.
+  function mzPlanNotes(box, cp) {
+    const grids = ESM.gridsOffered(cp);
+    W.grid = grids.includes(W.gridPick) ? W.gridPick : grids[0];
+    const chips = h('div', { class: 'eh-chips', id: 'mzGrids', role: 'radiogroup', 'aria-label': 'Mosaic size' });
+    for (const k of grids) {
+      chips.append(raw('button', gridLabel(k, W.portrait), { type: 'button', class: 'eh-chipbtn', role: 'radio', 'aria-checked': String(k === W.grid), 'data-grid': k,
+        onclick: () => { W.gridPick = k; if (W.grid === k) return; W.grid = k; if (W.picker) W.picker.render(); } }));
+    }
+    box.append(h('div', { class: 'eh-field' }, h('span', null, 'Mosaic size'), chips));
+    const p = pic(), st = p ? p.state() : null;
+    const ck = st && st.has ? p.setGrid(W.grid) : null;
+    if (ck && ck.faint) box.append(h('p', { class: 'eh-mzwarn no', role: 'status' }, 'This picture is too faint for a mosaic. Try a bolder photo or a template.'));
+    if (cp.mk && st && st.src === 'photo') box.append(h('p', { class: 'eh-muted' }, 'Use a template or add starter photos'));
   }
   async function runDateCheck() {
     const seq = ++W.checkSeq, out = $('wDate');
@@ -1133,8 +1301,10 @@ Write the question first
     return F('Our free cloud is fully booked on {0}. Pick another date or a smaller plan.', fmtDate(at));
   }
   function enterPrivacy() {
-    const paid = W.sel.plan !== 'free';
-    $('wDpBox').hidden = !paid || W.tpl === 'corporate';
+    const paid = W.sel.plan !== 'free', mz = W.kind === 'mosaic';
+    // Photo Mosaic: the plain no-automatic-check line, selfie tiles (on by default), no disposable camera (plan Q12)
+    $('wDpBox').hidden = mz || !paid || W.tpl === 'corporate';
+    $('wMzNote').hidden = !mz; $('wMzSelfBox').hidden = !mz;
     const t = wizTimes();
     if (!$('wDpAt').value) $('wDpAt').value = toLocal(Math.max(t.opensAt, t.closesAt - 30 * MIN));
     $('wContact').required = paid;
@@ -1153,24 +1323,106 @@ Write the question first
     };
     if (paid && !$('wDpBox').hidden && $('wDp').checked) {
       const at = fromLocal($('wDpAt').value);
-      o.dp = { on: true, at: Number.isFinite(at) ? at : t.closesAt, sh: (ES.caps(W.sel.plan, W.sel.proof.kind !== 'play') || {}).pg || 1 };
+      o.dp = { on: true, at: Number.isFinite(at) ? at : t.closesAt, sh: Math.min((ES.caps(W.sel.plan, W.sel.proof.kind !== 'play') || {}).pg || 1, photosEachCfg() || 99) };
     }
     const b = $('wNext');
     if (b.disabled) return;
+    // Photo Mosaic: the picture is made before anything is written (a failure leaves no event without its picture);
+    // the event is photos-only (ft: no videos, no voice, no guestbook) and carries its packed settings (mz)
+    let mzPic = null;
+    if (W.kind === 'mosaic') {
+      const p = pic();
+      if (!p || !p.has()) { wizGo(stepOf('wPic')); toast('Choose a picture first'); return; }
+      const cap = wizCap(), grid = wizGrid();
+      try { mzPic = p.build(grid); } catch (e) { err.textContent = errText(e); return; }
+      o.mz = ESM.packMz({ grid, tint: ESM.tintDefault(cap), portrait: !!p.portrait, selfies: $('wMzSelf').checked });
+      o.ft = { vn: 0, vo: false, gb: false };
+    }
     busy(b, true); b.textContent = 'Creating…';
-    try { W.made = await ES.events.create(o); } catch (e) {
+    try {
+      W.made = await ES.events.create(o);
+      W.noDraft = true; wizForget(); // the event exists: a reload must not offer to make it again
+      if (mzPic) await mzAfterCreate(W.made.code, mzPic); // (never throws: the button stays busy until it is done)
+    } catch (e) {
       W.made = null;
+      if (e && e.made) { W.noDraft = true; wizForget(); picForget(); } // (made all the same: see below)
+      // the event was made but its mirror failed (it is repaired when the event is opened): its picture is kept under its
+      // code (IndexedDB ${code}/mz/init, sent then), or the mosaic would have no picture and no way to send one
+      if (mzPic && e && e.made) await ES.mosaic.init(e.made, { tg: mzPic.tg, tp: mzPic.tp }).catch(() => {});
       err.textContent = e.code === 'BOOKED' ? dateRefusal(e.message, t.opensAt) : errText(e);
       if (['CODE_USED', 'CODE_EXPIRED', 'CODE_BAD', 'BOOKED'].includes(e.code)) { W.dateOk = false; }
     } finally { busy(b, false); b.textContent = 'Create the event'; }
     if (!W.made) return;
     $('wKey').textContent = W.made.recoveryKey;
-    wizGo(6);
+    wizGo(stepOf('wDone'));
+  }
+  // After a Photo Mosaic create: its picture (es/{code}/mz tg and tp; kept in IndexedDB until it lands, and sent again
+  // by openEvent), then the big screen in mosaic mode. Old walls show their photo collage in that mode.
+  async function mzAfterCreate(code, pic) {
+    W.mzUnsent = false;
+    try { await ES.mosaic.init(code, { tg: pic.tg, tp: pic.tp }); } catch (e) { W.mzUnsent = true; }
+    try { await ES.live.set(code, { wall: { md: 'mosaic' } }); } catch (e) { /* Screens shows mosaic as the default anyway */ }
+    // the wizard is done with its picture: the saved copy goes, and the decoded photo and its canvases are freed (a
+    // phone keeps the console open for the whole event; an unsent picture waits in IndexedDB under the event's code)
+    picForget(); if (PIC) PIC.reset();
+  }
+  function enterDone() {
+    const mz = W.kind === 'mosaic';
+    $('wMzDone').hidden = !mz; $('wWallTxt').hidden = mz; $('wWallMz').hidden = !mz;
+    $('wMzMsg').textContent = mz && W.mzUnsent ? 'The mosaic picture is sent the next time you open this event with a connection.' : '';
+  }
+
+  // ============================================================================================ photo mosaic ===
+  // Photo Mosaic events (events/{code}.mz = ESM.packMz({grid, tint, portrait, selfies}), never in pub; its public copy
+  // is es/{code}/mz/k). The wizard offers it only with es_cfg.mz on and the mosaic scripts loaded.
+  const mzInt = (v) => Number.isInteger(v) && v >= 1000 && v <= 1499;
+  const isMz = (e) => !!e && mzInt(e.mz); // (needs no event-mosaic.js)
+  const mzOf = (e) => (isMz(e) && window.ESM && typeof ESM.unpackMz === 'function' ? ESM.unpackMz(e.mz) : null);
+  const mzAvail = () => !!(S.cfg && S.cfg.mz && window.ESM && typeof ESM.packMz === 'function' && window.ESMHost && typeof ESMHost.mountPic === 'function');
+  const GRID_NAME = { XS: 'Extra small', S: 'Small', M: 'Medium', L: 'Large' };
+  function gridLabel(k, portrait) { const d = ESM.gridDims(k, portrait); return TF('{0} · {1} × {2} tiles', T(GRID_NAME[k] || k), d.cols, d.rows); }
+  const wizCap = (sel) => { const x = sel || W.sel; return ES.caps(x.plan, x.proof.kind !== 'play') || ES.caps('free', true); };
+  // The size the picture is checked and made at: the one picked on the plan step, else the package's default.
+  function wizGrid(sel) { const g = ESM.gridsOffered(wizCap(sel)); return g.includes(W.gridPick) ? W.gridPick : g[0]; }
+  // The Live tab's controller (event-mosaic-host.js ESMHost.live): the #mzBox card, the host fallback leader, explore.
+  // undefined until first asked for; null on a stale cached page without it (the card then only says to update).
+  let MZH;
+  function mzh() {
+    if (MZH !== undefined) return MZH;
+    MZH = window.ESMHost && typeof ESMHost.live === 'function' ? ESMHost.live({
+      S, T, F, TF, toast, ask, act, now, isCohost, loadScript, fmtTime,
+      fmtN: (n) => { try { return Number(n).toLocaleString(locale()); } catch (e) { return String(n); } },
+      saveStill: () => { selectTab('downloads'); exportMosaic('still'); },
+    }) : null;
+    return MZH;
+  }
+  // The host fallback leader: only on the Live tab, for a co-host, on a mosaic event (ESMHost.live sync()).
+  function mzLeadSync() { const m = isMz(S.ev) || MZH ? mzh() : null; if (m) m.sync(); }
+  function mzStop() { if (MZH) MZH.stop(); }
+  function mzPeek() { if (MZH && S.tab === 'live' && isMz(S.ev)) return MZH.peek(false); return undefined; }
+  // The picture step's controller (event-mosaic-host.js), made on first use.
+  let PIC = null;
+  // The saved picture ('mzwiz') deleted whether or not this page has mounted the picture step yet: a wizard started from
+  // "Create an event" or left before its picture step must not leave the last one's picture for the home tile to restore.
+  function picForget() {
+    if (PIC) return PIC.forget();
+    if (window.ESMHost && typeof ESMHost.forgetPic === 'function') return ESMHost.forgetPic();
+    return ES.idb ? Promise.resolve().then(() => ES.idb.del('blobs', 'mzwiz')).catch(() => { /* none */ }) : null;
+  }
+  function pic() {
+    if (PIC || !window.ESMHost || !window.ESM) return PIC;
+    PIC = ESMHost.mountPic($('wPic'), {
+      text: () => ES.clean($('wNames').value, 24) || ES.clean($('wTitle').value, 24),
+      grid: () => wizGrid(),
+      onChange: (st) => { W.portrait = !!(st && st.portrait); },
+      idb: ES.idb, decode: (f) => EM.image.decode(f), account: staffUid,
+    });
+    return PIC;
   }
 
   // ============================================================================================== the event ===
-  async function openEvent(code) {
-    const wantTab = new URLSearchParams(location.search).get('tab') || (S.pairCode ? 'screens' : '');
+  async function openEvent(code, tab) {
+    const wantTab = tab || new URLSearchParams(location.search).get('tab') || (S.pairCode ? 'screens' : '');
     stopEvent();
     S.code = code;
     setView('event');
@@ -1195,6 +1447,8 @@ Write the question first
     ES.clock.sync(code).catch(() => {});
     S.pub = await ES.pub.get(code).catch(() => null);
     S.live = await ES.live.get(code).catch(() => ({}));
+    // a Photo Mosaic picture that did not reach es/{code}/mz at create (kept in IndexedDB): send it now
+    if (isCohost() && isMz(S.ev) && ES.mosaic && typeof ES.mosaic.retryInit === 'function') ES.mosaic.retryInit(code).catch(() => {});
     if (S.ev.pv === 'play' && !S.ev.vf && isHost()) {
       ES.events.verifyPlay(code).then((ok) => { if (ok && S.code === code) reloadEvent(); }).catch(() => {});
     }
@@ -1208,6 +1462,7 @@ Write the question first
     every(purgeDue, MIN);
     pollLeadSync();
     every(pollPeek, 10e3);
+    every(mzPeek, 10e3); // a Photo Mosaic's marks while the Live tab shows (ESMHost.live peek)
     selectTab(TAB_OF_ROLE[S.role === 'h' || S.role === 'c' ? 'h' : 'm'].includes(wantTab) ? wantTab : 'photos');
   }
   function stopEvent() {
@@ -1216,6 +1471,7 @@ Write the question first
     clearInterval(D.ping); D.ping = null;
     clearInterval(L.tick); L.tick = null;
     pollStop();
+    mzStop();
     if (D.pend.length && S.code) flush(true).catch(() => {});
     if (S.packer) { try { S.packer.stop(); } catch (e) { /* stopped */ } S.packer = null; }
     resetDeck();
@@ -1250,12 +1506,14 @@ Write the question first
       if (r !== S.role) { S.role = r; applyRole(); }
       S.pub = await ES.pub.get(S.code).catch(() => S.pub);
       fillHeader();
+      mzLeadSync(); // new mosaic settings, plan caps or closing time reach this console's leader
       renderTab(S.tab, { soft: true });
     } catch (e) { /* keep the last copy */ }
   }
   async function reloadLive() {
     try { S.live = await ES.live.get(S.code); } catch (e) { return; }
     pollLeadSync();
+    mzLeadSync(); // (a finale completes the mosaic)
     if (S.tab === 'live') renderLive();
     if (S.tab === 'screens') renderScreens({ soft: true });
   }
@@ -1277,6 +1535,7 @@ Write the question first
     if (S.tab === 'photos') deckRefresh({ pending: first || has('q') || has('o') || has('a'), done: first || has('g') || has('e'), reports: first || has('r') });
     if (S.tab === 'guests' && (has('a') || has('g') || has('e'))) renderGuests({ bell: true }).catch(() => {});
     if (S.tab === 'stats' && (has('a') || has('o') || has('q'))) throttle('stats', 60e3, () => renderStats());
+    if (MZH && isMz(S.ev)) MZH.bell(changed, first); // the mosaic leader's feed, and the Live card on z
   }
   const throttles = new Map();
   function throttle(key, ms, fn) { const t = throttles.get(key) || 0; if (Date.now() - t < ms) return; throttles.set(key, Date.now()); fn(); }
@@ -1291,7 +1550,8 @@ Write the question first
     }
     if ((prev === 'photos') !== (tab === 'photos') || !S.watch) startWatch();
     if (tab !== 'photos') { clearInterval(D.ping); D.ping = null; if (D.pend.length) flush(true).catch(() => {}); }
-    if (tab !== 'live') { clearInterval(L.tick); L.tick = null; }
+    if (tab !== 'live') { clearInterval(L.tick); L.tick = null; if (MZH) MZH.closeExplore(true); }
+    mzLeadSync(); // the host's mosaic leader runs only while the Live tab shows
     try { const u = new URL(location.href); u.searchParams.set('tab', tab); history.replaceState(null, '', u.pathname.split('/').pop() + u.search); } catch (e) { /* file: */ }
     renderTab(tab);
   }
@@ -1675,6 +1935,7 @@ Write the question first
   const L = { tick: null };
   function renderLive() {
     const e = S.ev, cp = e.cap, free = !!cp.mk;
+    renderMzLive(); // the Photo Mosaic card comes first (hidden on other events)
     $('annFullBox').hidden = free; $('annCdBox').hidden = free; $('annFreeNote').hidden = !free;
     if (free) document.querySelector('input[name="annStyle"][value="b"]').checked = true;
     if (!$('annAt').value) $('annAt').value = toLocal(Math.max(Date.now(), e.opensAt) + 10 * MIN);
@@ -1685,7 +1946,8 @@ Write the question first
     });
     $('annRoom').textContent = F('{0} of 20 announcements', (e.an || []).length);
     // challenge (passes only), disposable camera (passes only)
-    $('chBox').hidden = free; $('dpBox').hidden = free || e.tpl === 'corporate';
+    // (no disposable camera on a Photo Mosaic event, plan Q12: the wizard leaves it out too)
+    $('chBox').hidden = free; $('dpBox').hidden = free || e.tpl === 'corporate' || isMz(e);
     if (free && !$('pLive').querySelector('.eh-freenote')) $('chBox').after(h('p', { class: 'eh-muted eh-freenote' }, 'Timed challenges, the disposable camera and full-screen announcements come with a pass.'));
     const ms = $('chMission'); const keep = ms.value; ms.textContent = '';
     ms.append(h('option', { value: '' }, 'None'));
@@ -1693,7 +1955,8 @@ Write the question first
     ms.value = keep;
     $('dpOn').checked = !!(e.dp && e.dp.on);
     $('dpAt').value = toLocal(e.dp && e.dp.on ? e.dp.at : Math.max(e.opensAt, e.closesAt - 30 * MIN));
-    $('dpSh').max = String(cp.pg); $('dpSh').value = String((e.dp && e.dp.sh) || cp.pg);
+    // (one photo a guest on every plan, LUTS_EVENT.photosEach: the camera's shots follow it; a mosaic keeps the plan's)
+    { const mx = shotsMax(e); $('dpSh').max = String(mx); $('dpSh').value = String(Math.min(mx, ES.photosEachOf(e))); }
     $('dpFin').checked = !!lsGet(`luts:es-revfin:${S.code}`, false);
     const fin = S.live.fin;
     $('finState').textContent = fin && fin.at && fin.at > now() - 60e3 ? 'The finale starts in a few seconds on every screen.' : '';
@@ -1703,6 +1966,7 @@ Write the question first
   }
   function liveTick() {
     pollTick();
+    if (MZH && isMz(S.ev)) MZH.tick();
     const ch = S.live && S.live.ch, box = $('chNow');
     if (!ch || !ch.id || !ch.end || now() > ch.end + 10 * MIN) { box.hidden = true; return; }
     box.hidden = false;
@@ -1712,6 +1976,15 @@ Write the question first
       $('chState').textContent = ch.win ? 'Winner picked ✓' : 'The challenge is over — look at the screen!';
       $('chPickBtn').hidden = !!ch.win || now() > ch.end + 2 * MIN;
     }
+  }
+  // The Photo Mosaic card (#mzBox, event-mosaic-host.js): a stale cached page without ESMHost.live only says to update.
+  function renderMzLive() {
+    const on = isMz(S.ev), m = on ? mzh() : null;
+    $('mzBox').hidden = !on;
+    if (!on) return;
+    if (m) { m.render(); return; }
+    for (const id of ['mzArt', 'mzReveal', 'mzComplete', 'mzExplore', 'mzSave', 'mzSend', 'mzFull']) $(id).hidden = true;
+    $('mzLead').textContent = 'Update to run the mosaic';
   }
   async function challengePhotos() {
     const ch = S.live.ch;
@@ -1962,7 +2235,10 @@ Write the question first
     if (S.pairCode && !$('pairPin').value) $('pairPin').value = ES.pair.format ? ES.pair.format(S.pairCode) : S.pairCode;
     $('scrHere').href = wallHere(S.code);
     const w = (S.live && S.live.wall) || {};
-    $('wMode').value = w.md || (['proposal', 'anniversary', 'valentine'].includes(S.ev.tpl) ? 'book' : 'mix');
+    // a Photo Mosaic event: its mode is labelled Photo Mosaic and is the default (the wizard also writes it at create)
+    const mz = isMz(S.ev), mo = $('wMode').querySelector('option[value="mosaic"]');
+    if (mo && mo.dataset.mz !== String(mz)) { mo.dataset.mz = String(mz); mo.textContent = mz ? 'Photo Mosaic' : 'Mosaic'; }
+    $('wMode').value = w.md || (mz ? 'mosaic' : ['proposal', 'anniversary', 'valentine'].includes(S.ev.tpl) ? 'book' : 'mix');
     $('wSl').value = String(Math.round((w.sl || 6000) / 1000));
     $('wQs').value = w.qs || 'm';
     $('wQp').value = w.qp || 'br';
@@ -2029,7 +2305,7 @@ Write the question first
       else {
         const p = await ES.pub.get(code);
         const selfie = hwPhoto || await heartPhoto();
-        await ES.guest.checkIn(code, { name, wish: wishes[0], more: wishes.slice(1), selfie, fn: '', lang: S.ev.lang || 'en', cv: ES.notice(p).version, adult: true, faceOk: false });
+        await ES.guest.checkIn(code, { name, wish: wishes[0], more: wishes.slice(1), selfie, fn: '', lang: S.ev.lang || 'en', cv: ES.notice(p, { mz: S.ev.mz }).version, adult: true, faceOk: false });
       }
       $('hwMsg').textContent = fill(T('{0} wishes saved'), wishes.length);
     } catch (e) { $('hwMsg').textContent = T('Could not save these wishes. Try again.'); }
@@ -2046,7 +2322,7 @@ Write the question first
     const kind = (document.querySelector('input[name="prKind"]:checked') || {}).value || 'a6x4';
     const lang = $('prLang').value || 'en';
     $('prMsg').textContent = 'Preparing…';
-    const blob = await ESPrint.make(S.code, { kind, lang, format });
+    const blob = await ESPrint.make(S.code, { kind, lang, format, mosaic: isMz(S.ev) }); // (a mosaic card: "Scan to add your photo to the picture")
     $('prMsg').textContent = '';
     if (format === 'png') { const p = $('prPreview'); if (p.src) URL.revokeObjectURL(p.src); p.src = URL.createObjectURL(blob); p.hidden = false; }
     const r = await EM.save(blob, `event-sky-${S.code}-${kind}.${format}`);
@@ -2201,6 +2477,9 @@ Write the question first
     only.append(h('option', { value: 'all' }, 'All photos'), h('option', { value: 'highlights' }, 'Highlights'));
     (e.fns || []).forEach((f) => only.append(raw('option', f.n, { value: f.id })));
     $('dlVidFree').hidden = !cp.mk;
+    // Photo Mosaic: the picture (JPEG) and the zoom-out reveal video; Free gets the brand mark (none with Premium)
+    $('dlMzBox').hidden = !isMz(e);
+    $('dlMzFree').hidden = !(cp.mk && !premiumOn());
     // love occasions open on the Love Book (once per event, until the host picks another style)
     if (!$('dlStyle').dataset.set) { $('dlStyle').dataset.set = '1'; if (['proposal', 'anniversary', 'valentine'].includes(S.ev.tpl)) $('dlStyle').value = 'lovebook'; }
     $('dlBookBox').hidden = !!cp.mk;
@@ -2315,6 +2594,7 @@ Write the question first
     const list = wants(), had = list.some((w) => w.code === S.code);
     if (!had) { list.push({ code: S.code, old: reelTxs() }); putWants(list); }
     R.added = !had; R.buying = S.code; R.msg = '';
+    buySku = p.id; trackBuy('purchase_start', p.id);
     try { window.LUTSNative.premium('es-buy', p.id); } catch (e) { reelEvent({ status: 'error' }); return; }
     renderReel();
   }
@@ -2429,6 +2709,39 @@ Write the question first
       await saveFile(blob, name, true, caption);
     });
   }
+  // ---------- Photo Mosaic: the picture and the reveal video (ESExport.mosaicStill / mosaicReveal, plan P8) ----------
+  // free = cap.mk && !premiumOn(), as the best-of video and the Wish Reel: the brand mark (and the video's end card) on
+  // Free, none with Premium or a paid plan. The caption carries the mosaic keywords and the Play link (ES.caption).
+  async function exportMosaic(kind, aspect) {
+    if (!S.ev || !isMz(S.ev)) return;
+    if (!window.ESExport || typeof ESExport.mosaicStill !== 'function' || typeof ESExport.mosaicReveal !== 'function') { toast('Update the app to make this', { ms: 5000 }); return; }
+    const video = kind === 'video', mk = $('dlMusic').value;
+    if (video && mk === 'file' && !R.song) { $('dlSong').click(); return; }
+    await runExport('mosaic', async ({ signal, onProgress }) => {
+      const code = S.code, ev = S.ev, m = mzh();
+      const o = { free: !!ev.cap.mk && !premiumOn(), premium: premiumOn(), signal, onProgress };
+      const mz = m ? m.mz() : ev.mz, layout = m ? m.layout() : null;
+      if (mz) o.mz = mz;
+      if (layout) o.layout = layout;
+      let blob;
+      try {
+        blob = video ? await ESExport.mosaicReveal(code, Object.assign(o, { aspect: aspect === '9:16' ? '9:16' : '16:9', music: { kind: mk, file: mk === 'file' ? R.song : null }, reduced: $('dlCalm').checked }))
+          : await ESExport.mosaicStill(code, o);
+      } catch (e) {
+        if (e && e.code === 'EMPTY') { toast('No photos in the picture yet', { ms: 5000 }); return; }
+        if (e && e.code === 'UNSUPPORTED' && /event-mosaic/.test(e.message || '')) { toast('Update the app to make this', { ms: 5000 }); return; }
+        throw e;
+      }
+      const last = ESExport.last || {};
+      const caption = ES.caption('mosaic', { title: ev.title || ev.names, n: last.guests || 0, url: S.galleryUrl || undefined });
+      if (!video) { await saveFile(blob, `event-sky-${code}-mosaic.jpg`, true, caption); return; }
+      if (mk === 'file' && !last.music) toast('That song did not open. Try another one.', { ms: 5000 });
+      const ext = /webm/.test(blob.type) ? 'webm' : 'mp4', name = `event-sky-${code}-mosaic-${aspect === '9:16' ? 'vertical' : 'wide'}.${ext}`;
+      await vidPut({ id: `${code}-${Date.now()}`, code, title: ev.title, style: 'mosaic', du: last.du || 0, reel: false, at: Date.now(), name, caption, blob });
+      renderVideos();
+      await saveFile(blob, name, true, caption);
+    });
+  }
   // ---------- My videos: every video made here is kept on this phone (IndexedDB), newest first, to play and share ----------
   const VDB = 'luts-es-videos', VMAX = 20;
   function vdb() {
@@ -2448,7 +2761,7 @@ Write the question first
     } catch (e) { /* private mode: the file is still saved */ }
   }
   async function vidDel(id) { try { await vidTx('readwrite', (st) => st.delete(id)); } catch (e) { /* gone */ } }
-  const STYLE_NAME = { lovebook: 'Love Book', cinema: 'Cinematic trailer', classic: 'Classic' };
+  const STYLE_NAME = { lovebook: 'Love Book', cinema: 'Cinematic trailer', classic: 'Classic', mosaic: 'Photo Mosaic' };
   function vidRow(v, after) {
     const when = new Date(v.at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
     const play = h('button', { class: 'es-btn small', type: 'button' }, T('Play'));
@@ -2698,11 +3011,19 @@ Write the question first
     $('sWp').textContent = '';
     for (let i = 1; i <= wmax; i++) { const op = new Option(String(i), String(i)); op.setAttribute('data-no-i18n', ''); $('sWp').append(op); }
     $('sWp').value = String(lm.wp);
+    // Photos per guest: 1 unless the host raises it, up to the plan's count (kept in dp.sh, ES.photosEachOf). A Photo
+    // Mosaic's guests always have the plan's count: the picture is built from their photos.
+    $('sPn').textContent = '';
+    for (let i = 1; i <= cp.pg; i++) { const op = new Option(String(i), String(i)); op.setAttribute('data-no-i18n', ''); $('sPn').append(op); }
+    $('sPn').value = String(ES.photosEachOf(e)); $('sPnBox').hidden = isMz(e) || cp.pg < 2;
     $('sVn').textContent = '';
     $('sVn').append(new Option(T('No videos'), '0'));
     if (cp.vg >= 1) $('sVn').append(new Option(T('1 video'), '1'));
-    $('sVn').value = String(lm.vn); $('sVnBox').hidden = cp.vg < 1;
-    $('sGb').checked = ft.gb !== false;
+    // Photo Mosaic events are photos-only: no videos, voice or guestbook (and no wishes on their guest page)
+    const mzEv = isMz(e);
+    $('sVn').value = String(lm.vn); $('sVnBox').hidden = cp.vg < 1 || mzEv;
+    $('sWp').closest('label').hidden = mzEv;
+    $('sGb').checked = ft.gb !== false; $('sGb').closest('label').hidden = mzEv;
     // Guestbook messages each guest may leave (the event's top-level bm): always 1 on Free; 1 to 5 on a paid plan.
     const bmax = ES.bookMax(cp), bm = lm.bm;
     $('sBm').textContent = '';
@@ -2710,11 +3031,12 @@ Write the question first
     $('sBm').value = String(Math.min(bm, bmax));
     showBm();
     $('sDl').checked = ft.dl !== false; $('sVp').checked = ft.vp !== false; $('sRx').checked = ft.rx !== false;
-    $('sVoBox').hidden = !cp.vo; $('sVo').checked = !!ft.vo;
+    $('sVoBox').hidden = !cp.vo || mzEv; $('sVo').checked = !!ft.vo;
     $('sRsBox').hidden = !cp.rs; $('sRs').checked = !!ft.rs;
     $('sLogoBox').hidden = !cp.lg;
     const img = $('sLogoImg');
     if (e.logo && e.logo.length) { if (img.src) URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(new Blob([e.logo])); img.hidden = false; $('sLogoDel').hidden = false; } else { img.hidden = true; $('sLogoDel').hidden = true; }
+    renderMzSettings(e);
     $('sMsg').textContent = '';
     // check-in window
     const t = now();
@@ -2745,11 +3067,30 @@ Write the question first
     $('sDelCode').value = ''; $('sDelGo').disabled = true; $('sDelMsg').textContent = '';
     $('sKey').hidden = true; $('sKey').textContent = '';
   }
-  // The Messages per guest box: only with the guestbook on and a paid plan (Free is always 1).
+  // The Messages per guest box: only with the guestbook on and a paid plan (Free is always 1); never on a mosaic.
   function showBm() {
     const bmax = ES.bookMax(S.ev.cap);
-    $('sBmBox').hidden = !(bmax > 1 && $('sGb').checked);
+    $('sBmBox').hidden = !(bmax > 1 && $('sGb').checked) || isMz(S.ev);
   }
+  // Settings → Photo Mosaic: selfie tiles and colour match any time; the size only before the first photo is placed
+  // (es/{code}/mz/f, the fill the leading screen publishes, is still 0 or absent), because a new size means new art.
+  function renderMzSettings(e) {
+    const u = mzOf(e);
+    $('sMzBox').hidden = !u;
+    if (!u) return;
+    $('sMzSelf').checked = u.selfies;
+    $('sMzTint').value = String(u.tint);
+    const sel = $('sMzGrid'); sel.textContent = '';
+    const list = ESM.gridsOffered(e.cap || {});
+    if (!list.includes(u.key)) list.push(u.key);
+    for (const k of list) sel.append(raw('option', gridLabel(k, u.portrait), { value: k }));
+    sel.value = u.key;
+    sel.disabled = true; // until the fill is known
+    const code = S.code;
+    mzUnplaced(code).then((free) => { if (S.code === code && free) sel.disabled = false; });
+  }
+  // Nothing placed yet: the fill (es/{code}/mz/f) is absent or 0. Unknown (offline, refused) counts as placed.
+  const mzUnplaced = (code) => ES.db.get(`es/${code}/mz/f`, { auth: true }).then((f) => !(Number(f) > 0), () => false);
   async function saveSettings() {
     const e = S.ev, patch = {};
     const set = (k, v) => { patch[k] = v; };
@@ -2758,11 +3099,25 @@ Write the question first
     const c = fromLocal($('sCloses').value); if (Number.isFinite(c)) set('closesAt', c);
     set('fns', SF.fns.filter((f) => ES.clean(f.n, 30)).map((f) => (f.at ? { id: f.id, n: f.n, at: f.at } : { id: f.id, n: f.n })));
     set('ms', SF.ms.filter((m) => ES.clean(m.n, 80)).map((m) => ({ id: m.id, t: m.n })));
+    if (!$('sPnBox').hidden) set('dp', Object.assign({}, e.dp, { sh: clamp(Math.round(+$('sPn').value || 1), 1, e.cap.pg) }));
     set('approve', $('sApprove').checked); set('ct', $('sContact').value); set('nt', $('sNote').value);
     const ml = Math.round(+$('sMl').value);
     if (!(ml >= 1 && ml <= e.cap.lim)) { $('sMsg').textContent = F('Guest count limit: 1 to {0}', e.cap.lim); return; }
-    set('ft', { gb: $('sGb').checked, dl: $('sDl').checked, vp: $('sVp').checked, rx: $('sRx').checked, vo: $('sVo').checked, rs: $('sRs').checked,
-      ml, wp: +$('sWp').value, vn: +$('sVn').value });
+    // (a Photo Mosaic event is saved photos-only, design §4.1: an old build's Settings may have turned these back on)
+    const mzEv = isMz(e), u = mzOf(e);
+    set('ft', { gb: mzEv ? false : $('sGb').checked, dl: $('sDl').checked, vp: $('sVp').checked, rx: $('sRx').checked, vo: mzEv ? false : $('sVo').checked, rs: $('sRs').checked,
+      ml, wp: +$('sWp').value, vn: mzEv ? 0 : +$('sVn').value });
+    // Photo Mosaic: one packed integer (never undefined: a null would turn the mosaic off)
+    let mzGrid = '';
+    if (u && !$('sMzBox').hidden) {
+      const g = $('sMzGrid').value;
+      let grid = !$('sMzGrid').disabled && ESM.GRIDS[g] ? g : u.key;
+      // Settings may have stayed open while the first photos were placed: the size changes only if nothing is placed now
+      if (grid !== u.key && !(await mzUnplaced(S.code))) grid = u.key;
+      const next = ESM.packMz({ grid, tint: clamp(+$('sMzTint').value | 0, 0, 2), portrait: u.portrait, selfies: $('sMzSelf').checked, autoReveal: u.autoReveal });
+      if (next !== e.mz) set('mz', next);
+      if (grid !== u.key) mzGrid = grid;
+    }
     // Guestbook messages each (top level, not in ft): only while the box shows (a paid plan with the guestbook on).
     if (!$('sBmBox').hidden) set('bm', +$('sBm').value);
     if (!ES.clean(patch.title, 60)) { $('sMsg').textContent = 'Add a title'; return; }
@@ -2770,6 +3125,8 @@ Write the question first
     if (!(patch.closesAt > (patch.opensAt || e.opensAt))) { $('sMsg').textContent = 'Check-in must close after it opens'; return; }
     try {
       await ES.events.update(S.code, patch);
+      if (mzGrid) await mzRegrid(S.code, mzGrid, u.portrait);
+      if ('mz' in patch && MZH && typeof MZH.settings === 'function') MZH.settings(); // (this phone's leader reads mz/k now)
       const f = $('sLogo').files && $('sLogo').files[0];
       if (f) { await ES.events.update(S.code, { logo: f }); $('sLogo').value = ''; }
       await reloadEvent();
@@ -2778,6 +3135,16 @@ Write the question first
     } catch (x) {
       $('sMsg').textContent = /window/.test(x.message || '') ? windowText(e.cap.wd) : errText(x);
     }
+  }
+  // A new mosaic size: the picture and its guest colour blocks again at that size, from the stored picture.
+  async function mzRegrid(code, grid, portrait) {
+    if (!window.ESMHost || typeof ESMHost.fromTarget !== 'function') return;
+    try {
+      const tg = await ES.mosaic.target(code);
+      if (!tg) return;
+      const r = await ESMHost.fromTarget(tg, grid, portrait);
+      await ES.mosaic.init(code, { tg: r.tg, tp: r.tp });
+    } catch (x) { /* the screens scale the old picture to the new size */ }
   }
   async function deleteEvent() {
     if (ES.events.normCode($('sDelCode').value) !== S.code) return;
@@ -2788,6 +3155,7 @@ Write the question first
       if (S.watch) { S.watch.stop(); S.watch = null; }
       await ES.events.remove(code, { onProgress: (p) => { msg.textContent = F('Deleting… {0}', p && p.deleted != null ? p.deleted : ''); } });
       lsSet(PURGE_KEY(code), null); lsSet(`luts:es-revfin:${code}`, null);
+      if (window.ESMHost && typeof ESMHost.purge === 'function') ESMHost.purge(code).catch(() => {}); // its mosaic copies here
       showMine();
       toast('Deleted.');
     } catch (e) { msg.textContent = errText(e); busy($('sDelGo'), false); startWatch(); }
@@ -2802,19 +3170,33 @@ Write the question first
     $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) closeSheet(); });
     // wizard
     $('tplList').querySelectorAll('.eh-tpl').forEach((b) => b.addEventListener('click', () => pickTpl(b.dataset.tpl)));
+    $('mzTplList').querySelectorAll('.eh-tpl').forEach((b) => b.addEventListener('click', () => pickTpl(b.dataset.mz, b)));
+    $('wMz').addEventListener('change', () => {
+      if (W.lock) { $('wMz').checked = true; return; }
+      setKind($('wMz').checked ? 'mosaic' : '', { url: true });
+      wizGo(1);
+    });
     $('wPrev').addEventListener('click', () => { if (W.step > 1) wizGo(W.step - 1); });
     $('wNext').addEventListener('click', () => {
-      if (W.step === 1) { if (W.tpl) wizGo(2); return; }
-      if (!wizValidate(W.step)) return;
-      if (W.step === 5) { wizCreate(); return; }
+      const id = stepId();
+      if (id === 'wTpl') { if (W.tpl) wizGo(W.step + 1); return; }
+      if (!wizValidate(id)) return;
+      if (id === 'wPrivacy') { wizCreate(); return; }
       wizGo(W.step + 1);
     });
+    $('wMzPrint').addEventListener('click', () => { if (W.made) openEvent(W.made.code, 'share'); });
     $('wFnAdd').addEventListener('click', () => { if (W.fns.length < 8) { W.fns.push({ n: '', at: 0 }); renderFnEditor($('wFns'), W.fns, 8, true); const l = $('wFns').querySelectorAll('input[type=text]'); if (l.length) l[l.length - 1].focus(); } });
     $('wKeyCopy').addEventListener('click', () => copy($('wKey').textContent));
     $('wKeySaved').addEventListener('click', () => { if (W.made) openEvent(W.made.code); });
     $('wWallHere').addEventListener('click', () => { if (W.made) location.href = wallHere(W.made.code); });
     $('wWallOut').addEventListener('click', () => { if (W.made) act($('wWallOut'), () => wallBrowser(W.made.code)); });
     $('wDp').addEventListener('change', () => { $('wDpAtBox').hidden = !$('wDp').checked; });
+    // every answer is kept as it is given (a sky, a function added or removed, a field typed or ticked); one still
+    // waiting is kept at once when the app goes to the background or the page goes
+    for (const ev of ['input', 'change', 'click']) $('vNew').addEventListener(ev, wizSaveSoon);
+    const wizFlush = () => { if (wizT) wizSave(); };
+    window.addEventListener('pagehide', wizFlush);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) wizFlush(); });
     // tabs (arrow keys move between them)
     $('tabs').addEventListener('click', (e) => { const b = e.target.closest('[role=tab]'); if (b) selectTab(b.dataset.tab); });
     $('tabs').addEventListener('keydown', (e) => {
@@ -2845,6 +3227,7 @@ Write the question first
     wireSwipe();
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !$('sheet').hidden) { closeSheet(); return; }
+      if (e.key === 'Escape' && MZH && MZH.closeExplore()) return;
       if (S.view !== 'event' || S.tab !== 'photos' || !$('sheet').hidden) return;
       if (e.ctrlKey || e.metaKey || e.altKey || (e.target && e.target.closest && e.target.closest('input,textarea,select'))) return;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -2914,13 +3297,15 @@ Write the question first
     }));
     $('dpSave').addEventListener('click', () => act($('dpSave'), async () => {
       const at = fromLocal($('dpAt').value);
-      await ES.events.update(S.code, { dp: { on: $('dpOn').checked, at: Number.isFinite(at) ? at : S.ev.closesAt, sh: clamp(Math.round(+$('dpSh').value || 1), 1, S.ev.cap.pg) } });
+      await ES.events.update(S.code, { dp: { on: $('dpOn').checked, at: Number.isFinite(at) ? at : S.ev.closesAt, sh: clamp(Math.round(+$('dpSh').value || 1), 1, shotsMax(S.ev)) } });
       await reloadEvent(); toast('Saved ✓');
     }));
     $('dpReveal').addEventListener('click', () => act($('dpReveal'), async () => { await ES.live.reveal(S.code); await reloadEvent(); toast('Revealed ✓'); }));
     $('dpFin').addEventListener('change', () => lsSet(`luts:es-revfin:${S.code}`, $('dpFin').checked || null));
     $('finBtn').addEventListener('click', () => act($('finBtn'), async () => {
       await ES.live.finale(S.code);
+      // a Photo Mosaic's finale plays the reveal sequence: the art is completed (mz/c), as a Reveal would
+      if (isMz(S.ev) && ES.mosaic && typeof ES.mosaic.complete === 'function') ES.mosaic.complete(S.code).catch(() => {});
       if ($('dpFin').checked && S.ev.dp && S.ev.dp.on && S.ev.dp.at > now()) await ES.live.reveal(S.code).catch(() => {});
       S.live = await ES.live.get(S.code).catch(() => S.live);
       $('finState').textContent = 'The finale starts in a few seconds on every screen.';
@@ -2992,6 +3377,9 @@ Write the question first
       $('dlSong').value = '';
     });
     $('dlVid169').addEventListener('click', () => exportVideo('16:9'));
+    $('dlMzStill').addEventListener('click', () => exportMosaic('still'));
+    $('dlMzV916').addEventListener('click', () => exportMosaic('video', '9:16'));
+    $('dlMzV169').addEventListener('click', () => exportMosaic('video', '16:9'));
     $('dlBook1').addEventListener('click', () => exportBook(1));
     $('dlBook4').addEventListener('click', () => exportBook(4));
     document.querySelectorAll('[data-csv]').forEach((b) => b.addEventListener('click', () => exportCsv(b.dataset.csv)));
@@ -3023,16 +3411,21 @@ Write the question first
       await act($('sLeave'), async () => { await ES.roles.leave(S.code); showMine(); });
     });
     window.addEventListener('es:gov', (e) => setLevel(e.detail && e.detail.level));
-    window.addEventListener('luts:eventsky', (e) => passState(e.detail));
-    window.addEventListener('pagehide', () => { if (D.pend.length && S.code) flush(true).catch(() => {}); });
+    window.addEventListener('luts:eventsky', (e) => passState(e.detail, true));
+    window.addEventListener('pagehide', () => { if (D.pend.length && S.code) flush(true).catch(() => {}); if (MZH) MZH.stopLead(); }); // (the mosaic lease handed back at once)
+    window.addEventListener('pageshow', (e) => { if (e.persisted) mzLeadSync(); });
+    // (the app in the background, the screen off: the console's mosaic lease is handed back, and taken again on return)
+    document.addEventListener('visibilitychange', () => { if (MZH) mzLeadSync(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && D.pend.length && S.code) flush(true).catch(() => {}); });
   }
   // §3.0: close the open sheet, else step back inside the console, else leave it.
   function back() {
     if (closeSheet()) return true;
+    if (MZH && MZH.closeExplore()) return true; // the Photo Mosaic view: its photo card first, then the view
     try { if (window.ESShop && ESShop.ui && typeof ESShop.ui.close === 'function' && ESShop.ui.close()) return true; } catch (e) { /* no shop sheet */ }
     if (!$('toast').hidden) hideToast();
-    if (S.view === 'new' && W.step > 1 && W.step < 6) { wizGo(W.step - 1); return true; }
+    if (S.view === 'new' && W.step > 1 && stepId() !== 'wDone') { wizGo(W.step - 1); return true; }
+    if (S.view === 'new') { wizForget(); picForget(); if (PIC) PIC.reset(); } // the wizard left: nothing of it is kept
     if (S.view === 'new' || S.view === 'event') { showMine(); return true; }
     if (window.LUTSNative) location.replace('index.html');
     else if (history.length > 1) history.back();
@@ -3062,31 +3455,44 @@ Write the question first
     if (S.cfg && S.cfg.msg) { $('cfgMsg').textContent = S.cfg.msg; $('cfgMsg').hidden = false; }
     if (S.cfg && S.cfg.pause) setLevel(3);
     $('lnkPlay').href = ES.urls.play('event_host', 'web');
+    if (q.get('new') !== '1') wizDraft(); // (a saved wizard too old, or another account's, is deleted wherever the console opens)
     // ?pair=: the QR on a TV waiting to be paired. Kept until the host opens an event; its Screens tab is filled in.
     const pc = String(q.get('pair') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (/^[A-Z0-9]{10}$/.test(pc)) S.pairCode = pc;
     const code = ES.events.normCode(q.get('e') || '');
     const j = q.get('j') || '';
     if (ES.CODE_RE.test(code) && j) { join(code, j); return; }
-    if (q.get('new') === '1') { openWizard(); return; }
+    if (q.get('new') === '1') { openWizard({ kind: q.get('kind') === 'mosaic' ? 'mosaic' : '', boot: true }); return; }
     if (ES.CODE_RE.test(code)) { openEvent(code); return; }
     showMine();
   }
 
   window.EventHost = {
     state: () => ({
-      view: S.view, tab: S.tab, code: S.code, role: S.role, level: S.level, step: W.step,
+      view: S.view, tab: S.tab, code: S.code, role: S.role, level: S.level, step: W.step, kind: W.kind, stepId: stepId(),
+      wiz: { chip: W.chip, grid: W.kind ? wizGrid() : '', grids: W.kind ? ESM.gridsOffered(wizCap()) : [], portrait: W.portrait, lock: W.lock },
       deck: { visible: visible().map((x) => `${x.coll}/${x.id}`), current: current() ? `${current().coll}/${current().id}` : '', idx: D.idx, filter: D.filter,
         pending: D.pend.map((p) => `${p.coll}/${p.id}:${p.st}`), flushed: D.flushed.length, mods: D.mods.length, myIdx: D.myIdx, counts: D.counts, countsAt: D.countsAt,
         recent: D.recent.map((x) => `${x.coll}/${x.id}`), reported: D.repItems.map((x) => x.id), loaded: D.loaded, busy: !!D.busy },
       guests: { listed: G.byId.size, thumbs: [...G.thumbs.values()].filter(Boolean).length, at: G.at }, zipSaved: ZIPS.saved,
       poll: { lead: !!PL.lead, leader: !!(PL.lead && PL.lead.state().leader), tot: PL.tot },
+      mz: MZH ? MZH.state() : null,
     }),
-    tune: (o = {}) => { if (o.guestGap >= 0) TUNE.guestGap = +o.guestGap; return Object.assign({}, TUNE); },
+    tune: (o = {}) => {
+      if (o.guestGap >= 0) TUNE.guestGap = +o.guestGap;
+      // the Photo Mosaic card's timings (ESMHost.live tune): mzFree (the lease seen free before this console leads),
+      // mzPeek, mzPeekMin, mzLease
+      const mz = {};
+      for (const [a, b] of [['mzFree', 'free'], ['mzPeek', 'peek'], ['mzPeekMin', 'peekMin'], ['mzLease', 'lease']]) if (o[a] >= 0) mz[b] = +o[a];
+      const out = Object.assign({}, TUNE);
+      if (mzh()) out.mz = MZH.tune(mz);
+      return out;
+    },
     refresh: () => deckRefresh({ pending: true, done: true, reports: true, counts: true }),
     flush: () => flush(true),
     visible: () => visible().map((x) => `${x.coll}/${x.id}`),
     selectTab: (t) => selectTab(t), openEvent: (c) => openEvent(c), showMine: () => showMine(), back: () => back(),
+    mz: () => mzh(), // the Photo Mosaic controller (ESMHost.live), for tests
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
   else boot();

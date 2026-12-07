@@ -271,3 +271,48 @@ html.tv .eh-cards, html.es-tv .eh-cards { grid-template-columns: repeat(auto-fil
 .vid-play { width: 100%; }
 .vid-play[hidden] { display: none; }
 .vid-play video { width: 100%; max-height: 60vh; border-radius: 12px; background: #000; }
+
+/* ---------- Photo Mosaic: the switch, the wizard's picture step (event-mosaic-host.js), the size chips ---------- */
+.eh-mzswitch { margin: 0 0 12px; padding-top: 8px; padding-bottom: 8px; }
+.eh-mzswitch p { margin: 0 0 4px 34px; }
+.eh-mzseg { margin: 12px 0 4px; }
+.eh-mzframe { margin: 8px 0; display: flex; justify-content: center; }
+.eh-mzcanvas { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--eh-line); background: #07060f; }
+.eh-mzframe.portrait .eh-mzcanvas { width: auto; height: min(56vh, 420px); max-width: 100%; }
+/* dragging moves the picture inside its frame: only there does the page not scroll */
+.eh-mzcanvas.drag { touch-action: none; cursor: grab; }
+.eh-mzwarn { min-height: 1.3em; margin: 8px 0; font-weight: 600; }
+.eh-mzwarn.no { color: var(--eh-red); }
+.eh-mzwarn.ok { color: var(--eh-green); }
+.es-host input[type=color] { display: block; width: 100%; min-height: 48px; padding: 4px; border-radius: 12px; border: 1px solid #3b437a; background: #0b1035; cursor: pointer; }
+.es-host input[type=range] { display: block; width: 100%; min-height: 44px; margin: 0; accent-color: var(--eh-gold); }
+#wPic .eh-row .es-btn { flex: 1 1 150px; margin-top: 0; }
+#mzGrids .eh-chipbtn { flex: 1 1 auto; }
+
+/* ---------- Photo Mosaic on the Live tab (#mzBox) and its full-screen view (#mzX), event-mosaic-host.js ---------- */
+.eh-mzart { display: block; width: 100%; padding: 0; margin: 4px 0 8px; border: 1px solid var(--eh-line); border-radius: 12px; overflow: hidden; background: #07060f; cursor: zoom-in; }
+.eh-mzart canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.eh-mz .eh-counts { margin: 4px 0 2px; }
+.eh-mzband { margin: 2px 0; font-weight: 600; color: var(--eh-gold2); }
+.eh-mz p { overflow-wrap: anywhere; }
+html.eh-noscroll, html.eh-noscroll body { overflow: hidden; }
+/* under the sheet (50), so a question asked from the view shows over it; over the sticky header and tabs */
+.eh-mzx { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; background: #05040c; color: var(--eh-ink);
+  padding-top: var(--safe-t, 0px); padding-bottom: var(--safe-b, 0px); }
+.eh-mzx[hidden] { display: none !important; }
+.eh-mzx-top { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--eh-line); background: rgba(7, 11, 36, .96); }
+.eh-mzx-top h2 { flex: 1; min-width: 0; margin: 0; font-size: 1.1rem; color: var(--eh-gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* dragging and pinching move the picture: only inside the view does the page not scroll */
+.eh-mzx-c { flex: 1 1 auto; display: block; width: 100%; min-height: 0; touch-action: none; cursor: grab; outline-offset: -3px; }
+.eh-mzx-hint { flex: none; margin: 0; padding: 6px 12px; font-size: .85rem; color: var(--eh-muted); text-align: center; }
+.eh-mzx-card { position: absolute; left: 12px; right: 12px; bottom: max(12px, var(--safe-b, 0px)); max-width: 520px; margin: 0 auto; display: grid; grid-template-columns: 96px 1fr; gap: 8px 12px;
+  align-items: start; padding: 12px; border-radius: 16px; background: #0d1340; border: 1px solid var(--eh-line); box-shadow: 0 8px 28px rgba(0, 0, 0, .6); }
+.eh-mzx-card[hidden] { display: none !important; }
+.eh-mzx-card img { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; background: #000; }
+.eh-mzx-card img[hidden] { display: none; }
+.eh-mzx-info { min-width: 0; }
+.eh-mzx-info b { display: block; color: var(--eh-gold2); overflow-wrap: anywhere; }
+.eh-mzx-info p { margin: 2px 0; overflow-wrap: anywhere; }
+.eh-mzx-card .eh-row { grid-column: 1 / -1; margin: 0; }
+.eh-mzx-card .eh-btn { flex: 1 1 auto; }
+.eh-mzx-card img[hidden] + .eh-mzx-info { grid-column: 1 / -1; }

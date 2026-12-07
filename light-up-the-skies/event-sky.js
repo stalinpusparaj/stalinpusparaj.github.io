@@ -25,7 +25,39 @@
  * ES.fmtKey(rk), ES.b64u, ES.sha256hex. ES.pair.show({onPin}) returns {pin, ready, wait(), cancel()}: pin is a first
  * choice shown at once, ready resolves with the PIN actually held (it changes if that PIN was taken).
  * ES.bell.watch() also returns setOpensAt(ms), level() and state(); onChange gets (changed, bell, {first}).
+ * ES.guest.queueUpload(code, o) -> {key, k}: k is the slot the photo or video took (the seat's st/{n} index) and key its
+ * queue key `${code}/${k}` (pass it to ES.guest.drop). Use k itself, not a parse of key.
  * ES.cfg().polls is false when es_cfg.polls === false (the host hides its poll card).
+ * ES.cfg().mz is true only when es_cfg.mz === true (Photo Mosaic events; off by default).
+ *
+ * Photo mosaic events (reports/Photo mosaic events design.md §3.1, §4.2, §9, §10; Phase 1 build plan §1):
+ *  - events/{code}.mz is one integer, ESM.packMz({grid, tint, portrait, selfies}) in 1000..1499; absent = not a mosaic.
+ *    ES.events.create({…, mz}) stores it and writes its public copy es/{code}/mz/k in the same RTDB update as pub (never
+ *    pub.mz). ES.events.update(code, {mz}) (null removes it) writes events/{code}.mz and mz/k, rings 's' and 'z'; mz/k
+ *    is written whenever a valid mz is given, even one the event already holds, so saving again repairs a save whose
+ *    RTDB half failed. ES.events.mirror(code) writes mz/k again too. Old builds (49-54) leave both alone: their Settings
+ *    mask has no mz. A create that fails after its commit (the RTDB mirror) throws with e.made = the event's code.
+ *  - ES.events.mine() entries carry c (closesAt) and, for a mosaic, mz.
+ *  - This device's copies of an event (IndexedDB: blobs ${code}/w/… — a big screen's cache and the host console's
+ *    mosaic pictures, layout and descriptors — the waiting picture ${code}/mz/init, cursors wall/{code} and mzh/{code})
+ *    go when ES.sweep finds the event over (any staff role; the host's sweep deletes the event too), on "Delete this
+ *    event" and on ES.events.leave. They hold guests' photos, which must not outlive the event.
+ *  - Bell 'z' (staff only, never a guest bell): the mosaic moved (a publish, Reveal, Complete or a new mz/k).
+ *  - ES.notice(p, {lang, mz}): mz is the packed integer (ES.mosaic.kind); with selfie tiles on it adds the mosaic line.
+ *    The consent version changes for a mosaic event only (by whether selfie tiles are on, not by grid or colour match).
+ *  - ES.caption('mosaic', {title, n, url}): "Our photo mosaic: {n} guests' photos made one picture at {title}", the
+ *    mosaic keywords, the Play link (utm_source=event_mosaic) and hashtags.
+ *  ES.mosaic (es/{code}/mz; rules: firebase/es-rtdb-rules.cjs):
+ *  - kind(code) -> mz | null, tp(code) -> data URL | null, home(code, seat) -> the seat's cell list | null: public, no
+ *    sign-in. null when absent, refused (rules not published) or malformed; a failed request (OFFLINE…) throws.
+ *  - meta(code) -> {k, s, f, q, n, rv, c} (absent: null), layout(code, {s}) -> {ids, a, x, s}, homes(code) -> {seat:
+ *    cells}, target(code) -> tg | null: staff. layout() reads s again after ids and a, and reads again (up to 3 times)
+ *    when a publish landed in between, so ids and a come from one publish; pass {s} from meta() to save a request.
+ *  - init(code, {tg, tp}): co-host. Writes the target (JPEG data URL ≤ 32,000) and its colour-block copy (≤ 8,000),
+ *    rings 'z'. The pair is kept in IndexedDB (blobs ${code}/mz/init) until the write lands: retryInit(code) -> true
+ *    when it sent a kept pair, false when none was waiting; pending(code) -> whether one waits.
+ *  - reveal(code, lead = 6000) -> rv: co-host. mz/rv = now + lead (server clock), rings 'z'. complete(code) -> c: mz/c =
+ *    now, rings 'z' ("Complete the art"; a Reveal implies it).
  *
  * Event polls (reports/Polls design.md §3, phase 1), ES.polls; every ms time is on the shared clock.now():
  *  - create(code, {q, o: [texts], minutes, rv, w}) -> {id}: staff. q 3..100, 2..6 options of 1..40, minutes 1, 2, 3, 5,
@@ -166,6 +198,7 @@
  * Before you share a photo
  * Your name and photos appear on the event screen right away.
  * Your name and photos appear on the event screen after the hosts check them.
+ * Your photo becomes a tile in this event's photo mosaic, shown on the big screen and in the host's videos.
  * People with the event code or the gallery link can see the photos.
  * Guests can find photos of themselves with selfie search, on their own phone.
  * Please don't share photos of other people's children without asking.
@@ -438,8 +471,13 @@
   // The wizard's groups, in order: what most people celebrate first (§4.2).
   const TEMPLATE_GROUPS = Object.freeze([['day', ['birthday', 'anniversary', 'wedding', 'proposal', 'graduation', 'getwell', 'thanks', 'sorry', 'missyou', 'justbecause', 'party', 'corporate']],
     ['hol', ['christmas', 'newyear', 'valentine', 'mothersday', 'fathersday', 'diwali']]]);
-  const BELL_KEYS = 'qoaerslpgw';
+  // z: the photo mosaic moved (staff only, so it is not a guest bell; pages from before it ignore the letter)
+  const BELL_KEYS = 'qoaerslpgwz';
   const GUEST_BELLS = 'qoaer';
+  // A photo mosaic event's packed settings (events/{code}.mz, es/{code}/mz/k): 1000 + grid·100 + tint·10 + flags, where
+  // flag bit 1 is "check-in selfies are tiles" (ESM.packMz; this file does not need event-mosaic.js).
+  const mzOk = (v) => Number.isInteger(v) && v >= 1000 && v <= 1499;
+  const mzSelfies = (v) => mzOk(v) && ((v - 1000) % 10 & 2) === 2;
   const STAT_KEYS = { a: 'a', u: 'u', o: 'o', r: 'r', s: 's', d: 'd', v: 'v', arrival: 'a', upload: 'u', open: 'o', react: 'r',
     reaction: 'r', search: 's', download: 'd', video: 'v', play: 'v' };
 
@@ -819,6 +857,7 @@
       pause: !!v.pause, play: !!v.gp, face: !!v.face, shop: !!(v.shop || base.shop), worker: String(v.worker || base.worker || ''),
       r2: !!(v.r2 || base.r2), msg: String(v.msg || ''), reel: v.reel !== false && base.reel !== false, b: Object.assign({}, base.budgets || {}, v.b || {}),
       polls: v.polls !== false && base.polls !== false, // es_cfg.polls === false hides the host's poll card
+      mz: v.mz === true, // Photo Mosaic events: off until es_cfg.mz is true (after the rules that allow them are published)
     });
     cfgLast = out; cfgLastAt = at; gov.pause = out.pause; setGovLevel();
     return out;
@@ -1208,6 +1247,27 @@
     lsSet(HOST_KEY, l.slice(0, 50));
   }
   function forget(code) { lsSet(HOST_KEY, mineList().filter((x) => x.code !== code)); }
+  // This device's copies of an event that is over (or that it left): the big screen's cache and the host console's
+  // mosaic copies under blobs ${code}/w/ (event-wall.js purgeCache, event-mosaic-host.js ESMHost.purge), a mosaic
+  // picture still waiting to be sent, and the two cursors. Best effort: a store that is busy is tried at the next sweep.
+  async function dropLocal(code) {
+    if (!CODE_RE.test(code)) return;
+    try { for (const x of await idb.list('blobs', `${code}/w/`)) await idb.del('blobs', x.key); } catch (x) { /* best effort */ }
+    await idb.del('blobs', `${code}/mz/init`).catch(() => {});
+    await idb.del('cursors', `wall/${code}`).catch(() => {});
+    await idb.del('cursors', `mzh/${code}`).catch(() => {});
+  }
+  // What an entry keeps of the event: c (closesAt) and, for a photo mosaic, mz (the home tile opens a running mosaic).
+  const mineOf = (e) => (e ? Object.assign({ c: e.closesAt }, mzOk(e.mz) ? { mz: e.mz } : {}) : {});
+  // Keep this device's entry (if it has one) in step with the event, without moving it in the list.
+  function touchMine(code, e) {
+    const l = mineList(), i = l.findIndex((x) => x && x.code === code);
+    if (i < 0 || !e) return;
+    const x = Object.assign({}, l[i], mineOf(e));
+    if (!mzOk(e.mz)) delete x.mz;
+    if (x.c === l[i].c && x.mz === l[i].mz) return;
+    l[i] = x; lsSet(HOST_KEY, l);
+  }
   const evCache = new Map();
   async function getEvent(code, o = {}) {
     if (!CODE_RE.test(code)) throw err('NOT_FOUND', 0, 'Not an event code');
@@ -1217,6 +1277,7 @@
     if (!e) { evCache.delete(code); throw err('NOT_FOUND', 404, 'No such event'); }
     e.code = code;
     evCache.set(code, { at: Date.now(), e });
+    touchMine(code, e);
     return e;
   }
   const normCode = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -1295,6 +1356,7 @@
     if ('wp' in ft && !(Number.isInteger(ft.wp) && ft.wp >= 1 && ft.wp <= wishMax(cp))) return 'wp';
     if ('vn' in ft && !(Number.isInteger(ft.vn) && ft.vn >= 0 && ft.vn <= cp.vg)) return 'vn';
     if ('bm' in d && !(Number.isInteger(d.bm) && d.bm >= 1 && d.bm <= bookMax(cp))) return 'bm';
+    if ('mz' in d && !mzOk(d.mz)) return 'mz'; // photo mosaic: the packed integer 1000..1499 (absent = not a mosaic)
     return '';
   }
   async function logoBytes(x, cp) {
@@ -1529,6 +1591,9 @@
       };
       // Guestbook messages each guest may leave (top level, absent = 1): within the plan.
       if (o.bm !== undefined && Number.isFinite(+o.bm)) doc.bm = clamp(Math.round(+o.bm), 1, bookMax(cap));
+      // A photo mosaic event (top level, like bm; never in pub): taken as given, so evShapeProblem refuses anything but
+      // an integer 1000..1499 before a code is reserved.
+      if (o.mz !== undefined && o.mz !== null) doc.mz = o.mz;
       const logo = await logoBytes(o.logo, cap);
       if (logo) doc.logo = logo;
       const bad = evShapeProblem(Object.assign({ createdAt: now }, doc));
@@ -1566,12 +1631,18 @@
           }
         }
       } catch (e) { await rollbackSlot(code, sl); throw e; }
-      // Mirror for guests (pub), invite slots, slot expiry, governor reservation.
-      await withRetry(() => db.patch('', {
+      // Mirror for guests (pub), invite slots, slot expiry, governor reservation; for a photo mosaic its kind (mz/k), in
+      // the same update, so a guest page never sees the event's pub without it.
+      const mirror = {
         [`es/${code}/pub`]: pubDoc, [`es/${code}/inv/c`]: '', [`es/${code}/inv/m`]: '', [`es/${code}/inv/p`]: '', [`es/${code}/inv/w`]: '',
         [`es_slot/${sl}/x`]: expiresAt, [`es_gov/${sl}`]: govEntry(doc, check.need, code),
-      }, { auth: true })).catch((e) => { remember({ code, title: doc.title, role: 'h', at: opensAt, fix: 1 }); throw e; });
-      remember({ code, title: doc.title, role: 'h', at: opensAt });
+      };
+      if (mzOk(doc.mz)) mirror[`es/${code}/mz/k`] = doc.mz;
+      // (the event exists from here on: an error says which, e.made, so a caller can keep what belongs to it, such as a
+      // mosaic's picture, under its code)
+      await withRetry(() => db.patch('', mirror, { auth: true }))
+        .catch((e) => { remember({ code, title: doc.title, role: 'h', at: opensAt, fix: 1, mz: doc.mz, c: closesAt }); if (e && typeof e === 'object') e.made = code; throw e; });
+      remember({ code, title: doc.title, role: 'h', at: opensAt, mz: doc.mz, c: closesAt });
       tally.event(code).catch(() => {});
       return { code, recoveryKey: fmtKey(rk) };
     },
@@ -1605,38 +1676,54 @@
       if (has('ct')) next.ct = clean(patch.ct, 80);
       if (has('ft')) next.ft = normFt(Object.assign({}, e.ft, patch.ft), cp);
       if (has('bm') && Number.isFinite(+patch.bm)) next.bm = clamp(Math.round(+patch.bm), 1, bookMax(cp));
+      // Photo mosaic settings (selfie tiles, colour match; the grid only before the first placement): never in pub.
+      if (has('mz')) { if (patch.mz == null) delete next.mz; else next.mz = Math.round(+patch.mz); }
       if (has('logo')) { if (patch.logo == null) delete next.logo; else next.logo = await logoBytes(patch.logo, cp); }
       const now = clock.now();
       if (now >= e.opensAt && next.opensAt !== e.opensAt) throw err('DENIED', 0, 'The opening time is fixed once the event has opened');
       const bad = evShapeProblem(next);
       if (bad) throw err('DENIED', 0, `Event settings out of range: ${bad}`);
-      const keys = ['tpl', 'title', 'names', 'world', 'lang', 'tz', 'approve', 'opensAt', 'closesAt', 'fu', 'expiresAt', 'xp', 'fns', 'fi', 'ms', 'an', 'dp', 'nt', 'ct', 'logo', 'ft', 'bm'];
+      const keys = ['tpl', 'title', 'names', 'world', 'lang', 'tz', 'approve', 'opensAt', 'closesAt', 'fu', 'expiresAt', 'xp', 'fns', 'fi', 'ms', 'an', 'dp', 'nt', 'ct', 'logo', 'ft', 'bm', 'mz'];
       const changed = keys.filter((k) => !deepEq(next[k], e[k]));
-      if (!changed.length) return;
-      const body = {}; changed.forEach((k) => { if (next[k] !== undefined) body[k] = next[k]; });
-      await fs.commit([fs.w.update(`events/${code}`, body, { mask: changed.concat(['updatedAt']), serverTime: ['updatedAt'] })], { auth: true });
-      evCache.set(code, { at: Date.now(), e: next });
-      // Mirror only what changed in pub.
+      // A mosaic's mz/k is written whenever a valid mz is given, even one the event already holds: a save whose RTDB half
+      // failed (after its Firestore commit) is repaired by saving again, instead of leaving every screen on the old
+      // settings while this event says the new ones.
+      const mzGiven = has('mz') && mzOk(next.mz);
+      if (!changed.length && !mzGiven) return;
+      if (changed.length) {
+        const body = {}; changed.forEach((k) => { if (next[k] !== undefined) body[k] = next[k]; });
+        await fs.commit([fs.w.update(`events/${code}`, body, { mask: changed.concat(['updatedAt']), serverTime: ['updatedAt'] })], { auth: true });
+        evCache.set(code, { at: Date.now(), e: next });
+      }
+      // Mirror only what changed in pub. mz is not in pub (pub refuses unknown keys): its public copy is es/{code}/mz/k.
       const p = pubFromEvent(next);
       const MAP = { title: 't', names: 'n', world: 'w', lang: 'l', tz: 'tz', tpl: 'tp', approve: 'ap', opensAt: 'o', closesAt: 'c', fu: 'fu', expiresAt: 'x', ft: 'ft', fns: 'fns', ms: 'ms', an: 'an', dp: 'dp', nt: 'nt', ct: 'ct', logo: 'logo', bm: 'bm' };
       const upd = {};
       changed.forEach((k) => { if (MAP[k]) upd[`es/${code}/pub/${MAP[k]}`] = p[MAP[k]] === undefined ? null : p[MAP[k]]; });
-      await withRetry(() => db.patch('', upd, { auth: true }));
+      const mzMoved = changed.includes('mz');
+      if (mzMoved || mzGiven) upd[`es/${code}/mz/k`] = mzOk(next.mz) ? next.mz : null;
+      // A change with nothing to mirror sends no update at all (an empty PATCH is not a no-op everywhere).
+      if (Object.keys(upd).length) await withRetry(() => db.patch('', upd, { auth: true }));
       // The slot and the governor entry follow the dates (a recovered host takes the slot over here).
       if (e.host === uid && ['opensAt', 'closesAt', 'fu', 'expiresAt'].some((k) => changed.includes(k))) await moveSlot(code, next, null).catch(() => {});
+      if (mzMoved || changed.includes('closesAt')) touchMine(code, next);
       pubCache.delete(code);
       const liveOnly = changed.every((k) => k === 'an');
-      await bell.ring(code, liveOnly ? 'l' : 's').catch(() => {});
+      if (changed.length) await bell.ring(code, liveOnly ? 'l' : 's').catch(() => {});
+      if (mzMoved || mzGiven) await bell.ring(code, 'z').catch(() => {});
     },
-    // Rewrite the whole pub mirror from the event (repairs a creation whose mirror failed).
+    // Rewrite the whole pub mirror from the event (repairs a creation whose mirror failed), and a mosaic's mz/k. Other
+    // mz children (the target, the layout) are left as they are.
     async mirror(code) {
       const e = await getEvent(code);
       let gk;
       if (clock.now() < e.closesAt + DAY) { try { gk = await gallery.key.get(code); } catch (x) { gk = undefined; } }
       await db.put(`es/${code}/pub`, pubFromEvent(e, gk), { auth: true });
       pubCache.delete(code);
+      if (mzOk(e.mz)) await withRetry(() => db.put(`es/${code}/mz/k`, e.mz, { auth: true }));
       const l = mineList().map((x) => (x.code === code ? Object.assign({}, x, { fix: 0 }) : x)); lsSet(HOST_KEY, l);
       await bell.ring(code, 's').catch(() => {});
+      if (mzOk(e.mz)) await bell.ring(code, 'z').catch(() => {});
     },
     async upgrade(code, proof = {}, plan) {
       const uid = await ensureStaff();
@@ -1709,16 +1796,18 @@
         if (own && own.sl !== undefined && own.sl !== null) await withRetry(() => db.patch('', { [`es_slot/${own.sl}/u`]: uid }, { auth: true }));
       } catch (x) { /* moveSlot() tries again on the next date change */ }
       evCache.delete(code);
-      let title = '';
-      try { title = (await getEvent(code)).title; } catch (x) { /* fine */ }
-      remember({ code, title, role: 'h' });
+      let ev = null;
+      try { ev = await getEvent(code); } catch (x) { /* fine */ }
+      remember(Object.assign({ code, title: ev ? ev.title : '', role: 'h' }, mineOf(ev)));
     },
     async hostKey(code) {
       const own = await db.get(`es/${code}/own`, { auth: true });
       return own && own.rk ? fmtKey(own.rk) : null;
     },
     remove: (code, o = {}) => sweep(code, Object.assign({}, o, { all: true })),
-    mine: () => mineList().map(({ code, title, at, role, fix }) => ({ code, title, at, role, fix: !!fix })),
+    // c (closesAt) and mz (photo mosaic) only on entries that have them (entries from before they were kept do not)
+    mine: () => mineList().map(({ code, title, at, role, fix, c, mz }) => Object.assign({ code, title, at, role, fix: !!fix },
+      Number.isFinite(c) ? { c } : {}, mzOk(mz) ? { mz } : {})),
     forget,
     checkCode: async (ac) => { const c = await checkCode(ac); return c ? { plan: c.plan, left: c.left, ex: c.ex } : null; },
     dateCheck,
@@ -1780,6 +1869,102 @@
     },
   };
 
+  // ====================================================================================================== mosaic ===
+  // Photo mosaic events: the RTDB node es/{code}/mz (reports/Photo mosaic events design.md §10.2, Phase 1 build plan §1;
+  // rules in firebase/es-rtdb-rules.cjs). Guests read only k, tp and one seat's h, with one-off GETs and no sign-in; the
+  // layout (ids, a) and the target photo (tg) are staff only. The leading screen publishes the layout itself
+  // (event-mosaic-lead.js: one PATCH of es/{code}/mz holding s, then bell 'z'); this is everything else.
+  const MZ_SEAT = /^(0|[1-9][0-9]{0,2})$/;
+  const mzInitKey = (code) => `${code}/mz/init`;
+  // A public read: null when absent or refused (rules from before photo mosaic events refuse the read); a request that
+  // failed (OFFLINE, QUOTA) throws, so a page does not take a mosaic for an ordinary event over a dropped connection.
+  async function mzPublic(code, k) {
+    if (!CODE_RE.test(code)) return null;
+    try { return await db.get(`es/${code}/mz/${k}`); } catch (e) { if (e.code === 'DENIED') return null; throw e; }
+  }
+  const mzStaff = (code, k) => db.get(`es/${code}/mz/${k}`, { auth: true });
+  // The same bounds as the rules (ESM.LIMITS.tg / tp), so a mistake is reported here and not as a bare refusal.
+  function mzPicProblem(o) {
+    const tg = o && o.tg, tp = o && o.tp;
+    if (typeof tg !== 'string' || !tg.startsWith('data:image/jpeg') || tg.length > 32000) return 'tg';
+    if (typeof tp !== 'string' || !tp.startsWith('data:image/') || tp.length > 8000) return 'tp';
+    return '';
+  }
+  async function mzSendPic(code, v) {
+    await withRetry(() => db.patch(`es/${code}/mz`, { tg: v.tg, tp: v.tp }, { auth: true }));
+    await idb.del('blobs', mzInitKey(code)).catch(() => {});
+    await bell.ring(code, 'z').catch(() => {});
+  }
+  // rv and c are judged on the server's clock (rules: at most a minute ahead; walls count down to rv).
+  async function mzStamp(code, k, lead) {
+    await ensureStaff();
+    if (clockSource !== 'probe') await clock.sync(code).catch(() => {});
+    let at = 0;
+    await withRetry(() => db.put(`es/${code}/mz/${k}`, (at = Math.round(clock.now() + lead)), { auth: true }));
+    await bell.ring(code, 'z').catch(() => {});
+    return at;
+  }
+  const mosaic = {
+    MIN: 1000, MAX: 1499,
+    ok: mzOk,
+    // public (guest page): the packed mz, the colour-block picture, one seat's cells (ESM.decodeCells)
+    async kind(code) { const v = await mzPublic(code, 'k'); return mzOk(v) ? v : null; },
+    async tp(code) { const v = await mzPublic(code, 'tp'); return typeof v === 'string' && v.startsWith('data:image/') ? v : null; },
+    async home(code, seat) {
+      const n = String(seat);
+      if (!MZ_SEAT.test(n)) return null;
+      const v = await mzPublic(code, `h/${n}`);
+      return typeof v === 'string' && v ? v : null;
+    },
+    // staff
+    async meta(code) {
+      const keys = ['k', 's', 'f', 'q', 'n', 'rv', 'c'];
+      const vals = await Promise.all(keys.map((k) => mzStaff(code, k)));
+      const o = {};
+      keys.forEach((k, i) => { o[k] = vals[i] === undefined ? null : vals[i]; });
+      return o;
+    },
+    // ids and a from one publish: s before and after them is the same (every publish PATCH carries a new s).
+    async layout(code, o = {}) {
+      let s0 = o.s !== undefined ? o.s : await mzStaff(code, 's');
+      for (let i = 0; ; i++) {
+        const [ids, a, x] = await Promise.all(['ids', 'a', 'x'].map((k) => mzStaff(code, k)));
+        const s = await mzStaff(code, 's');
+        if (s === s0 || i >= 2) return { ids: ids || null, a: a || null, x: x || null, s: s === undefined ? null : s };
+        s0 = s;
+      }
+    },
+    // {seat: cells}; RTDB's REST answer is an array when the seat numbers are dense
+    async homes(code) {
+      const v = await mzStaff(code, 'h');
+      const out = {};
+      if (Array.isArray(v)) v.forEach((x, i) => { if (typeof x === 'string' && x) out[String(i)] = x; });
+      else if (v && typeof v === 'object') Object.keys(v).forEach((k) => { if (typeof v[k] === 'string' && v[k]) out[k] = v[k]; });
+      return out;
+    },
+    async target(code) { const v = await mzStaff(code, 'tg'); return typeof v === 'string' ? v : null; },
+    // co-host: the target picture after create. Kept on the phone until it lands, for retryInit from the Live tab.
+    async init(code, o = {}) {
+      const bad = mzPicProblem(o);
+      if (bad) throw err('DENIED', 0, `Mosaic picture out of range: ${bad}`);
+      const v = { tg: o.tg, tp: o.tp, at: Date.now() };
+      await idb.put('blobs', mzInitKey(code), v).catch(() => {});
+      await mzSendPic(code, v);
+    },
+    async retryInit(code) {
+      let v = null;
+      try { v = await idb.get('blobs', mzInitKey(code)); } catch (e) { v = null; }
+      if (!v) return false;
+      if (mzPicProblem(v)) { await idb.del('blobs', mzInitKey(code)).catch(() => {}); return false; }
+      await mzSendPic(code, v);
+      return true;
+    },
+    async pending(code) { try { return !!(await idb.get('blobs', mzInitKey(code))); } catch (e) { return false; } },
+    // co-host: Reveal (mz/rv, a few seconds ahead so every wall starts together) and Complete the art (mz/c)
+    reveal: (code, lead = 6000) => mzStamp(code, 'rv', clamp(Math.round(+lead) || 0, 0, 50000)),
+    complete: (code) => mzStamp(code, 'c', 0),
+  };
+
   // ======================================================================================================= roles ===
   const ROLE_PAGE = { c: 'event-host.html', m: 'event-host.html', p: 'event-pro.html', w: 'event-wall.html' };
   const roles = {
@@ -1807,9 +1992,9 @@
       }
       await withRetry(() => db.patch(`es/${code}`, { [`j/${uid}`]: { r: role, s: secret }, [`r/${uid}`]: role }, { auth: true }));
       evCache.delete(code);
-      let title = '';
-      try { title = (await getEvent(code)).title; } catch (x) { /* fine */ }
-      remember({ code, title, role });
+      let ev = null;
+      try { ev = await getEvent(code); } catch (x) { /* fine */ }
+      remember(Object.assign({ code, title: ev ? ev.title : '', role }, mineOf(ev)));
     },
     async leave(code) {
       const uid = await ensureStaff();
@@ -1818,6 +2003,7 @@
       await db.patch(`es/${code}`, { [`r/${uid}`]: null }, { auth: true }).catch(() => {});
       evCache.delete(code);
       forget(code);
+      await dropLocal(code);
     },
     async remove(code, uid) {
       await ensureStaff();
@@ -1947,6 +2133,30 @@
   }
   function itemId(s, k) { return `${s.n}-${k}-${s.t[k]}`; }
   function usedSlots(s) { return new Set((s.u || []).map(Number)); }
+  // One photo and one video for each guest, on every plan (the owner, 5 Dec 2026): a check-in keeps its allowance (pn)
+  // in the seat. The plan's photo slots (cap.pg, in the rules) are still handed out at check-in, so nothing changes on
+  // the backend; the app simply uses one of them. Kept as they were: a guest who checked in before this build (no pn:
+  // the plan's count they were shown), and a Photo Mosaic event (mzOn: the picture is built from guests' photos).
+  // (LUTS_EVENT.photosEach: 1 unless a test or a staging copy sets it; 0 means the plan's own count)
+  const photosEach = () => { const n = CFG().photosEach; return Number.isInteger(n) && n >= 0 ? n : 1; };
+  // The host's own count (Settings, "Photos per guest": 1 up to the plan's) is kept in dp.sh, the field the photo
+  // challenge camera already used for its shots (0 to cap.pg in the rules, whether the camera is on or not): no new
+  // field, so nothing changes on the backend. 0 there means the default.
+  const photosEachOf = (p) => { const pg = ((p && p.cap) || {}).pg | 0, n = photosEach(), sh = ((p && p.dp) || {}).sh | 0; return !n ? pg : clamp(sh > 0 ? sh : n, 1, Math.max(1, pg)); };
+  const mzCodes = new Set(); // (mzCodes: events this page knows to be mosaics, for a check-in still to come)
+  const photoCap = (s) => (s.mzOn || !Number.isInteger(s.pn) ? s.pg : Math.min(s.pg, s.pn));
+  const photosUsed = (s, used) => range(s.pg).filter((k) => used.has(k)).length;
+  // A photo mission or the live photo challenge has one photo of its own on top (pm; the owner, 5 Dec 2026: with one
+  // photo a guest could do one mission and a guest who had sent theirs could not join a challenge). um: the slots that
+  // used it. A mission photo takes the extra first, then the guest's own one. Room for one more photo of a kind:
+  const extraUsed = (s, used) => (s.um || []).filter((k) => used.has(+k)).length;
+  function photoRoom(s, used, mission) {
+    const free = s.pg - photosUsed(s, used);
+    if (s.mzOn || !Number.isInteger(s.pn)) return free; // (the plan's count, shared, as it always was)
+    const own = Math.max(0, Math.min(s.pg, s.pn) - (photosUsed(s, used) - extraUsed(s, used)));
+    const extra = Math.max(0, (s.pm | 0) - extraUsed(s, used));
+    return Math.max(0, Math.min(free, mission ? own + extra : own));
+  }
   async function pubFor(code, maxAge = MIN) {
     const p = await pub.get(code, { maxAge });
     if (!p) throw err('NOT_FOUND', 404, 'No such event');
@@ -2227,7 +2437,7 @@
         ];
         try {
           await fs.commit(writes, { auth: false });
-          saveSession(code, { n, t, name, at: clock.now(), pg: cp.pg, vg: Math.min(cp.vg, limitsOf(p).vn), u: [], pv: { g: 0, b: 0, m: {} }, book: false, wish: clean(o.wish, 80), wx: more });
+          saveSession(code, { n, t, name, at: clock.now(), pg: cp.pg, pn: photosEachOf(p), pm: photosEach() ? 1 : 0, um: [], mzOn: mzCodes.has(code), vg: Math.min(cp.vg, limitsOf(p).vn), u: [], pv: { g: 0, b: 0, m: {} }, book: false, wish: clean(o.wish, 80), wx: more });
           bell.ring(code, 'a').catch(() => {});
           bell.ring(code, fresh.ap ? 'q' : 'o').catch(() => {});
           tally.guest(code).catch(() => {});
@@ -2257,23 +2467,24 @@
       if (!thumb || thumb.length < 200 || thumb.length > 16384) throw err('DENIED', 0, 'Thumbnail out of range');
       const used = usedSlots(s);
       const lo = kind === 'p' ? 0 : s.pg, hi = kind === 'p' ? s.pg : s.pg + s.vg;
-      const k = range(hi).slice(lo).find((x) => !used.has(x));
+      const k = kind === 'p' && photoRoom(s, used, !!o.m) <= 0 ? undefined : range(hi).slice(lo).find((x) => !used.has(x));
       if (k === undefined) throw err('FULL', 0, kind === 'v' ? 'Video slots for this event are full.' : 'No photos left. Thank you for sharing!');
       if (kind === 'v' && !(+o.du > 0)) throw err('DENIED', 0, 'Video length missing');
       // The slot is taken in the session first (two quick taps must not get the same one) and given back if the
       // queue row cannot be stored.
+      if (kind === 'p' && o.m && Number.isInteger(s.pn) && !s.mzOn && extraUsed(s, used) < (s.pm | 0)) s.um = (s.um || []).concat([k]); // (the mission's own photo)
       s.u = (s.u || []).concat([k]); saveSession(code, s);
       const key = `${code}/${k}`;
       const item = { key, code, kind, k, blob, thumb, meta: { w: o.w, h: o.h, du: o.du, fn: o.fn || '', m: o.m || '', cp: o.cp || '' }, tries: 0, next: 0, at: Date.now() };
       try { await idb.put('queue', key, item); } catch (e) {
         const s2 = sessionRaw(code);
-        if (s2) { s2.u = (s2.u || []).filter((x) => x !== k); saveSession(code, s2); }
+        if (s2) { s2.u = (s2.u || []).filter((x) => x !== k); s2.um = (s2.um || []).filter((x) => x !== k); saveSession(code, s2); }
         throw err('DENIED', 0, 'This phone could not keep the photo. Free some space and try again.');
       }
       queueCount++;
       emit('es:queue', { code, left: (await guest.queue(code)).filter((x) => !x.refused).length });
       if (navigator.onLine !== false) flush();
-      return { key };
+      return { key, k };
     },
     async queue(code) {
       return (await idb.list('queue', `${code}/`)).map((x) => x.value).map((it) => ({ key: it.key, code: it.code, kind: it.kind, k: it.k,
@@ -2285,16 +2496,24 @@
       if (!it) return;
       await idb.del('queue', key);
       const s = sessionRaw(code);
-      if (s && !it.maybeSent) { s.u = (s.u || []).filter((k) => k !== it.k); saveSession(code, s); }
+      if (s && !it.maybeSent) { s.u = (s.u || []).filter((k) => k !== it.k); s.um = (s.um || []).filter((k) => k !== it.k); saveSession(code, s); }
       await refreshQueueCount();
       emit('es:queue', { code, left: (await guest.queue(code)).filter((x) => !x.refused).length });
     },
     flush,
+    // A Photo Mosaic event (the guest page learns it from mz/k): its guests keep the plan's photo count.
+    mosaic(code, on) { if (on) mzCodes.add(code); else mzCodes.delete(code); const s = sessionRaw(code); if (s && !!s.mzOn !== !!on) saveSession(code, Object.assign({}, s, { mzOn: !!on })); },
+    photosEach(code) { const s = sessionRaw(code); return s ? photoCap(s) : 0; }, // this guest's own photo count
+    // The host changed "Photos per guest" (the guest page calls this when the event's public details arrive): a seat
+    // from this build follows it; an older seat keeps the plan's count it was shown.
+    allow(code, p) { const s = sessionRaw(code); if (s && Number.isInteger(s.pn) && photosEach() && p && p.cap) { const n = photosEachOf(p); if (n !== s.pn) saveSession(code, Object.assign({}, s, { pn: n })); } },
+    // Photos left for a photo mission or the live challenge (the guest's own one and the mission's extra).
+    missionLeft(code) { const s = sessionRaw(code); return s ? photoRoom(s, usedSlots(s), true) : 0; },
     slotsLeft(code) {
       const s = sessionRaw(code);
       if (!s) return { photos: 0, videos: 0 };
       const used = usedSlots(s);
-      return { photos: range(s.pg).filter((k) => !used.has(k)).length, videos: range(s.pg + s.vg).slice(s.pg).filter((k) => !used.has(k)).length };
+      return { photos: photoRoom(s, used, false), videos: range(s.pg + s.vg).slice(s.pg).filter((k) => !used.has(k)).length };
     },
     async status(code) {
       const s = sessionRaw(code);
@@ -2949,6 +3168,7 @@
         forget(code);
         progress('done');
       }
+      await dropLocal(code); // this device's copies of guests' photos (a mosaic picture still waiting to be sent too)
     }
     lsSet(lastKey, Date.now());
     return { deleted };
@@ -3344,11 +3564,14 @@
       try { return new Intl.DateTimeFormat(lang || 'en', opts).format(new Date(ms)); } catch (x) { return new Date(ms).toDateString(); }
     }
   }
-  function noticeLines(p, lang) {
+  // mz: the event's packed photo mosaic settings (ES.mosaic.kind). The mosaic line is the check-in's consent for the
+  // selfie becoming a tile, so it shows when selfie tiles are on (the guest page's photo sheet says it for photos).
+  function noticeLines(p, lang, mz) {
     const ft = p.ft || {};
     const L = ['Before you share a photo',
-      p.ap ? 'Your name and photos appear on the event screen after the hosts check them.' : 'Your name and photos appear on the event screen right away.',
-      'People with the event code or the gallery link can see the photos.'];
+      p.ap ? 'Your name and photos appear on the event screen after the hosts check them.' : 'Your name and photos appear on the event screen right away.'];
+    if (mzSelfies(mz)) L.push("Your photo becomes a tile in this event's photo mosaic, shown on the big screen and in the host's videos.");
+    L.push('People with the event code or the gallery link can see the photos.');
     if (ft.sx) L.push('Guests can find photos of themselves with selfie search, on their own phone.');
     if (p.tp === 'birthday') L.push("Please don't share photos of other people's children without asking.");
     L.push(`Photos are kept until ${fmtDate(p.x, lang, p.tz)}, then deleted.`);
@@ -3359,8 +3582,8 @@
   }
   function notice(pIn, o = {}) {
     const p = pIn && typeof pIn.cap === 'string' ? decodePub(pIn) : (pIn || {});
-    const lines = noticeLines(p, o.lang || 'en');
-    const en = noticeLines(p, 'en');
+    const lines = noticeLines(p, o.lang || 'en', o.mz);
+    const en = noticeLines(p, 'en', o.mz);
     const ticks = [
       { id: 'show', text: 'I agree my name and photos appear on the event screen and in the event gallery.', required: true },
       { id: 'adult', text: "I'm 18 or older, or I'm a parent or guardian sharing for my child.", required: true },
@@ -3368,7 +3591,11 @@
     if ((p.ft || {}).sx) ticks.push({ id: 'face', text: 'Let selfie search include my face.', required: false });
     const noI18n = [];
     if (p.nt) { lines.push(p.nt); en.push(p.nt); noI18n.push(lines.length - 1); }
-    const settings = JSON.stringify({ ap: !!p.ap, sx: !!(p.ft || {}).sx, x: p.x, fu: p.fu, ct: p.ct || '', nt: p.nt || '', tp: p.tp || '' });
+    const st = { ap: !!p.ap, sx: !!(p.ft || {}).sx, x: p.x, fu: p.fu, ct: p.ct || '', nt: p.nt || '', tp: p.tp || '' };
+    // A photo mosaic changes the version (only then, so every other event's version stays what it was), by what the
+    // consent covers: whether selfies become tiles. The grid and colour match do not change it.
+    if (mzOk(o.mz)) st.mz = { sf: mzSelfies(o.mz) };
+    const settings = JSON.stringify(st);
     const version = fnv1a(en.join('\n') + '\n' + settings + '\n' + ticks.map((t) => t.text).join('\n'));
     return { lines, version, ticks, noI18n };
   }
@@ -3392,8 +3619,20 @@
       return `https://play.google.com/store/apps/details?id=${CFG().playId || 'com.stalinpusparaj.lightuptheskies'}&referrer=${encodeURIComponent(`utm_source=${s}&utm_medium=${m}&utm_campaign=event_sky`)}`;
     },
   };
+  // The photo mosaic share (§9 of the design): the listing's mosaic keywords before the app's own, and its own tags.
+  const MZ_KEYWORDS = 'Live photo mosaic wall app for weddings, birthdays and office events: photo mosaic maker, wedding photo wall, '
+    + 'event photo wall, guest photo sharing, QR photo upload, mosaic video.';
   function caption(kind, ctx = {}) {
     const title = String(ctx.title || ctx.names || 'our celebration').trim();
+    if (kind === 'mosaic') {
+      const n = Math.round(+ctx.n);
+      const who = n > 1 ? `${n} guests' photos` : n === 1 ? "1 guest's photos" : "our guests' photos";
+      const out = [`Our photo mosaic: ${who} made one picture at ${title}`];
+      if (ctx.url) out.push(String(ctx.url));
+      out.push(`${MZ_KEYWORDS} ${CFG().keywords || 'Light Up the Skies'}: ${urls.play('event_mosaic')}`);
+      out.push('#PhotoMosaic #PhotoWall #EventPhotos #LightUpTheSkies');
+      return out.join('\n');
+    }
     const first = { invite: `${title} — scan or tap to check in and light up the sky ✨`, gallery: `Photos from ${title} 📸`, video: `Best of ${title} ✨`,
       book: `${title} — our photo book`, print: `${title} — table card` }[kind] || title;
     const lines = [first];
@@ -3522,14 +3761,14 @@
     version: 2,
     ESError, err,
     cfg,
-    PLANS, EXPECT, TEMPLATES, TEMPLATE_GROUPS, WORLDS, LANGS, CODE_RE, CODE_CHARS, caps, rank, wishMax, bookMax, limitsOf, bookLive,
+    PLANS, EXPECT, TEMPLATES, TEMPLATE_GROUPS, WORLDS, LANGS, CODE_RE, CODE_CHARS, caps, rank, wishMax, photosEachOf, bookMax, limitsOf, bookLive,
     SKU_PLAN, RC_RE,
     staff: { token: () => token(), uid: staffUid },
     fs, db, clock, bell, events, pub, live, roles, pair, passes,
     guest, rsvp, report, media, guests: guestsApi, pro, gallery, tally,
     react, reactions, stat, stats,
     notice, caption, urls, QR,
-    gov: govApi, sweep, idb, polls: pollsApi,
+    gov: govApi, sweep, idb, polls: pollsApi, mosaic,
     b64u, sha256hex, fmtKey, clean,
     _meter: meter,
   };

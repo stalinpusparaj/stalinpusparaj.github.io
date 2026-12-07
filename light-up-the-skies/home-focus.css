@@ -1,14 +1,143 @@
-/* A quieter home: useful actions first, optional discoveries and offers below. */
+/* A quieter home (home-focus.js): on the first screen the four tiles, the next occasion and Play, every game in one
+   row that scrolls sideways; everything else Home has is under More. In the page's own order, top to bottom: the
+   update card, the icon and title, the tiles, the next occasion, Play, More and what is inside it. */
 .home-shop { display: none; }
-html:not(.tv) #intro.home-focused .intro-inner { display: flex; flex-direction: column; align-items: stretch; gap: 14px; max-width: 620px; text-align: left; padding-bottom: calc(110px + var(--safe-b, 0px)); }
-html:not(.tv) #intro.home-focused .intro-icon { width: 52px; height: 52px; margin: 0 auto; order: -10; }
-html:not(.tv) #intro.home-focused .title { order: -9; margin: 0; font-size: clamp(1.8rem, 6vw, 2.6rem); line-height: 1.1; text-align: center; animation: none; }
-html:not(.tv) #intro.home-focused .lead { display: block; order: -8; margin: 0; font-size: .9rem; text-align: center; color: #f2e9da; }
-html:not(.tv) #intro.home-focused .intro-actions { order: -7; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; max-width: none; gap: 10px; }
-html:not(.tv) #intro.home-focused .intro-actions > .btn { min-width: 0; min-height: 56px; padding: 12px; font-size: 1rem; line-height: 1.35; white-space: normal; }
-html:not(.tv) #intro.home-focused #btnStart .btn-ico, html:not(.tv) #intro.home-focused #btnIntroCard .card-pic { height: 82px !important; aspect-ratio: auto; margin: 0 0 8px; }
-html:not(.tv) #intro.home-focused #homeWatch { grid-column: 1 / -1; color: #fff4dc; background: #251c45; }
-html:not(.tv) #intro.home-focused .home-shop { order: -7; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; }
+/* (#intro itself keeps the page clear of Home's bar, style.css; the column adds only a little air above it, so on a
+   tablet a closed More leaves nothing to scroll.) */
+html:not(.tv) #intro.home-focused .intro-inner { display: flex; flex-direction: column; align-items: stretch; gap: 14px; max-width: 620px; text-align: left; padding-bottom: 16px; }
+html:not(.tv) #intro.home-focused .intro-icon { width: 52px; height: 52px; margin: 0 auto; }
+html:not(.tv) #intro.home-focused .title { margin: 0; font-size: clamp(1.8rem, 6vw, 2.6rem); line-height: 1.1; text-align: center; animation: none; }
+html:not(.tv) #intro.home-focused .lead { display: block; margin: 0 auto; font-size: .9rem; text-align: center; color: #f2e9da; }
+/* The four tiles, two by two and all one size: Start the show, Create a love card, Sparkler Name and Tonight's show.
+   Each is a picture (--front-pic high at least: see Fit below) with its name under it and at most one short line.
+   The two rows share a height, so a label on two lines in one tile never leaves its neighbours shorter. (The
+   website's Get it on Google Play, when there, is a row of its own under them.) */
+html:not(.tv) #intro.home-focused .intro-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 1fr 1fr; grid-auto-rows: auto; width: 100%; max-width: none; gap: 10px; }
+html:not(.tv) #intro.home-focused .intro-actions > :is(.btn:not(.get-app), .home-tile) { display: flex; flex-direction: column !important; align-items: center !important; justify-content: flex-start; gap: 6px; width: 100%; min-width: 0; min-height: 56px; margin: 0; padding: 10px 10px 12px !important; border-radius: 20px; font-size: .95rem; font-weight: 700; line-height: 1.25; text-align: center; white-space: normal; }
+html:not(.tv) #intro.home-focused .intro-actions > .get-app { grid-column: 1 / -1; }
+/* (a picture takes whatever its tile has left over: a tile with fewer lines of words than its neighbour has the
+   bigger picture, and every tile's words end on the same line) */
+html:not(.tv) #intro.home-focused #btnStart .btn-ico, html:not(.tv) #intro.home-focused #btnIntroCard .card-pic { flex: 1 0 var(--front-pic); height: auto !important; min-height: var(--front-pic); aspect-ratio: auto; margin: 0; }
+html:not(.tv) #intro.home-focused .intro-actions > .home-tile .tile-art { position: relative; flex: 1 0 var(--front-pic); width: 100% !important; height: auto !important; min-height: var(--front-pic); margin: 0; border-radius: 14px; }
+html:not(.tv) #intro.home-focused .intro-actions > .home-tile .tile-art img { position: absolute; inset: 0; object-fit: contain; padding: 6px; }
+/* (Tonight's show: the landmark it plays over fills the picture, as in the Live Sky list.) */
+html:not(.tv) #intro.home-focused #homeWatch { --j: 110, 120, 255; }
+html:not(.tv) #intro.home-focused #homeWatch .tile-art img { object-fit: cover; padding: 0; filter: none; }
+html:not(.tv) #intro.home-focused .intro-actions > .home-tile .tile-text { flex: none; gap: 2px; }
+html:not(.tv) #intro.home-focused .intro-actions > .home-tile .tile-text b { font-size: .95rem; font-weight: 700; line-height: 1.25; }
+html:not(.tv) #intro.home-focused .intro-actions > .home-tile .tile-text small { font-size: .78rem; line-height: 1.3; }
+html:not(.tv) #intro.home-focused .intro-actions > .home-tile .tile-text :is(b, small) { overflow-wrap: break-word; }
+html:not(.tv) #intro.home-focused #homeWatch.seen .tile-text small { color: #ffe6a8 !important; }
+html:not(.tv) #intro.home-focused #homeWatch .tile-badge[hidden] { display: none; }
+/* The one streak (game.js paintStreak): a band along the foot of Tonight's show's picture, so the tile stays the size
+   of the other three and the front's fit is as it was. The day in a row with its flame, then today's gift (waiting,
+   in gold) or tomorrow's (done). Each half keeps to one line; where the two do not fit side by side (a 360px phone in
+   a language with long words) the second goes under the first. Turns round by itself in right-to-left languages. */
+html:not(.tv) #intro.home-focused #homeWatch .tile-streak { position: absolute; inset: auto 0 0 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 8px; padding: 2px 6px; border-radius: 0 0 14px 14px; color: #fff4dc; background: rgba(12, 8, 30, .8); font-size: .72rem; font-weight: 700; line-height: 1.35; }
+html:not(.tv) #intro.home-focused #homeWatch .tile-streak[hidden] { display: none; }
+html:not(.tv) #intro.home-focused #homeWatch .tile-streak > span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+html:not(.tv) #intro.home-focused #homeWatch.gift-waiting .tile-streak .ts-gift { color: #ffd67a; }
+/* (today's flame is not lit until today's gift is earned) */
+html:not(.tv) #intro.home-focused #homeWatch.gift-waiting .tile-streak .ts-day > span:first-child { filter: grayscale(1); opacity: .75; }
+/* One streak on Home: while the band is up (html.one-streak, paintStreak) My sky's button in the home bar does not show
+   its own flame count (timeline.js: days with anything in My sky, other rules), which would read as a second streak. */
+html.one-streak:not(.tv) #badgeMySky { display: none; }
+/* Play: the Play heading (Leaderboards beside it) and every game in one row that scrolls sideways, under the next
+   occasion. Cards of one size in the style of the Challenges row: a picture, the name, a short line (two lines at
+   most), a badge. Each card is the game's own button (home-focus.js moves it here), restyled to the one card. The row
+   runs to the screen's edges, so a card cut at the edge says there is more to swipe to. */
+html:not(.tv) #intro.home-focused .home-play { display: flex; flex-direction: column; width: 100%; min-width: 0; margin: 0; }
+/* (the heading's row is as high as its words: Leaderboards keeps a 44px target by reaching into the air above it and
+   the row's own padding below, so the cards come up as close as they can) */
+html:not(.tv) #intro.home-focused .home-play .home-ch-head { align-items: center; gap: 10px; min-height: 22px; padding: 0 2px; }
+html:not(.tv) #intro.home-focused .home-play .home-ch-head h3 { min-width: 0; overflow-wrap: break-word; }
+html:not(.tv) #intro.home-focused .home-play .home-ch-all { position: relative; z-index: 1; flex: none; min-width: 44px; min-height: 44px; margin: -12px 0 -10px; padding: 0 2px 0 8px; font: inherit; font-size: .8125rem; font-weight: 700; }
+html:not(.tv) #intro.home-focused .home-play-row { display: flex; align-items: stretch; gap: 10px; min-width: 0; margin: 0 -16px; padding: 10px 16px 12px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; scrollbar-width: none; }
+html:not(.tv) #intro.home-focused .home-play-row::-webkit-scrollbar { display: none; }
+html:not(.tv) #intro.home-focused .home-play-row > * { position: relative; flex: none; display: flex; flex-direction: column !important; align-items: center !important; justify-content: flex-start; gap: 4px; width: 124px; min-width: 0; min-height: 132px; margin: 0; padding: 12px 8px 10px !important; border-radius: 20px; text-align: center; scroll-snap-align: start; }
+html:not(.tv) #intro.home-focused .home-play-row > [hidden], html:not(.tv) #intro.home-focused .home-play-row > #btnChRace { display: none !important; } /* (Street Heist's twin: see home-focus.js) */
+/* (the pictures: 52px, the challenge cards' size, in their gold-rimmed frame) */
+html:not(.tv) #intro.home-focused .home-play-row > .home-tile .tile-art { flex: none; width: 52px !important; height: 52px !important; margin: 0; border-radius: 14px; }
+html:not(.tv) #intro.home-focused .home-play-row > .home-tile .tile-art img { padding: 4px; }
+html:not(.tv) #intro.home-focused .home-play-row > :is(#btnDiya, #btnRocket, #btnChor, #btnLiveSky) .tile-art img { padding: 0; }
+html:not(.tv) #intro.home-focused .home-play-row > .home-tile .tile-art svg { display: block; width: 100%; height: 100%; }
+html:not(.tv) #intro.home-focused .home-play-row > .home-tile .tile-text { flex: none; width: 100%; gap: 2px; align-items: center; }
+html:not(.tv) #intro.home-focused .home-play-row > .home-tile .tile-text b, html:not(.tv) #intro.home-focused .home-play-row > .ch-card > b { font-size: .875rem; font-weight: 700; line-height: 1.2; white-space: normal; overflow-wrap: break-word; }
+html:not(.tv) #intro.home-focused .home-play-row > .home-tile .tile-text small, html:not(.tv) #intro.home-focused .home-play-row > .ch-card > small { font-size: .6875rem; line-height: 1.25; white-space: normal; overflow-wrap: break-word; display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+html:not(.tv) #intro.home-focused .home-play-row > .ch-card > i { flex: none; line-height: 0; }
+/* (the badges: one gold pill in the top corner; Today in gold until played, then a quiet tick, as Daily Sky's) */
+html:not(.tv) #intro.home-focused .home-play-row > * > :is(.tile-badge, em:not(.hs-new)), html:not(.tv) #intro.home-focused .home-play-row > .home-story .hs-new { position: absolute; top: 6px; right: 6px; left: auto; z-index: 1; max-width: calc(100% - 12px); padding: 2px 7px; border-radius: 10px; font: 800 .625rem/1.3 Outfit, system-ui, sans-serif; font-style: normal; letter-spacing: .04em; text-align: center; text-transform: uppercase; color: #2a1404; background: var(--jn-gold); white-space: normal; pointer-events: none; } /* (a long one, Italian's Questa settimana, on two lines rather than cut) */
+html:not(.tv) #intro.home-focused .home-play-row .play-today.done { color: #d8f4ff; background: rgba(70, 175, 255, .3); box-shadow: inset 0 0 0 1px rgba(150, 215, 255, .6) !important; }
+/* The story (chor.js fills it): a card like the rest, its chapter under its name, in the glass of the others. */
+html:not(.tv) #intro.home-focused .home-play-row > .home-story { --j: 226, 104, 24; color: #fff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, .04) 38%, rgba(255, 255, 255, 0) 60%), linear-gradient(180deg, rgba(var(--j), .22) 0%, rgba(var(--j), .08) 100%), rgba(24, 12, 52, .62);
+  border: 1.5px solid rgba(255, 214, 130, .7); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 0 0 1px rgba(255, 255, 255, .05), 0 0 18px -6px rgba(255, 190, 90, .45), 0 12px 24px -12px rgba(0, 0, 0, .85); }
+html:not(.tv) #intro.home-focused .home-play-row > .home-story:active { transform: scale(.97); }
+html:not(.tv) #intro.home-focused .home-play-row > .home-story .hs-art { width: 52px; height: 52px; border-radius: 14px; overflow: hidden; background: radial-gradient(circle at 50% 40%, rgba(var(--j), .35), rgba(10, 4, 24, .8) 78%); box-shadow: 0 0 0 1.5px rgba(255, 214, 130, .75), inset 0 2px 8px rgba(0, 0, 0, .6); }
+html:not(.tv) #intro.home-focused .home-play-row > .home-story .hs-art .chor-tpic { width: 46px; height: 46px; }
+html:not(.tv) #intro.home-focused .home-play-row > .home-story .hs-text { flex: none; width: 100%; align-items: center; gap: 2px; }
+html:not(.tv) #intro.home-focused .home-play-row > .home-story .hs-text b { order: -1; font-family: inherit; font-size: .875rem; font-weight: 700; line-height: 1.2; overflow-wrap: break-word; text-shadow: 0 1px 3px rgba(0, 0, 0, .8), 0 0 10px rgba(0, 0, 0, .45); }
+html:not(.tv) #intro.home-focused .home-play-row > .home-story .hs-text small { font-size: .6875rem; font-weight: 700; line-height: 1.25; letter-spacing: 0; color: #ffe6a8; white-space: normal; overflow-wrap: break-word; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+html:not(.tv) #intro.home-focused .home-play-row > .home-story .chor-pbadge { margin-right: 4px; padding: 0 6px; font-size: .6rem; }
+html:not(.tv) #intro.home-focused .home-play-row > .home-story :is(.hs-text em, .hs-go) { display: none; }
+html:not(.tv) #intro.home-focused .home-play-row > *:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
+/* (under the row when they show: the Daily Sky streak's pill, and the rival's line, this week's best heist to beat) */
+html:not(.tv) #intro.home-focused .home-play .home-today { width: 100%; max-width: none; min-height: 44px; margin: 0 0 8px; padding: 6px 16px; line-height: 1.3; white-space: normal; overflow-wrap: break-word; }
+html:not(.tv) #intro.home-focused .home-play .home-today.risk { animation: none; } /* (its glow stays; a pulsing shadow repaints every frame on the front, style.css on Home's paint-only loops) */
+html:not(.tv) #intro.home-focused .home-play .home-rival { width: 100%; max-width: none; min-height: 44px; margin: 0 0 4px; }
+/* More: one full-width button under Play. Its dot says something inside is on today. */
+.home-more-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; padding: 8px 14px; border-radius: 16px; border: 1px solid rgba(255, 214, 130, .45); color: #fff4dc; background: rgba(24, 17, 48, .94); font: inherit; font-size: .92rem; font-weight: 700; line-height: 1.25; text-align: center; cursor: pointer; scroll-margin-top: calc(12px + var(--safe-t, 0px)); }
+.home-more-btn .home-more-text { min-width: 0; overflow-wrap: break-word; }
+.home-more-btn .home-more-arrow { flex: none; width: 9px; height: 9px; margin: -4px 2px 0; border-right: 2px solid #ffd67a; border-bottom: 2px solid #ffd67a; transform: rotate(45deg); transition: transform .2s; }
+.home-more-btn[aria-expanded="true"] .home-more-arrow { margin-top: 5px; transform: rotate(225deg); }
+.home-more-btn .home-more-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #ff4d6d; box-shadow: 0 0 0 2px #1a1030, 0 0 8px #ff4d6d; }
+.home-more-btn .home-more-dot[hidden] { display: none; }
+.home-more-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.home-more { display: flex; flex-direction: column; align-items: stretch; gap: 14px; min-width: 0; }
+.home-more[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .home-more-btn .home-more-arrow { transition: none; } }
+/* Fit. The four tiles and the next occasion are above Home's bar without scrolling, and Play's heading and the top
+   of its cards with them on a phone 780px high (its heading on a 640px one): Home scrolls for the rest. The pictures
+   take what the screen's height leaves once the words have their room (reckoned for the languages with the longest
+   labels, so a short one has air to spare), and a shorter screen gets a more compact header instead of smaller words.
+   The height is the one the player can use, --front-h: the screen's, less the phone's own bars, the website's Get it
+   on Google Play row and the update card when they show. home-focus.js measures it and names the header with a class
+   (no vh here: the app's WebView resolves it to 0, style.css, --app-h; the 100vh below is only for a page whose
+   script has not run yet).
+   Tall (more than 1000px, a tablet): the icon, the title on two lines and the tagline. */
+html:not(.tv) #intro.home-focused .intro-actions { --front-pic: clamp(60px, calc((var(--front-h, 100vh) - 755px) / 2), 120px); }
+html:not(.tv) #intro.home-focused .update-card { flex: none; margin: 0 auto; } /* (the column's gap keeps it apart) */
+/* Up to 1000px (front-mid): no tagline, a smaller icon, the title on one line. */
+html:not(.tv) #intro.home-focused.front-mid .intro-inner { gap: 10px; }
+html:not(.tv) #intro.home-focused.front-mid .intro-icon { width: 40px; height: 40px; border-radius: 12px; }
+html:not(.tv) #intro.home-focused.front-mid .lead { display: none; }
+html:not(.tv) #intro.home-focused.front-mid .title { font-size: 1.5rem; }
+html:not(.tv) #intro.home-focused.front-mid .title br { display: none; }
+html:not(.tv) #intro.home-focused.front-mid .intro-actions { --front-pic: clamp(48px, calc((var(--front-h, 100vh) - 644px) / 2), 100px); }
+html:not(.tv) #intro.home-focused.front-mid .intro-actions > :is(.btn:not(.get-app), .home-tile) { padding: 10px 8px 12px !important; }
+/* A short phone held upright (740px and less, front-short): the header is one line between the two corner buttons, a
+   small icon beside the title (the same picture, drawn by the title), and the tiles sit closer. Sparkler Name's line
+   is left out. Where the line is wider than its room (a 320px screen, the phone's larger font size) home-focus.js
+   takes the icon away and then makes the letters smaller (--title-fit), so nothing runs under a corner button. */
+html:not(.tv) #intro.home-focused.front-short .intro-inner { gap: 6px; } /* (8px before Play: 6 keeps its heading above the bar with the phone's bars, in Vietnamese too) */
+html:not(.tv) #intro.home-focused.front-short .home-play .home-ch-head h3 { font-size: 1rem; }
+html:not(.tv) #intro.home-focused.front-short .intro-icon { display: none; }
+html:not(.tv) #intro.home-focused.front-short .title { display: flex; align-items: center; justify-content: center; gap: 8px; height: 32px; margin: 0 48px; font-size: calc(clamp(1rem, 5.2vw, 1.2rem) * var(--title-fit, 1)); line-height: 1; white-space: nowrap; }
+html:not(.tv) #intro.home-focused.front-short .title::before { content: ""; flex: none; width: 28px; height: 28px; border-radius: 9px; background: url("assets/icons/icon-192.png") center / cover no-repeat; box-shadow: 0 0 0 1px var(--jn-rim-2, #ffe2a0); }
+html:not(.tv) #intro.home-focused.front-short .title.no-ico::before { display: none; }
+html:not(.tv) #intro.home-focused.front-short .intro-actions { --front-pic: clamp(44px, calc((var(--front-h, 100vh) - 536px) / 2), 84px); gap: 6px; }
+html:not(.tv) #intro.home-focused.front-short .intro-actions > :is(.btn:not(.get-app), .home-tile) { gap: 4px; padding: 8px 8px 9px !important; border-radius: 16px; }
+html:not(.tv) #intro.home-focused.front-short #btnSparkName .tile-text small { display: none !important; } /* (its line where it fits) */
+html:not(.tv) #intro.home-focused.front-short .home-more-btn { min-height: 44px; padding: 4px 12px; }
+/* The update card on a phone held upright (front-card, with the short header): the title's line goes first, between
+   the corner buttons, and the card directly under it. As the column's first thing the card lay under both buttons,
+   and Later could not be tapped where the gear covered it. */
+html:not(.tv) #intro.home-focused.front-card .title { order: -1; }
+/* (its two buttons under its words, where that makes the lower card: home-focus.js tries both) */
+html:not(.tv) #intro.home-focused .update-card.stack { flex-wrap: wrap; row-gap: 6px; padding: 8px 10px; }
+html:not(.tv) #intro.home-focused .update-card.stack .update-text { flex: 1 1 calc(100% - 50px); }
+html:not(.tv) #intro.home-focused .update-card.stack .btn.small { flex: 1 1 auto; }
+html:not(.tv) #intro.home-focused .home-shop { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; }
 html:not(.tv) #intro.home-focused .home-shop button { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 64px; padding: 9px 11px; border: 1px solid rgba(255, 214, 130, .65); border-radius: 16px; color: #fff4dc; background: rgba(24, 17, 48, .94); text-align: left; font: inherit; cursor: pointer; }
 html:not(.tv) #intro.home-focused .home-shop button[hidden] { display: none; }
 html:not(.tv) #intro.home-focused .home-shop button > span:first-child { font-size: 1.3rem; }
@@ -17,12 +146,34 @@ html:not(.tv) #intro.home-focused .home-shop b, html:not(.tv) #intro.home-focuse
 html:not(.tv) #intro.home-focused .home-shop b { font-size: .9rem; }
 html:not(.tv) #intro.home-focused .home-shop small { margin-top: 2px; color: #e9d8ba; font-size: .72rem; line-height: 1.25; }
 html:not(.tv) #intro.home-focused .home-shop button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-html:not(.tv) #intro.home-focused .home-return { order: -6; display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; }
-.home-return-card { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 5px; min-height: 76px; min-width: 0; padding: 12px 14px; border-radius: 18px; border: 1px solid #857454; color: #fff4dc; background: #201a39; text-align: left; font: inherit; cursor: pointer; }
-.home-return-card small { font-size: .8rem; color: #ffda8c; }
-.home-return-card b { font-size: .95rem; overflow-wrap: anywhere; }
-.home-return-card[hidden] { display: none; }
-html:not(.tv) #intro.home-focused :is(.home-story, .home-today, .home-pass, .home-rival) { width: 100%; max-width: none; margin: 0; }
+/* The next occasion (game.js renderOccasion): the day and when it is, then Wish someone and Remind me side by side.
+   Directly under the four tiles. Labels wrap to a second line rather than clip; 48px targets; turns round by itself
+   in right-to-left languages. */
+.home-occasion { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 12px; width: 100%; padding: 12px 14px; border-radius: 18px; border: 1px solid rgba(255, 214, 130, .45); color: #fff4dc; background: rgba(24, 17, 48, .94); text-align: start; }
+.home-occasion.today { border-color: #ffd67a; }
+.home-occasion[hidden], .home-occasion [hidden], html.tv .home-occasion, body.web-viewer .home-occasion { display: none !important; }
+.home-occasion .ho-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.home-occasion .ho-text b { font-size: 1rem; line-height: 1.3; overflow-wrap: anywhere; }
+.home-occasion .ho-text small { font-size: .82rem; line-height: 1.35; color: #ffda8c; overflow-wrap: anywhere; }
+.home-occasion .ho-actions { grid-column: 1 / -1; display: flex; gap: 10px; min-width: 0; }
+.home-occasion .ho-actions .btn { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 48px; padding: 8px 10px; font-size: .9rem; line-height: 1.25; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+/* On: a filled, thicker-edged pill with a tick for the bell (game.js paintOccRemind), so that on the day itself, when
+   Wish someone leads and Remind me is an outline either way, on and off still look different. */
+.home-occasion .ho-remind.on { border: 2px solid #ffd67a; color: #fff1cf; background: rgba(255, 210, 122, .32); }
+.home-occasion .ho-remind.on .occ-remind-sign { font-weight: 700; }
+/* A phone up to 800px of usable height (front-low, home-focus.js: the one-line header's 740px and less, the middle
+   header's up to 800px, and a phone held sideways): the row takes less room so its two buttons stay above Home's bar
+   on first sight, and Play's cards below it show more. A smaller mark, the name and the day on one line where they
+   fit, and buttons at the 44px a finger needs, their labels a little smaller so two lines still fit in that. */
+#intro.front-low .home-occasion { padding: 6px 12px; gap: 6px 10px; }
+#intro.front-low .home-occasion .row-avatar { width: 28px; height: 28px; }
+#intro.front-low .home-occasion .row-avatar.fest .bcal-mark { font-size: 1rem; }
+#intro.front-low .home-occasion .row-avatar.fest .bcal-mark.m-rangoli { width: 18px; height: 18px; }
+#intro.front-low .home-occasion .ho-text { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+#intro.front-low .home-occasion .ho-actions .btn { min-height: 44px; padding: 4px 10px; font-size: .84rem; line-height: 1.2; }
+.home-occasion .ho-note { grid-column: 1 / -1; }
+.home-occasion .btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+html:not(.tv) #intro.home-focused :is(.home-today, .home-pass) { width: 100%; max-width: none; margin: 0; } /* (the story and the rival's line: in Play, above) */
 html:not(.tv) #intro.home-focused .home-sec { width: 100%; max-width: none; margin: 0; }
 html:not(.tv) #intro.home-focused .home-utilities { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px; background: #19142e; border-radius: 18px; }
 html:not(.tv) #intro.home-focused .home-utilities .home-side { position: static; display: flex; flex-direction: row; flex: 1 1 150px; gap: 8px; }
@@ -36,7 +187,7 @@ html:not(.tv) #intro.home-focused .home-bar button i img { width: 28px; height: 
 .diya-tool svg { flex-shrink: 0; }
 .diya-tools .diya-peek { grid-column: 1; }
 #hint { color: #fff4dc; text-shadow: 0 1px 3px #000; }
-.home-return-card:focus-visible, #homeWatch:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+#intro.home-focused .intro-actions > .home-tile:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 @media (min-width: 700px) { .diya-tools { grid-template-columns: repeat(5, minmax(0, 1fr)); } .diya-tools .diya-peek { grid-column: auto; } }
 @media (prefers-reduced-motion: reduce) { html:not(.tv) #intro.home-focused #btnStart .btn-ico img { animation: none !important; } }
 
@@ -54,28 +205,33 @@ html:not(.tv) #intro.home-focused .home-bar button i img { width: 28px; height: 
 #premiumPanel .premium-links > * { min-height: 48px; display: inline-flex; align-items: center; }
 #premiumPanel .premium-fine { margin: 10px 0; }
 
-html:not(.tv) #intro.home-focused .intro-actions > #homeWatch { display: flex; flex-direction: row; justify-content: center; align-items: center; gap: 12px; }
-html:not(.tv) #intro.home-focused .intro-actions > #homeWatch::before,
-html:not(.tv) #intro.home-focused .intro-actions > #homeWatch::after { content: none !important; }
 /* Long localized offers reflow instead of squeezing the message beside a price. */
-html:not(.tv) #intro.home-focused .home-pass { display: grid; grid-template-columns: auto minmax(0, 1fr); order: 2; }
+html:not(.tv) #intro.home-focused .home-pass { display: grid; grid-template-columns: auto minmax(0, 1fr); }
 html:not(.tv) #intro.home-focused .home-pass .hp-text { min-width: 0; overflow-wrap: anywhere; }
 html:not(.tv) #intro.home-focused .home-pass .hp-go { grid-column: 2; justify-self: start; white-space: normal; }
-html:not(.tv) #intro.home-focused .home-utilities { order: 3; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); align-items: stretch; }
+html:not(.tv) #intro.home-focused .home-utilities { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); align-items: stretch; }
 html:not(.tv) #intro.home-focused .home-utilities .home-side { display: contents; }
 html:not(.tv) #intro.home-focused .home-utilities .side-btn { justify-content: center; text-align: center; }
 html:not(.tv) #intro.home-focused .home-utilities .side-btn > span { display: block; width: 100%; text-align: center; }
 html:not(.tv) #intro.home-focused .home-utilities .side-btn > em { top: 4px; right: auto; left: calc(50% + 10px); }
-@media (orientation: landscape) and (max-height: 640px) {
-  html:not(.tv) #intro.home-focused .intro-inner { max-width: 760px; gap: 8px; padding-bottom: calc(76px + var(--safe-b, 0px)); }
-  html:not(.tv) #intro.home-focused .intro-icon { display: none; }
-  html:not(.tv) #intro.home-focused .title { font-size: 1.55rem; line-height: 1.05; }
-  html:not(.tv) #intro.home-focused .title br { display: none; }
-  html:not(.tv) #intro.home-focused .intro-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  html:not(.tv) #intro.home-focused .intro-actions > .btn { min-height: 74px; padding: 7px; font-size: .83rem; }
-  html:not(.tv) #intro.home-focused #btnStart .btn-ico, html:not(.tv) #intro.home-focused #btnIntroCard .card-pic { height: 34px !important; margin-bottom: 2px; }
-  html:not(.tv) #intro.home-focused #homeWatch { grid-column: auto; }
-  html:not(.tv) #intro.home-focused .home-shop button { min-height: 48px; }
-  html:not(.tv) #intro.home-focused .home-bar { width: min(620px, calc(100% - 24px)); }
-  html:not(.tv) #intro.home-focused .home-bar button { min-height: 42px; flex-direction: row; font-size: .68rem; }
-}
+/* A phone held sideways (front-side: wider than tall and 640px tall or less, home-focus.js): the title on one line
+   with no icon or tagline, and the four tiles in one row. */
+html:not(.tv) #intro.home-focused.front-side .lead { display: none; }
+html:not(.tv) #intro.home-focused.front-side .intro-inner { max-width: 760px; gap: 6px; padding-bottom: 0; }
+/* (the next occasion a little closer still: with a status bar and a gesture bar, 312px are left of a 360px screen,
+   and the languages whose tile names take two lines need all of it) */
+html:not(.tv) #intro.home-focused.front-side .home-occasion { padding: 4px 12px; gap: 4px 10px; }
+html:not(.tv) #intro.home-focused.front-side .intro-icon { display: none; }
+html:not(.tv) #intro.home-focused.front-side .title { font-size: 1.55rem; line-height: 1.05; }
+html:not(.tv) #intro.home-focused.front-side .title br { display: none; }
+/* (a landscape phone: the four tiles in one row) */
+html:not(.tv) #intro.home-focused.front-side .intro-actions { --front-pic: 40px; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: 1fr; }
+/* (Start the show and Create a love card are named by id, or style.css's own padding for the two, 12px and 14px
+   with larger letters, wins and makes the row 16px taller than Sparkler Name and Tonight's show need) */
+html:not(.tv) #intro.home-focused.front-side .intro-actions > :is(.btn:not(.get-app), .home-tile, #btnStart, #btnIntroCard) { gap: 4px; padding: 7px !important; font-size: .83rem; line-height: 1.25; }
+html:not(.tv) #intro.home-focused.front-side .intro-actions > .home-tile .tile-text b { font-size: .83rem; }
+html:not(.tv) #intro.home-focused.front-side .intro-actions > .home-tile .tile-text small { font-size: .72rem; }
+html:not(.tv) #intro.home-focused.front-side #btnSparkName .tile-text small { display: none !important; } /* (four in a row: the name alone) */
+html:not(.tv) #intro.home-focused.front-side .home-shop button { min-height: 48px; }
+html:not(.tv) #intro.home-focused.front-side .home-bar { width: min(620px, calc(100% - 24px)); }
+html:not(.tv) #intro.home-focused.front-side .home-bar button { min-height: 42px; flex-direction: row; font-size: .68rem; }

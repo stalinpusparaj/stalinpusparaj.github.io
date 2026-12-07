@@ -7,7 +7,8 @@
  *  - which messenger comes first among the share buttons: messengers() (keys of game.js SHARE_APPS);
  *  - the countdown's free skyline outside India: sky();
  *  - whether India-only occasions (Independence Day with "Jai Hind") are offered: india().
- * Nothing about the country leaves the device except the analytics user property the game sets from code().
+ * Nothing about the country leaves the device except the analytics user property the game sets from code(), and,
+ * from 18 Dec to 6 Jan, the two-letter code sent with a New Year sky light after the player's own tap (game.js skyLight).
  */
 (() => {
   'use strict';

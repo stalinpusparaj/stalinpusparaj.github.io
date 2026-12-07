@@ -113,8 +113,8 @@ html.tv .w-btn:focus, html.tv .w-btn.tv-focus { outline: 4px solid #fff; outline
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
 .w-faces.away { opacity: 0; }
 .w-faces-track { display: flex; gap: clamp(10px, 2.2vmin, 26px); justify-content: center; align-items: flex-start; width: max-content; min-width: 100%; padding: .4vmin 2vmin; box-sizing: border-box; }
-.w-faces.moving .w-faces-track { justify-content: flex-start; animation: w-faces-run var(--w-faces-dur, 30s) linear infinite; }
-@keyframes w-faces-run { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.w-faces.moving .w-faces-track { justify-content: flex-start; padding-left: 9%; padding-right: 9%; /* (the first and last rest clear of the edge fade) */ animation: w-faces-run var(--w-faces-dur, 30s) ease-in-out infinite alternate; }
+@keyframes w-faces-run { 0%, 8% { transform: translateX(0); } 92%, 100% { transform: translateX(var(--w-faces-shift, 0px)); } }
 .w-face { display: flex; flex-direction: column; align-items: center; gap: .8vmin; flex: none; width: clamp(104px, 19.5vmin, 230px); }
 .w-face canvas { width: clamp(84px, 16vmin, 190px); height: clamp(84px, 16vmin, 190px); border-radius: 50%;
   box-shadow: 0 0 0 3px rgba(255, 214, 140, .95), 0 0 18px rgba(255, 170, 60, .6); background: #1b1438; }
@@ -128,3 +128,13 @@ html.tv .w-btn:focus, html.tv .w-btn.tv-focus { outline: 4px solid #fff; outline
 .w-music-hint { position: fixed; z-index: 6; top: calc(var(--w-pad) + var(--safe-t)); right: var(--w-pad); padding: .5em 1em; border-radius: 999px;
   background: var(--w-glass); border: 1px solid var(--w-line); color: var(--w-gold2); font: 600 clamp(12px, 1.8vmin, 20px)/1.2 system-ui, sans-serif; cursor: pointer; }
 @media (max-width: 520px), (max-height: 420px) { .w-faces { margin-left: -64px; margin-right: -64px; } }
+/* Photo mosaic events: the fill line under the art ("68% of the picture is you", or the missing-picture line) and the
+   name card under a photo the idle drift stops on. Placed by event-wall.js (top / left in px). */
+.w-mzline { position: fixed; left: 50%; top: 92vh; transform: translateX(-50%); z-index: 3; margin: 0; padding: .3em 1.1em; border-radius: 999px;
+  background: var(--w-glass); border: 1px solid var(--w-line); color: var(--w-gold2); font-size: clamp(12px, 2.1vmin, 26px); font-weight: 600;
+  font-variant-numeric: tabular-nums; white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; pointer-events: none; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); }
+.w-mzname { position: fixed; left: 50%; top: 50vh; transform: translateX(-50%); z-index: 3; margin: 0; padding: .35em 1em; border-radius: 12px;
+  background: rgba(7, 11, 36, .82); border: 1px solid var(--w-gold); color: #ffe9c4; font-size: clamp(14px, 2.6vmin, 32px); font-weight: 700;
+  white-space: nowrap; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; pointer-events: none; animation: w-mzname-in .6s ease both; }
+@keyframes w-mzname-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (prefers-reduced-motion: reduce) { .w-mzname { animation: none; } }

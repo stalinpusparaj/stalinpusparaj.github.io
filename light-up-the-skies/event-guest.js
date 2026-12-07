@@ -26,14 +26,30 @@
  * for writes (check-in, uploads, guestbook, RSVP, report, erase) and for the challenge winner, read by id when tapped.
  * Nothing here logs event codes.
  *
- * Test hooks: window.EventGuest = { state() → {screen, code, seat, queued, refused, status, pending, sheet},
+ * Photo mosaic events (reports/Photo mosaic events design.md §4.2, §4.3; Phase 1 build plan, P6): the page reads
+ * es/{code}/mz/k (ES.mosaic.kind, the packed mz) in the same round as pub, and again whenever pub is read again. When it
+ * is set: body.es-mz; photos only (no wishes, video, voice or guestbook); "Add your photos to the picture" with
+ * "{0} of {1} photos left"; the consent line on the photo sheet (and in the notice when selfie tiles are on); a square
+ * crop the guest drags (EM.image.prepare's crop, in the upright picture); a duplicate guard (a 3×3 ESM.describe of
+ * the new square's thumbnail against this seat's photos and the same batch) that asks inline before sending; and the
+ * "You're in the picture" card. Its cells come from one-off public GETs of mz/h/{seat} at +8, +20 and +45 s after the
+ * selfie or a photo is approved (none at governor level 3), and the colour-block picture mz/tp only when the guest taps
+ * "See it in the picture" (ESMV.blocks); "Find my photo" zooms to the home cell and shows the phone's own full copy.
+ * Nothing is saved or shared from it (Phase 1). event-mosaic.js and event-mosaic-view.js are loaded only on a mosaic
+ * event; without them (offline, a stale page) the card keeps its words and drops the picture and the duplicate guard.
+ *
+ * Test hooks: window.EventGuest = { state() → {screen, code, seat, queued, refused, status, pending, sheet, mz (the
+ *   packed mz or null), mzCells (this seat's cells, home first), mzHome (or -1)},
  *   poke() (poll the doorbell now), refresh() (reload settings, live state and status) }.
  *
  * Device storage of its own (besides ES's luts:es-seat:<code>, IndexedDB queue/mine and luts:es-rsvp:<code>):
  *   localStorage 'luts:es-guest:<code>' = {me: selfie preview (data URL), fn, book: [{s: slot, tx, v, at}] (every
  *   guestbook message this phone sent; an older page kept one as {tx, v, at}, read as slot 0), join: a check-in
- *   waiting for the opening time or a connection}. It is cleared by "Delete my photos and check-in" and when the event
- *   has ended.
+ *   waiting for the opening time or a connection, mzh: the last mz/h/{seat} read}. It is cleared by "Delete my photos
+ *   and check-in" and when the event has ended.
+ *   IndexedDB (ES.idb, store blobs) '<code>/mzg/<slot>' = {b: the square photo as sent (JPEG), d: its 27-byte
+ *   descriptor, at}: a mosaic guest's own full copies, for "Find my photo" and the duplicate guard. Cleared with the
+ *   rest (erase, the event's end).
  *
  * STRINGS:
  * Join in the Light Up the Skies app
@@ -208,6 +224,30 @@
  * Live results need the big screen or the host's console open
  * Poll closed
  * Your vote
+ * Add your photos to the picture
+ * {0} of {1} photos left
+ * Your photo becomes a tile in this event's photo mosaic, shown on the big screen and in the host's videos.
+ * Drag to choose the square
+ * Looks like the same photo. Send it anyway?
+ * Send anyway
+ * Leave it out
+ * You're in the picture
+ * Finding your place in the picture…
+ * Your photo is in 1 place
+ * Your photo is in {0} places
+ * Your photos are in {0} places
+ * Look near the top left of the big screen.
+ * Look near the top of the big screen.
+ * Look near the top right of the big screen.
+ * Look near the left side of the big screen.
+ * Look near the middle of the big screen.
+ * Look near the right side of the big screen.
+ * Look near the bottom left of the big screen.
+ * Look near the bottom of the big screen.
+ * Look near the bottom right of the big screen.
+ * See it in the picture
+ * Find my photo
+ * Show the whole picture
  */
 (function () {
   'use strict';
@@ -291,6 +331,9 @@
       sheet: null, opener: null, compose: null, composeGen: 0, rec: null, recTimer: 0, voice: null, bookEditing: false, bookSlot: 0,
       annClosed: new Set(), winnerId: '', winnerUrl: '', loadTries: 0, loadTimer: 0, mineSeq: 0, mineTimer: 0, ended: false,
       poll: null, pollTimer: 0, pollSig: '',
+      // photo mosaic: the packed mz (null: not a mosaic), this seat's mz/h, when it was read, the approved set it was
+      // read for, the pending one-off reads, the colour-block picture once tapped, the open view
+      mz: null, mzH: '', mzAt: 0, mzOnes: null, mzTimers: [], mzTp: '', mzView: null, mzDesc: new Map(),
       sig: { mine: '', missions: '', fns: '', book: '' },
     };
 
@@ -392,8 +435,10 @@
     async function openEvent(code, o = {}) {
       S.code = code;
       show('loading'); text($('loadMsg'), 'Loading…');
-      let p = null;
-      try { p = await ES.pub.get(code); } catch (e) {
+      let p = null, k = null;
+      // The photo mosaic kind comes in the same round (a public RTDB read; 0 Firestore). Its connection failure is
+      // the page's: a mosaic must not open as an ordinary event over a dropped connection.
+      try { [p, k] = await Promise.all([ES.pub.get(code), mzKind(code)]); } catch (e) {
         if (e && (e.code === 'OFFLINE' || e.code === 'QUOTA' || !e.code)) {
           text($('loadMsg'), 'No connection. Trying again…');
           clearTimeout(S.loadTimer);
@@ -413,6 +458,7 @@
       // always take the Date header.
       await Promise.race([ES.clock.sync().catch(() => 0), sleep(2500)]);
       S.pub = p;
+      setMz(k); // before applyPub: the first notice already carries the kind (a version change cancels a pending check-in)
       applyPub();
       restoreJoin();
       route();
@@ -430,6 +476,7 @@
     // The settings mirror changed (or arrived): everything that depends on it.
     function applyPub() {
       const p = S.pub;
+      if (ES.guest.allow) ES.guest.allow(S.code, p); // (the host's "Photos per guest", should it have changed)
       const h1 = $('title');
       h1.setAttribute('data-no-i18n', '');
       text(h1, p.t || '');
@@ -444,6 +491,9 @@
       const T0 = ES.TEMPLATES[p.tp] || ES.TEMPLATES.party;
       text($('wishLabel'), T0.wishLabel);
       renderWishIdeas(p.tp);
+      // A photo mosaic takes photos only: the wish box and its ideas go (event-sky.css hides them too, body.es-mz).
+      document.body.classList.toggle('es-mz', !!S.mz);
+      ['wishLabel', 'wishIn', 'moreWishes', 'wishIdeas'].forEach((id) => { if (S.mz || id !== 'wishIdeas') hide($(id), !!S.mz); });
       renderFns();
       renderNotice();
       if (S.watch) S.watch.setOpensAt(p.o);
@@ -451,9 +501,11 @@
       play.href = ES.urls.play('event_guest', 'web');
     }
     async function refreshPub() {
-      let p;
-      try { p = await ES.pub.get(S.code); } catch (e) { return; }
+      let p, k;
+      // The mosaic kind is read again with pub (the host's settings save rings 's' for both); a failed read keeps it.
+      try { [p, k] = await Promise.all([ES.pub.get(S.code), mzKind(S.code).catch(() => undefined)]); } catch (e) { return; }
       if (!p) { gone(); return; }
+      if (k !== undefined) setMz(k);
       S.pub = p; applyPub(); route();
     }
     // The event was deleted while the page was open.
@@ -461,6 +513,8 @@
       if (S.watch) { S.watch.stop(); S.watch = null; }
       closeSheet();
       const code = S.code;
+      setMz(null);
+      mzForget(code);
       S.pub = null; S.code = '';
       show('code'); $('codeIn').value = code; codeError();
     }
@@ -475,6 +529,7 @@
     async function refreshStatus() {
       if (!session()) return;
       try { S.status = await ES.guest.status(S.code); } catch (e) { /* keep the last one */ }
+      mzStatusChanged();
       renderAll();
       refreshMine();
     }
@@ -566,7 +621,8 @@
     function renderNotice() {
       if (session()) return;
       let n;
-      try { n = ES.notice(S.pub, { lang: LANG }); } catch (e) { return; }
+      // mz only on a photo mosaic event, so every other event's notice (and its consent version) stays as it was
+      try { n = ES.notice(S.pub, S.mz ? { lang: LANG, mz: S.mz } : { lang: LANG }); } catch (e) { return; }
       if (n.version === S.noticeVersion) return;
       const was = S.noticeVersion;
       S.noticeVersion = n.version;
@@ -613,7 +669,7 @@
     const moreMax = () => (S.pub && ES.limitsOf ? Math.max(0, ES.limitsOf(S.pub).wp - 1) : 9);
     function updateJoin() {
       if (!S.pub) return;
-      hide($('addWishBtn'), $('moreWishes').querySelectorAll('input').length >= moreMax());
+      hide($('addWishBtn'), !!S.mz || $('moreWishes').querySelectorAll('input').length >= moreMax());
       const d = formData();
       const btn = $('joinBtn');
       // An incomplete form only looks dimmed: a tap still reaches submitJoin, which says what is missing (a disabled
@@ -771,13 +827,15 @@
     const isOpen = (t) => !!S.pub && t >= S.pub.o && t < S.pub.c;
     function shots(left) {
       const s = session(), p = S.pub;
-      const pg = (s && s.pg) || p.cap.pg || 0, sh = p.dp.sh > 0 ? p.dp.sh : pg;
+      const pg = (ES.guest.photosEach && ES.guest.photosEach(S.code)) || (s && s.pg) || p.cap.pg || 0, sh = p.dp.sh > 0 ? p.dp.sh : pg; // (each: this guest's own photo count)
       return Math.min(left.photos, Math.max(0, sh - (pg - left.photos)));
     }
-    function canSendPhoto(t) {
+    // m: for a photo mission or the live challenge, which have one photo of their own (ES.guest.missionLeft)
+    const photosFor = (left, m) => (m && ES.guest.missionLeft ? ES.guest.missionLeft(S.code) : left.photos);
+    function canSendPhoto(t, m) {
       if (!session() || !isOpen(t)) return false;
       const left = ES.guest.slotsLeft(S.code);
-      return (dispActive(t) ? shots(left) : left.photos) > 0;
+      return (dispActive(t) ? shots(left) : photosFor(left, m)) > 0;
     }
     function galleryKey() { const s = session(); return (s && s.k) || (S.pub && S.pub.gk) || ''; }
     const galleryHref = (k) => `event-gallery.html?e=${encodeURIComponent(S.code)}#k=${k}`;
@@ -797,7 +855,7 @@
     function renderWishes() {
       const s = session(), box = $('wishesBox');
       if (!s || !box) return;
-      const p = S.pub, open = p && !(p.x && Date.now() > p.x);
+      const p = S.pub, open = p && !(p.x && Date.now() > p.x) && !S.mz; // a photo mosaic takes no wishes
       hide(box, !open);
       if (!open || box._made === s.n) return;
       box._made = s.n;
@@ -887,11 +945,15 @@
         hide($('takeShot'), !(n > 0)); hide($('addPhotos'), true);
       } else {
         hide($('takeShot'), true);
-        if (open) photosLine = left.photos === 0 ? 'No photos left. Thank you for sharing!' : left.photos === 1 ? '1 photo left' : fill('{0} photos left', left.photos);
+        // A photo mosaic counts against the seat's photo slots: "2 of 3 photos left".
+        if (open) photosLine = left.photos === 0 ? 'No photos left. Thank you for sharing!' : S.mz ? fill('{0} of {1} photos left', left.photos, s.pg || left.photos)
+          : left.photos === 1 ? '1 photo left' : fill('{0} photos left', left.photos);
         hide($('addPhotos'), !(open && left.photos > 0));
       }
+      const addText = $('addPhotosText');
+      if (addText && (S.mz || addText._en)) text(addText, S.mz ? 'Add your photos to the picture' : 'Add photos');
       text($('photosLeft'), photosLine); hide($('photosLeft'), !photosLine);
-      hide($('addVideo'), !(open && !disp && p.cap.vg > 0 && ES.limitsOf(p).vn > 0 && left.videos > 0 && EM && EM.video));
+      hide($('addVideo'), !!S.mz || !(open && !disp && p.cap.vg > 0 && ES.limitsOf(p).vn > 0 && left.videos > 0 && EM && EM.video));
       const k = galleryKey();
       const showReveal = !!(p.dp && p.dp.on && revealAt() && revealed(t) && k);
       hide($('revealLine'), !showReveal);
@@ -903,7 +965,7 @@
       hide($('missionBox'), !(s && ms.length));
       if (!s || !ms.length) return;
       const done = new Set(S.mine.map((m) => m.m).concat(S.queue.map((q) => q.meta && q.meta.m)).filter(Boolean));
-      const can = canSendPhoto(t);
+      const can = canSendPhoto(t, true);
       const sig = JSON.stringify([ms, [...done].sort(), can]);
       if (sig === S.sig.missions) return;
       S.sig.missions = sig;
@@ -936,6 +998,437 @@
       }
     }
 
+    // ======================================================================================== photo mosaic ===
+    // A photo mosaic event (es/{code}/mz/k, the packed mz; see the header). On every other event S.mz is null and none
+    // of this runs or reads anything beyond mz/k.
+    const MZ_FILES = ['event-mosaic.js', 'event-mosaic-view.js'];
+    const MZ_HOME_AFTER = [8e3, 20e3, 45e3]; // after an approval: the leader places it within a publish or two (≥ 5 s apart)
+    const MZ_DUP = 2.5; // mean ΔE of the 3×3 blocks under which a new square "looks like the same photo"
+    const MZ_REGION = [
+      ['Look near the top left of the big screen.', 'Look near the top of the big screen.', 'Look near the top right of the big screen.'],
+      ['Look near the left side of the big screen.', 'Look near the middle of the big screen.', 'Look near the right side of the big screen.'],
+      ['Look near the bottom left of the big screen.', 'Look near the bottom of the big screen.', 'Look near the bottom right of the big screen.'],
+    ];
+    const reducedMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const imgOf = (src) => { const im = new Image(); im.decoding = 'async'; im.src = src; return im.decode().then(() => im); };
+    let mzLoading = null;
+    // event-mosaic.js (ESM) and event-mosaic-view.js (ESMV), added only on a mosaic event; true once both are there.
+    function loadMosaic() {
+      if (window.ESM && window.ESMV) return Promise.resolve(true);
+      if (mzLoading) return mzLoading;
+      const one = (src, have) => (have() ? Promise.resolve() : new Promise((res) => {
+        const el = document.createElement('script');
+        el.src = src; el.async = false;
+        el.onload = () => res(); el.onerror = () => { el.remove(); res(); };
+        document.head.appendChild(el);
+      }));
+      mzLoading = one(MZ_FILES[0], () => !!window.ESM).then(() => one(MZ_FILES[1], () => !!window.ESMV)).then(() => {
+        const ok = !!(window.ESM && window.ESMV);
+        if (!ok) mzLoading = null; // a later need tries again (back online)
+        return ok;
+      });
+      return mzLoading;
+    }
+    // mz/k: the packed mz or null (absent, or refused by rules from before photo mosaics). A dropped connection throws.
+    function mzKind(code) {
+      if (!ES.mosaic || typeof ES.mosaic.kind !== 'function') return Promise.resolve(null);
+      return ES.mosaic.kind(code).catch((e) => { if (e && (e.code === 'OFFLINE' || e.code === 'QUOTA' || !e.code)) throw e; return null; });
+    }
+    function setMz(k) {
+      const v = Number.isInteger(k) && k >= 1000 && k <= 1499 ? k : null;
+      if (v === S.mz) return;
+      S.mz = v;
+      if (ES.guest.mosaic) ES.guest.mosaic(S.code, !!v); // (a mosaic's guests keep the plan's photo count)
+      mzStop();
+      if (!v) return;
+      const h = local().mzh;
+      S.mzH = typeof h === 'string' ? h : '';
+      loadMosaic().then(() => { if (S.mz) renderAll(); });
+    }
+    // The packed flags without event-mosaic.js: bit 1 is "check-in selfies are tiles" (ESM.packMz).
+    const mzSelfies = () => !!S.mz && (((S.mz - 1000) % 10) & 2) === 2;
+    function mzDims() {
+      if (!S.mz || !window.ESM) return null;
+      try { const i = ESM.unpackMz(S.mz); return i ? ESM.gridDims(i.grid, i.portrait) : null; } catch (e) { return null; }
+    }
+    // This seat's cells (mz/h/{seat}), home first: ESM.decodeCells, or the same base64 of little-endian uint16 without it.
+    function mzCells() {
+      const h = S.mzH;
+      if (!h) return [];
+      try {
+        if (window.ESM) return ESM.decodeCells(h);
+        const b = atob(h), out = [];
+        for (let i = 0; i + 1 < b.length; i += 2) out.push(b.charCodeAt(i) | (b.charCodeAt(i + 1) << 8));
+        return out;
+      } catch (e) { return []; }
+    }
+    // What of this seat is approved and can be a tile: photo slots at 1 and, with selfie tiles on, the check-in selfie.
+    function mzApproved() {
+      const st = S.status, s = session(), out = [];
+      if (!st || !s) return out;
+      if (mzSelfies() && st.selfie === 1) out.push('s');
+      st.slots.forEach((v, k) => { if (v === 1 && k < (s.pg || 0)) out.push(k); });
+      return out;
+    }
+    // Sent and not decided yet (or not seen by the status yet).
+    function mzWaiting() {
+      const st = S.status, sel = st ? st.selfie : -1;
+      if (mzSelfies() && (sel === 0 || sel === -1)) return true;
+      return S.queue.some((q) => q.kind === 'p' && !q.refused) || S.mine.some((m) => m.kind === 'p' && !m.queued && (m.st === 0 || m.st === -1));
+    }
+    function mzStatusChanged() {
+      if (!S.mz || !session()) return;
+      const sig = mzApproved().join(',');
+      if (sig === S.mzOnes) return;
+      const first = S.mzOnes === null;
+      S.mzOnes = sig;
+      // One-off reads, never a listener: on opening the page once now, after a change at +8, +20 and +45 s.
+      if (sig || S.mzH) mzSchedule(first ? [800, 20e3] : MZ_HOME_AFTER);
+    }
+    function mzClear() { S.mzTimers.forEach(clearTimeout); S.mzTimers = []; }
+    function mzSchedule(list) {
+      mzClear();
+      const code = S.code;
+      S.mzTimers = list.map((ms) => setTimeout(() => { if (S.code === code) mzHome(false).catch(() => { /* the next one tries */ }); }, ms));
+    }
+    // mz/h/{seat}, a public one-off GET. Not at governor level 3 unless the guest tapped.
+    async function mzHome(tap) {
+      const s = session(), code = S.code;
+      if (!S.mz || !s || !ES.mosaic || (!tap && govLevel() >= 3)) return;
+      const h = await ES.mosaic.home(code, s.n);
+      if (code !== S.code || !session()) return;
+      S.mzAt = Date.now();
+      const v = typeof h === 'string' ? h : '';
+      if (v !== S.mzH) {
+        S.mzH = v; setLocal({ mzh: v || null });
+        if (S.mzView) { if (v) mzDraw(false); else mzCloseView(); }
+      }
+      renderAll();
+    }
+    function mzWhere(c) {
+      const d = mzDims();
+      if (!d || !(c >= 0 && c < d.cells)) return '';
+      const x = Math.min(2, Math.floor((3 * (c % d.cols)) / d.cols)), y = Math.min(2, Math.floor((3 * Math.floor(c / d.cols)) / d.rows));
+      return MZ_REGION[y][x];
+    }
+    function renderMz() {
+      const box = $('mzBox');
+      if (!box) return;
+      const on = !!(S.mz && session() && S.screen === 'status');
+      if (!on) { hide(box, true); if (S.mzView) mzCloseView(); return; }
+      const cells = mzCells(), ones = mzApproved(), placed = cells.length > 0, cap = (window.ESM && ESM.LIMITS && ESM.LIMITS.hCells) || 128;
+      let line = '';
+      if (placed) {
+        const n = cells.length, label = n >= cap ? `${cap}+` : String(n);
+        line = n === 1 ? 'Your photo is in 1 place' : fill(ones.length > 1 ? 'Your photos are in {0} places' : 'Your photo is in {0} places', label);
+      } else if (ones.length) line = 'Finding your place in the picture…';
+      else if (mzWaiting()) line = S.pub.ap ? 'Waiting for the hosts to check your photo' : 'Finding your place in the picture…';
+      hide(box, !line);
+      if (!line) { if (S.mzView) mzCloseView(); return; }
+      hide($('mzHead'), !placed);
+      text($('mzLine'), line);
+      const where = placed ? mzWhere(cells[0]) : '';
+      text($('mzWhere'), where); hide($('mzWhere'), !where);
+      if (!placed && S.mzView) mzCloseView();
+      const V = S.mzView;
+      hide($('mzShow'), !placed || !!V);
+      hide($('mzFind'), !(placed && V && V.photo));
+      if (V && V.photo) text($('mzFind'), V.find ? 'Show the whole picture' : 'Find my photo');
+    }
+    // The guest's own photo for "Find my photo": the full copy of an approved photo kept on this phone, else (selfie
+    // tiles) the approved check-in selfie. Never one still waiting for the hosts.
+    async function mzPhoto() {
+      const code = S.code, st = S.status, s = session();
+      let rec = null;
+      if (st && s && ES.idb) {
+        for (let k = 0; k < st.slots.length && !rec; k++) {
+          if (st.slots[k] !== 1 || k >= s.pg) continue;
+          const v = await ES.idb.get('blobs', `${code}/mzg/${k}`).catch(() => null);
+          if (v && v.b && v.b.length) rec = v;
+        }
+      }
+      let url = '', own = false;
+      if (rec) { url = URL.createObjectURL(new Blob([rec.b], { type: 'image/jpeg' })); own = true; } else if (mzSelfies() && st && st.selfie === 1) {
+        const me = local().me;
+        if (me && /^data:image\/jpeg;base64,/.test(me)) url = me;
+      }
+      if (!url) return null;
+      try { return { img: await imgOf(url), url, own }; } catch (e) { if (own) URL.revokeObjectURL(url); return null; }
+    }
+    // "See it in the picture": mz/tp (and mz/h again when the last read is old), read now, on the tap.
+    async function mzOpen() {
+      const code = S.code, btn = $('mzShow');
+      if (!session() || !S.mz || S.mzView) return;
+      btn.disabled = true; text($('mzMsg'), 'Loading…');
+      try {
+        if (!(await loadMosaic())) throw Object.assign(new Error('event-mosaic.js'), { code: navigator.onLine === false ? 'OFFLINE' : 'LOAD' });
+        const [tp] = await Promise.all([S.mzTp ? S.mzTp : ES.mosaic.tp(code), Date.now() - S.mzAt > 20e3 ? mzHome(true) : null]);
+        if (code !== S.code) return;
+        if (tp) S.mzTp = tp;
+        const [tpImg, photo] = await Promise.all([tp ? imgOf(tp).catch(() => null) : null, mzPhoto().catch(() => null)]);
+        if (code !== S.code || !session() || !mzCells().length || S.mzView) {
+          if (photo && photo.own) URL.revokeObjectURL(photo.url);
+          text($('mzMsg'), ''); renderAll(); return;
+        }
+        S.mzView = { tp: tpImg, photo, find: false, fit: null, anim: 0, raf: 0 };
+        hide($('mzView'), false);
+        text($('mzMsg'), '');
+        renderAll();
+        mzDraw(true);
+        try { $('mzFind').focus({ preventScroll: true }); } catch (e) { /* hidden: no photo of its own */ }
+      } catch (e) {
+        text($('mzMsg'), e && (e.code === 'OFFLINE' || e.code === 'QUOTA') ? 'No connection. Try again.' : 'Something went wrong. Try again.');
+      } finally { btn.disabled = false; }
+    }
+    // Draws the colour blocks with this seat's cells lit (ESMV.blocks). animate: the photo flies into its home cell,
+    // then its copies ripple out ring by ring (none under reduced motion).
+    function mzDraw(animate) {
+      const V = S.mzView, d = mzDims();
+      if (!V || !d || !window.ESMV) return;
+      const cells = mzCells().filter((c) => Number.isInteger(c) && c >= 0 && c < d.cells);
+      if (!cells.length) return;
+      clearTimeout(V.anim); cancelAnimationFrame(V.raf);
+      const view = $('mzView'), zoom = $('mzZoom'), cv = $('mzCanvas'), ph = $('mzPhoto');
+      let w = Math.max(120, Math.floor(($('mzBox').clientWidth || 320) - 36));
+      let h = Math.round((w * d.rows) / d.cols);
+      const maxH = Math.max(160, Math.round(window.innerHeight * 0.6));
+      if (h > maxH) { h = maxH; w = Math.round((h * d.cols) / d.rows); }
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      for (const el of [view, zoom, cv]) { el.style.width = `${w}px`; el.style.height = `${h}px`; }
+      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+      zoom.style.transform = ''; V.find = false; ph.style.opacity = '0'; hide(ph, true);
+      // One approved source: every lit cell is that photo. Several: gold outlines (which cell holds which is not public).
+      const photo = mzApproved().length === 1 && V.photo ? V.photo.img : null;
+      const paint = (list) => ESMV.blocks(cv, V.tp, d.cols, d.rows, { highlight: list, photo, dim: 0.35, pad: 0 });
+      Object.assign(V, { w, h, dpr, home: cells[0], cells, paint, fit: paint(cells) });
+      if (!animate || reducedMotion()) { renderMz(); return; }
+      const hb = V.fit.box(V.home), k = 1 / dpr, ring = (c) => Math.max(Math.abs((c % d.cols) - (V.home % d.cols)), Math.abs(Math.floor(c / d.cols) - Math.floor(V.home / d.cols)));
+      const maxR = Math.max(1, ...cells.map(ring)), per = Math.min(40, 1200 / maxR);
+      const ripple = () => {
+        const t0 = performance.now();
+        const step = () => {
+          if (S.mzView !== V) return;
+          const r = (performance.now() - t0) / per;
+          paint(cells.filter((c) => ring(c) <= r));
+          if (r < maxR) V.raf = requestAnimationFrame(step);
+        };
+        step();
+      };
+      paint([]);
+      if (!V.photo) { ripple(); return; }
+      const big = Math.round(Math.min(w, h) * 0.8);
+      ph.src = V.photo.url; ph.style.transition = 'none'; ph.style.opacity = '1';
+      ph.style.width = ph.style.height = `${big}px`;
+      ph.style.transform = `translate(${(w - big) / 2}px, ${(h - big) / 2}px)`;
+      hide(ph, false);
+      void ph.offsetWidth; // the start position is drawn before the move begins
+      ph.style.transition = '';
+      ph.style.transform = `translate(${hb.x * k}px, ${hb.y * k}px) scale(${(hb.w * k) / big})`;
+      V.anim = setTimeout(() => { if (S.mzView !== V) return; hide(ph, true); ripple(); }, 950);
+    }
+    // "Find my photo": zooms the picture into the home cell and fades in the phone's own copy there; again: back out.
+    function mzFindToggle() {
+      const V = S.mzView;
+      if (!V || !V.fit || !V.photo) return;
+      clearTimeout(V.anim); cancelAnimationFrame(V.raf);
+      V.paint(V.cells); // a ripple still running ends now
+      V.find = !V.find;
+      const zoom = $('mzZoom'), ph = $('mzPhoto'), fast = reducedMotion();
+      if (V.find) {
+        const hb = V.fit.box(V.home), k = 1 / V.dpr, cw = hb.w * k;
+        const side = Math.round(Math.min(V.w, V.h) * 0.62), z = Math.max(1, Math.min(40, side / Math.max(1, cw)));
+        const cx = (hb.x + hb.w / 2) * k, cy = (hb.y + hb.h / 2) * k;
+        zoom.style.transform = `translate(${V.w / 2 - cx * z}px, ${V.h / 2 - cy * z}px) scale(${z})`;
+        ph.src = V.photo.url; ph.style.transition = 'none'; ph.style.opacity = '0';
+        ph.style.width = ph.style.height = `${side}px`;
+        ph.style.transform = `translate(${(V.w - side) / 2}px, ${(V.h - side) / 2}px)`;
+        hide(ph, false);
+        void ph.offsetWidth;
+        ph.style.transition = '';
+        V.anim = setTimeout(() => { if (S.mzView === V && V.find) ph.style.opacity = '1'; }, fast ? 0 : 650);
+      } else {
+        zoom.style.transform = '';
+        ph.style.opacity = '0';
+        V.anim = setTimeout(() => { if (S.mzView === V && !V.find) hide(ph, true); }, fast ? 0 : 600);
+      }
+      renderMz();
+    }
+    function mzCloseView() {
+      const V = S.mzView;
+      if (!V) return;
+      S.mzView = null;
+      clearTimeout(V.anim); cancelAnimationFrame(V.raf);
+      if (V.photo && V.photo.own) URL.revokeObjectURL(V.photo.url);
+      const ph = $('mzPhoto'); ph.removeAttribute('src'); hide(ph, true);
+      $('mzZoom').style.transform = '';
+      hide($('mzView'), true);
+    }
+    function mzStop() { mzClear(); mzCloseView(); S.mzOnes = null; S.mzH = ''; S.mzAt = 0; S.mzTp = ''; S.mzDesc.clear(); }
+    // The phone's own full copies of this event (erase, the end, a deleted event).
+    async function mzForget(code) {
+      if (!code || !ES.idb) return;
+      try { for (const x of await ES.idb.list('blobs', `${code}/mzg/`)) await ES.idb.del('blobs', x.key).catch(() => {}); } catch (e) { /* no storage: nothing kept */ }
+    }
+
+    // ---------- the square crop and the duplicate guard (compose sheet) ----------
+    // The crop's position t (0..1) along the picture's long side → EM.image.prepare's crop {x, y, s}.
+    function cropOf(it) {
+      if (!(it.iw > 0 && it.ih > 0) || it.iw === it.ih) return { x: 0, y: 0, s: 1 };
+      return it.iw > it.ih ? { x: (it.t * (it.iw - it.ih)) / it.iw, y: 0, s: 1 } : { x: 0, y: (it.t * (it.ih - it.iw)) / it.ih, s: 1 };
+    }
+    function cropSet(it, t) {
+      it.t = Math.max(0, Math.min(1, +t || 0));
+      const land = it.iw >= it.ih, r = land ? it.iw / it.ih : it.ih / it.iw, st = it.img.style;
+      if (land) { st.width = `${r * 100}%`; st.height = '100%'; st.left = `${-it.t * (r - 1) * 100}%`; st.top = '0'; } else { st.width = '100%'; st.height = `${r * 100}%`; st.top = `${-it.t * (r - 1) * 100}%`; st.left = '0'; }
+      it.crop = cropOf(it);
+      it.cropEl.setAttribute('aria-valuenow', String(Math.round(it.t * 100)));
+      // A moved square is a new photo for the duplicate guard: its question goes, and is asked again on Send.
+      if (it.dupEl) { it.dupEl.remove(); it.dupEl = null; }
+      it.dupOk = false;
+      composeReady(S.compose);
+    }
+    function cropWire(it) {
+      const el = it.cropEl;
+      const travel = () => { const r = el.getBoundingClientRect(); return it.iw >= it.ih ? r.width * (it.iw / it.ih - 1) : r.height * (it.ih / it.iw - 1); };
+      // While Send is making and sending the squares the crop holds still: what goes is what the guest saw.
+      const busy = () => !!(S.compose && S.compose.busy);
+      el.addEventListener('pointerdown', (e) => {
+        if (!(it.iw > 0) || it.iw === it.ih || it.st !== 'ok' || busy()) return;
+        e.preventDefault();
+        try { el.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }
+        it.drag = { x: e.clientX, y: e.clientY, t: it.t, id: e.pointerId };
+        el.classList.add('drag');
+      });
+      el.addEventListener('pointermove', (e) => {
+        const d = it.drag;
+        if (!d || d.id !== e.pointerId || busy()) return;
+        const tr = travel();
+        if (tr > 0) cropSet(it, d.t - (it.iw >= it.ih ? e.clientX - d.x : e.clientY - d.y) / tr);
+      });
+      const end = (e) => { if (it.drag && it.drag.id === e.pointerId) { it.drag = null; el.classList.remove('drag'); } };
+      el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+      el.addEventListener('keydown', (e) => {
+        if (!(it.iw > 0) || it.iw === it.ih || it.st !== 'ok' || busy()) return;
+        const step = { ArrowLeft: -0.1, ArrowUp: -0.1, ArrowRight: 0.1, ArrowDown: 0.1 }[e.key];
+        if (step === undefined && e.key !== 'Home' && e.key !== 'End') return;
+        e.preventDefault();
+        cropSet(it, e.key === 'Home' ? 0 : e.key === 'End' ? 1 : it.t + step);
+      });
+    }
+    // The 3×3 Lab descriptor (ESM.describe) of a square thumbnail (bytes or an image URL), from a 30 px copy.
+    async function mzDesc(src) {
+      if (!window.ESM) return null;
+      let url = '';
+      try {
+        if (typeof src !== 'string') url = src = URL.createObjectURL(new Blob([src], { type: 'image/jpeg' }));
+        const im = await imgOf(src), w = im.naturalWidth, h = im.naturalHeight, side = Math.min(w, h), N = 30;
+        if (!side) return null;
+        const cv = document.createElement('canvas'); cv.width = N; cv.height = N;
+        const g = cv.getContext('2d', { willReadFrequently: true });
+        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+        g.drawImage(im, (w - side) / 2, (h - side) / 2, side, side, 0, 0, N, N);
+        const d = ESM.describe(g.getImageData(0, 0, N, N).data, N, N);
+        cv.width = cv.height = 0;
+        return d;
+      } catch (e) { return null; } finally { if (url) URL.revokeObjectURL(url); }
+    }
+    async function mzDescOf(key, src) {
+      if (S.mzDesc.has(key)) return S.mzDesc.get(key);
+      const d = await mzDesc(src);
+      if (d) S.mzDesc.set(key, d);
+      return d;
+    }
+    // Descriptors of this seat's photos so far: the kept copies, then queued and sent thumbnails the page kept none for.
+    async function mzSeatDescs() {
+      const code = S.code, out = [], have = new Set();
+      try {
+        for (const x of await ES.idb.list('blobs', `${code}/mzg/`)) {
+          const v = x.value;
+          if (v && v.d && v.d.length >= 27) { out.push(v.d); have.add(String(x.key).split('/').pop()); }
+        }
+      } catch (e) { /* none kept */ }
+      for (const q of S.queue) {
+        if (q.kind !== 'p' || q.refused || have.has(String(q.k)) || !q.thumb) continue;
+        const d = await mzDescOf(`q:${q.key}:${q.at}`, q.thumb);
+        if (d) { out.push(d); have.add(String(q.k)); }
+      }
+      for (const m of S.mine) {
+        if (m.kind !== 'p' || m.queued || m.st === 3 || have.has(String(m.k)) || !m.thumbUrl) continue;
+        const d = await mzDescOf(`m:${m.id}`, m.thumbUrl);
+        if (d) { out.push(d); have.add(String(m.k)); }
+      }
+      return out;
+    }
+    // Before a mosaic batch goes: each photo is made again as the chosen square (its own full copy and thumbnail), and
+    // one that looks like a photo already sent (or an earlier one of this batch) asks first. true: ready to send.
+    async function mzReady(c) {
+      for (const it of c.items) {
+        if (it.st !== 'ok') continue;
+        const key = JSON.stringify(it.crop || null);
+        if (it.sq && it.sqKey === key) continue;
+        it.sq = null; it.desc = null;
+        it.stEl.className = 'st'; it.stEl.textContent = 'Preparing photo…';
+        try {
+          const r = await EM.image.prepare(it.file, it.crop ? { kind: 'photo', crop: it.crop } : { kind: 'photo' });
+          if (S.compose !== c) return false;
+          if (!r || !r.display || r.display.length < 1000 || r.display.length > 122880 || !r.thumb || r.thumb.length < 200) throw new Error('size');
+          it.sq = r; it.sqKey = key;
+          it.desc = await mzDesc(r.thumb);
+          if (S.compose !== c) return false;
+          it.stEl.textContent = '';
+        } catch (e) {
+          if (S.compose !== c) return false;
+          it.st = 'err'; it.stEl.className = 'st err'; it.stEl.textContent = 'That photo did not open. Try again.';
+        }
+      }
+      if (!window.ESM || !c.items.some((x) => x.st === 'ok')) return true;
+      const seen = await mzSeatDescs();
+      if (S.compose !== c) return false;
+      let ask = null;
+      for (const it of c.items) {
+        if (it.st !== 'ok' || !it.desc) continue;
+        if (!it.dupOk && seen.some((d) => ESM.deltaE(it.desc, 0, d, 0) < MZ_DUP)) { mzAsk(it); ask = ask || it; }
+        seen.push(it.desc);
+      }
+      if (ask) { try { ask.dupEl.querySelector('button').focus(); } catch (e) { /* fine */ } }
+      return !ask;
+    }
+    // The inline question (never window.confirm): "Send anyway" or "Leave it out".
+    function mzAsk(it) {
+      if (it.dupEl) return;
+      const box = document.createElement('div');
+      box.className = 'es-dup';
+      const p = document.createElement('p');
+      p.setAttribute('role', 'status'); p.textContent = 'Looks like the same photo. Send it anyway?';
+      const row = document.createElement('div');
+      row.className = 'es-row';
+      const yes = document.createElement('button'), no = document.createElement('button');
+      yes.type = no.type = 'button';
+      yes.className = 'es-btn small'; yes.dataset.dup = 'yes'; yes.textContent = 'Send anyway';
+      no.className = 'es-btn small ghost'; no.dataset.dup = 'no'; no.textContent = 'Leave it out';
+      row.append(yes, no); box.append(p, row);
+      it.right.appendChild(box);
+      it.dupEl = box;
+      composeReady(S.compose);
+    }
+    function mzAnswer(it, send) {
+      if (!it.dupEl) return;
+      it.dupEl.remove(); it.dupEl = null;
+      if (send) it.dupOk = true;
+      else { it.st = 'out'; it.row.classList.add('out'); if (it.cropEl) it.cropEl.tabIndex = -1; }
+      const c = S.compose;
+      // The last question answered: carry on with the Send the guest tapped.
+      if (c && !c.items.some((x) => x.dupEl)) safe(sendCompose)();
+      else composeReady(c);
+    }
+    // The kept full copy of a photo just queued: slot r.k (ES.guest.queueUpload's contract), or from the queue key
+    // "<code>/<k>" when a cached older event-sky.js returns only the key.
+    async function mzKeep(code, r, it) {
+      const k = r && Number.isInteger(r.k) ? r.k : +String((r && r.key) || '').split('/').pop();
+      if (!Number.isInteger(k) || !ES.idb || !it.sq) return;
+      await ES.idb.put('blobs', `${code}/mzg/${k}`, { b: it.sq.display, d: it.desc || null, at: Date.now() }).catch(() => { /* full: no copy */ });
+    }
+
     // ============================================================================================= banners ===
     function renderBanners(t) {
       const p = S.pub, live = S.live || {};
@@ -958,7 +1451,7 @@
       if (running) {
         text($('chText'), fill('Photo challenge: {0}', ch.t));
         text($('chLeft'), fill('{0} left', dur(+ch.end - t)));
-        hide($('chJoin'), !canSendPhoto(t));
+        hide($('chJoin'), !canSendPhoto(t, true));
       }
       const over = !!(ch && ch.t && +ch.end <= t && t < +ch.end + OVER_SHOW);
       hide($('chOver'), !over);
@@ -1152,7 +1645,7 @@
     }
     function renderBook(t) {
       const s = session(), p = S.pub;
-      const on = !!(s && p.ft && p.ft.gb && t >= p.o && t < p.c + DAY);
+      const on = !!(s && !S.mz && p.ft && p.ft.gb && t >= p.o && t < p.c + DAY); // off on a photo mosaic (photos only)
       hide($('bookBox'), !on);
       if (!on) return;
       text($('bookHead'), fill('Leave a message for {0}', p.n || p.t || ''));
@@ -1366,25 +1859,39 @@
     }
     function openPhotos(files, m) {
       const t = now();
-      if (!canSendPhoto(t)) { toast(isOpen(t) ? 'No photos left. Thank you for sharing!' : 'Uploads have closed for this event.'); return; }
+      if (!canSendPhoto(t, m)) { toast(isOpen(t) ? 'No photos left. Thank you for sharing!' : 'Uploads have closed for this event.'); return; }
       const left = ES.guest.slotsLeft(S.code), disp = dispActive(t);
-      const max = disp ? shots(left) : left.photos;
+      const max = disp ? shots(left) : photosFor(left, m);
       const list = [...files].slice(0, max);
       if (!list.length) return;
       closeSheet();
-      const c = S.compose = { kind: 'p', gen: ++S.composeGen, items: list.map((file) => ({ file, st: 'prep' })) };
+      // A photo mosaic: each photo is a square the guest drags into place (the uploaded square is the tile).
+      const mz = !!S.mz;
+      const c = S.compose = { kind: 'p', gen: ++S.composeGen, mz, items: list.map((file) => ({ file, st: 'prep' })) };
       text($('composeHead'), disp ? 'Take a photo' : 'Add photos');
-      const n = disp ? max : left.photos;
-      text($('composeLeft'), n === 1 ? (disp ? '1 shot left' : '1 photo left') : fill(disp ? '{0} shots left' : '{0} photos left', n));
+      const n = max, pg = (session() || {}).pg || n;
+      text($('composeLeft'), mz && !disp ? fill('{0} of {1} photos left', n, pg)
+        : n === 1 ? (disp ? '1 shot left' : '1 photo left') : fill(disp ? '{0} shots left' : '{0} photos left', n));
       hide($('composeLeft'), false);
       hide($('videoBox'), true);
+      hide($('mzConsent'), !mz);
       const box = $('composeItems');
       box.textContent = '';
       c.items.forEach((it, i) => {
         const row = document.createElement('div');
-        row.className = 'es-item';
+        row.className = mz ? 'es-item mz' : 'es-item';
+        row.dataset.i = String(i);
         const img = document.createElement('img');
         img.className = 'pv'; img.alt = '';
+        let crop = null;
+        if (mz) {
+          img.className = ''; img.draggable = false;
+          crop = document.createElement('div');
+          crop.className = 'es-crop still'; crop.tabIndex = 0;
+          crop.setAttribute('role', 'slider'); crop.setAttribute('aria-label', T('Drag to choose the square'));
+          crop.setAttribute('aria-valuemin', '0'); crop.setAttribute('aria-valuemax', '100'); crop.setAttribute('aria-valuenow', '50');
+          crop.appendChild(img);
+        }
         const right = document.createElement('div');
         const st = document.createElement('p');
         st.className = 'st'; st.textContent = 'Preparing photo…';
@@ -1392,10 +1899,13 @@
         lab.className = 'sr'; lab.htmlFor = `cap-${i}`; lab.textContent = 'Add a caption (optional)';
         const cap = document.createElement('input');
         cap.type = 'text'; cap.id = `cap-${i}`; cap.maxLength = 80; cap.placeholder = 'Add a caption (optional)';
+        let hint = null;
+        if (mz) { hint = document.createElement('p'); hint.className = 'hint'; hint.hidden = true; hint.textContent = 'Drag to choose the square'; right.append(hint); }
         right.append(st, lab, cap);
-        row.append(img, right);
+        row.append(crop || img, right);
         box.appendChild(row);
-        Object.assign(it, { row, img, stEl: st, capEl: cap });
+        Object.assign(it, { row, img, right, stEl: st, capEl: cap, cropEl: crop, hintEl: hint, t: 0.5 });
+        if (crop) cropWire(it);
       });
       fillMissions($('composeM'), m);
       text($('composeMsg'), '');
@@ -1414,13 +1924,26 @@
           it.prep = r; it.st = 'ok';
           it.url = jpegUrl(r.display); it.img.src = it.url;
           it.stEl.textContent = '';
+          if (it.cropEl) {
+            // The whole upright picture to drag on; the square starts in the middle (EM.image.prepare's crop at Send).
+            it.iw = r.w; it.ih = r.h;
+            cropSet(it, 0.5);
+            const still = r.w === r.h;
+            it.cropEl.classList.toggle('still', still); it.hintEl.hidden = still;
+          }
         } catch (e) {
           if (S.compose !== c) return;
           it.st = 'err';
           it.stEl.className = 'st err'; it.stEl.textContent = 'That photo did not open. Try again.';
         }
-        $('composeSend').disabled = !c.items.some((x) => x.st === 'ok') || c.items.some((x) => x.st === 'prep');
+        composeReady(c);
       }
+    }
+    // Send waits for every photo to be prepared and, on a photo mosaic, for any "same photo?" question to be answered
+    // (and stays off while a Send is making and sending the squares).
+    function composeReady(c) {
+      if (!c || S.compose !== c || c.kind !== 'p') return;
+      $('composeSend').disabled = !!c.busy || !c.items.some((x) => x.st === 'ok') || c.items.some((x) => x.st === 'prep') || c.items.some((x) => x.dupEl);
     }
     async function openVideo(file, m) {
       const t = now();
@@ -1429,6 +1952,7 @@
       const c = S.compose = { kind: 'v', gen: ++S.composeGen, file, url: URL.createObjectURL(file), dur: 0, prep: null, prepP: null, prepStart: -1, ac: null };
       text($('composeHead'), 'Add a 15-second video');
       hide($('composeLeft'), true);
+      hide($('mzConsent'), true);
       $('composeItems').textContent = '';
       hide($('videoBox'), false); hide($('trimBox'), true); hide($('videoProg'), true);
       $('videoCap').value = '';
@@ -1501,16 +2025,36 @@
       btn.disabled = true;
       const m = $('composeM').value, fn = currentFn();
       if (c.kind === 'p') {
-        let sent = 0;
-        for (const it of c.items.filter((x) => x.st === 'ok')) {
-          try {
-            await ES.guest.queueUpload(S.code, { kind: 'p', blob: it.prep.display, thumb: it.prep.thumb, w: it.prep.w, h: it.prep.h, fn, m, cp: it.capEl.value });
-            sent++;
-          } catch (e) {
-            text($('composeMsg'), e && e.code === 'FULL' ? 'No photos left. Thank you for sharing!' : 'Could not send. Try again.');
-            break;
+        if (c.busy) return;
+        if (c.mz) {
+          // A photo mosaic: the chosen squares, and the duplicate question first (inline; answering it sends). One Send
+          // at a time: until it has sent (or asks), the crops hold still and Send stays off, so a drag or a second tap
+          // can neither start a second batch nor swap a square (or the uncropped photo) for the one on the screen.
+          c.busy = true;
+          let go = false;
+          try { go = await mzReady(c); } finally { c.busy = false; }
+          if (S.compose !== c) return;
+          if (!go) { composeReady(c); return; }
+          if (!c.items.some((x) => x.st === 'ok')) {
+            if (c.items.some((x) => x.st === 'out')) closeSheet(); else btn.disabled = false; // all left out: nothing to send
+            return;
           }
+          c.busy = true;
         }
+        let sent = 0;
+        try {
+          for (const it of c.items.filter((x) => x.st === 'ok')) {
+            const P = c.mz ? it.sq : it.prep; // the mosaic square, else the photo as prepared
+            try {
+              const r = await ES.guest.queueUpload(S.code, { kind: 'p', blob: P.display, thumb: P.thumb, w: P.w, h: P.h, fn, m, cp: it.capEl.value });
+              sent++;
+              if (c.mz) await mzKeep(S.code, r, it);
+            } catch (e) {
+              text($('composeMsg'), e && e.code === 'FULL' ? 'No photos left. Thank you for sharing!' : 'Could not send. Try again.');
+              break;
+            }
+          }
+        } finally { c.busy = false; }
         if (sent) { closeSheet(); afterSend(); } else btn.disabled = false;
         return;
       }
@@ -1587,6 +2131,8 @@
         return;
       }
       go.disabled = false;
+      mzStop();
+      await mzForget(S.code); // a photo mosaic guest's full copies on this phone
       clearLocal();
       resetForm();
       resetVoice();
@@ -1612,6 +2158,8 @@
       if (S.ended) return;
       S.ended = true;
       clearLocal();
+      mzStop();
+      mzForget(S.code);
       cancelPending();
       if (S.watch) { S.watch.stop(); S.watch = null; }
     }
@@ -1630,6 +2178,7 @@
         renderPre(t);
         if (S.screen === 'pre' || S.screen === 'join') updateJoin();
         if (S.screen === 'status') { renderStatus(t); renderMine(t); renderSend(t); }
+        renderMz();
         renderMissions(t);
         renderGallery();
         renderBook(t);
@@ -1645,7 +2194,7 @@
       if (wantScreen() !== S.screen) { route(); return; }
       const t = now();
       renderPre(t);
-      if (S.screen === 'status') { renderStatus(t); renderSend(t); renderMine(t); }
+      if (S.screen === 'status') { renderStatus(t); renderSend(t); renderMine(t); if (S.mz) renderMz(); }
       renderBanners(t);
     }
 
@@ -1776,9 +2325,23 @@
         if (!b) return;
         b.disabled = true;
         await ES.guest.drop(S.code, b.dataset.key);
+        // a photo mosaic's kept full copy of that slot goes with it ("<code>/<k>")
+        const k = String(b.dataset.key).split('/').pop();
+        if (S.mz && ES.idb && /^\d+$/.test(k)) await ES.idb.del('blobs', `${S.code}/mzg/${k}`).catch(() => {});
         refreshMine();
       }));
       $('composeSend').addEventListener('click', safe(sendCompose));
+      // photo mosaic: the "same photo?" answers in the compose sheet, the picture card's buttons
+      $('composeItems').addEventListener('click', safe((e) => {
+        const b = e.target.closest('button[data-dup]'), row = b && b.closest('.es-item'), c = S.compose;
+        if (!b || !row || !c || c.kind !== 'p') return;
+        const it = c.items[+row.dataset.i];
+        if (it) mzAnswer(it, b.dataset.dup === 'yes');
+      }));
+      $('mzShow').addEventListener('click', safe(mzOpen));
+      $('mzFind').addEventListener('click', safe(mzFindToggle));
+      let mzResize = 0;
+      window.addEventListener('resize', () => { clearTimeout(mzResize); if (S.mzView) mzResize = setTimeout(() => mzDraw(false), 200); });
       $('trimIn').addEventListener('input', () => {
         trimLabel();
         const c = S.compose;
@@ -1900,6 +2463,7 @@
           queued: S.queue.filter((q) => !q.refused).length, refused: S.queue.filter((q) => q.refused).map((q) => q.refused),
           status: S.status ? { selfie: S.status.selfie, slots: S.status.slots.slice(), shownAt: S.status.shownAt } : null,
           pending: !!S.pending, sheet: S.sheet ? S.sheet.id : '',
+          mz: S.mz, mzCells: S.mz ? mzCells() : [], mzHome: S.mz && mzCells().length ? mzCells()[0] : -1,
         };
       },
       poke() { return S.watch ? S.watch.poke() : null; },

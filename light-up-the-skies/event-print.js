@@ -1,20 +1,23 @@
 /* Event Sky printables: window.ESPrint (event-print.js). Build spec: research/event-sky-spec.md §3.7 and §4.14.
  *
- *  ESPrint.make(code, {kind:'a6x4'|'a4'|'a5', lang, format:'pdf'|'png', pub?}) → Blob
+ *  ESPrint.make(code, {kind:'a6x4'|'a4'|'a5', lang, format:'pdf'|'png', pub?, mosaic?}) → Blob
  *     a6x4: one A4 sheet with 4 A6 table cards (cut along the thin lines); a4 / a5: one poster.
  *     Every card: the event's world scene art (a drawing; never photos), the title and names, "Scan to light up the sky",
  *     a QR of ES.urls.guest(code, {lang}) with "Code {0}", the website address in small print, the delete date, and the
- *     event's logo (paid plans with one) or the Light Up the Skies brand mark (free plans). Card text is in the chosen
+ *     event's logo (paid plans with one) or the Light Up the Skies brand mark (free plans). A Photo Mosaic event
+ *     (mosaic: true; pub has no mosaic flag, the host passes it) reads "Scan to add your photo to the picture" instead
+ *     of "Scan to light up the sky", the mark rule unchanged. Card text is in the chosen
  *     language with English under it. Dark navy and gold.
  *     PDF: the art and text are one JPEG per card (text drawn by the browser, so every script shapes), and the QR is
  *     vector (EM.pdf qr). PNG: the whole sheet at 2.5 px per point (180 dpi) with a pixel-exact QR.
  *  ESPrint.dict(lang) → Promise<{english: translation}>   the event dictionary for a card language (i18n/event/<lang>.js)
- *  ESPrint.last → {kind, format, w, h, unit, url, qr:[{x, y, size, quiet, n}]}   where the QR codes went (tests)
+ *  ESPrint.last → {kind, format, w, h, unit, url, mosaic, scan, qr:[{x, y, size, quiet, n}]}   where the QR codes went (tests)
  *
  * Needs event-sky.js (ES.pub, ES.urls, ES.QR), event-media.js (EM.mark) and, for PDF, event-pdf.js (EM.pdf).
  */
 /* STRINGS:
 Scan to light up the sky
+Scan to add your photo to the picture
 Code {0}
 Photos are kept until {0}
 */
@@ -185,10 +188,11 @@ Photos are kept until {0}
     const [art, logo] = await Promise.all([loadImage(`assets/worlds/scenes/${/^[a-z-]{2,40}$/.test(p.w || '') ? p.w : 'golden-manor'}.jpg`), p.mk ? null : loadImage(p.logo || '')]);
     await fontsReady();
     const date = fmtDate(p.x, lang, p.tz), dateEn = fmtDate(p.x, 'en', p.tz);
+    const scanKey = o.mosaic ? 'Scan to add your photo to the picture' : 'Scan to light up the sky';
     return {
       lang, url, q: ES.QR.encode(url), art, logo, free: !!p.mk,
       title: p.t || '', names: p.n || '',
-      scan: trWith(d, 'Scan to light up the sky'), scanEn: lang === 'en' ? '' : 'Scan to light up the sky',
+      scan: trWith(d, scanKey), scanEn: lang === 'en' ? '' : scanKey, mosaic: !!o.mosaic,
       codeLine: fill(trWith(d, 'Code {0}'), code),
       // a sentence without a translation stays English, date included
       kept: hasTr(d, 'Photos are kept until {0}') ? fill(trWith(d, 'Photos are kept until {0}'), date) : fill('Photos are kept until {0}', dateEn),
@@ -212,7 +216,7 @@ Photos are kept until {0}
     const format = o.format === 'png' ? 'png' : 'pdf';
     const c = await content(code, o);
     const L = layout(kind);
-    const last = { kind, format, url: c.url, qr: [], unit: format === 'pdf' ? 'pt' : 'px' };
+    const last = { kind, format, url: c.url, mosaic: c.mosaic, scan: c.scan, qr: [], unit: format === 'pdf' ? 'pt' : 'px' };
     if (format === 'png') {
       const k = 2.5; // px per point: 180 dpi
       const cv = canvasOf(L.W * k, L.H * k), g = cv.getContext('2d');

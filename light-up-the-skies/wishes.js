@@ -155,7 +155,7 @@
   let todayList = null, loading = null;
   const seeded = (seed) => () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
   function withOwn(list) { // this phone's wishes of today first (all of them), then everyone else's
-    const own = todays().map((w) => ({ f: w.f, t: w.t, o: w.o, p: w.p || '', s: w.s, k: w.k ? 1 : 0, g: signOk(w.g) ? w.g : '', mine: true })), key = (w) => `${w.f}|${w.t}`.toLowerCase(), ours = new Set(own.map(key));
+    const own = todays().map((w) => ({ f: w.f, t: w.t, o: w.o, p: w.p || '', s: w.s, k: w.k ? 1 : 0, g: signOk(w.g) ? w.g : '', mine: true, d: w.d, n: w.n })), key = (w) => `${w.f}|${w.t}`.toLowerCase(), ours = new Set(own.map(key));
     return [...own, ...list.filter((w) => !ours.has(key(w)))].slice(0, PICK);
   }
   async function fetchToday() {
@@ -218,8 +218,37 @@
     try { localStorage.setItem(MINE_KEY, JSON.stringify(mine().filter((w) => !(w.d === d && (w.n || 1) === n)))); } catch (e) { /* not kept */ }
     return true;
   }
+  // ----- A wish's own link (game.js wishLink, openWishLink) -----
+  // The id one of this phone's wishes is published under (<uid>_<yyyymmdd>_<n>; one from before numbers: <uid>_<day>),
+  // '' while this phone has no account yet. It is what the wish's link carries: no name, nothing typed.
+  const ID = /^[A-Za-z0-9]{6,40}_\d{8}(?:_\d{1,2})?$/;
+  function idOf(w) {
+    const fb = root.LUTSFirebase, uid = fb && fb.on && fb.uid ? fb.uid() : '';
+    const id = uid && w && w.d ? `${uid}_${w.d}${w.n ? `_${w.n}` : ''}` : '';
+    return ID.test(id) ? id : '';
+  }
+  // One wish by its id, as it is published now, under the same checks as tonight's sky: names (and a place) that pass
+  // this phone's check, fewer than 3 reports, not reported from this phone. null when there is nothing to show (taken
+  // back, removed, reported, not a wish); 'offline' when it could not be asked. Reading only: anyone may read a wish.
+  async function read(id) {
+    const fb = root.LUTSFirebase;
+    if (!ID.test(String(id)) || !fb || !fb.on || reported().includes(id)) return null;
+    let res;
+    try { res = await fetch(`${fb.docs}/wishes/${id}`); } catch (e) { return 'offline'; }
+    if (res.status === 404) return null;
+    if (!res.ok) return 'offline';
+    try {
+      const x = (await res.json()).fields;
+      if (!x) return null;
+      const text = (v) => (v && typeof v.stringValue === 'string' ? v.stringValue : ''), num = (v) => (v && v.integerValue != null ? +v.integerValue : undefined);
+      const w = { id, f: text(x.f), t: text(x.t), o: text(x.o) || 'custom', p: text(x.p), s: num(x.s) };
+      if (!w.f || !w.t || (num(x.rp) || 0) >= 3 || nameProblem(w.f) || nameProblem(w.t)) return null;
+      if (w.p && nameProblem(w.p)) w.p = '';
+      return w;
+    } catch (e) { return null; }
+  }
   // load(): start reading (the Live Sky list calls it as it opens); list(): what is here now, this phone's own first.
   const load = () => (loading = loading || fetchToday().finally(() => { loading = null; }));
   const list = () => withOwn(todayList || []);
-  root.LUTSWishes = { publish, update, nameProblem, publishedToday, left, limit, todays, mine, day, load, list, report, takeBack, packSign, unpackSign, signOk, FREE_A_DAY, PREMIUM_A_DAY };
+  root.LUTSWishes = { publish, update, nameProblem, publishedToday, left, limit, todays, mine, day, load, list, report, takeBack, packSign, unpackSign, signOk, idOf, read, FREE_A_DAY, PREMIUM_A_DAY };
 })(typeof window !== 'undefined' ? window : globalThis);

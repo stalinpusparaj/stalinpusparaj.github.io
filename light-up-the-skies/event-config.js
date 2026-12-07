@@ -12,6 +12,8 @@
     // A Firebase web API key is a public identifier, not a secret: the rules are what protect the data.
     firebase: { apiKey: 'AIzaSyAOkWLftdOi4qAxm-gmbTkdyctewSaMiIs', projectId: 'light-up-the-skies' },
     playId: 'com.stalinpusparaj.lightuptheskies',
+    // Photos a guest may add after check-in, on every plan (the owner, 5 Dec 2026). 0: the plan's own count.
+    photosEach: 1,
     faceBase: base + 'web-only/face/',
     worker: '',
     r2: false,

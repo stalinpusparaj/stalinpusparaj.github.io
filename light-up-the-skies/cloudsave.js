@@ -9,7 +9,8 @@
 (() => {
   const KEYS = ['luts:diya', 'luts:rocket', 'luts:chor', 'luts:gems', 'luts:joy', 'luts:cards', 'luts:birthdays', 'luts:goals', 'luts:ach',
     'luts:game', 'luts:rush', 'luts:streakPrizes', 'luts:puzzles-done', 'luts:fest', 'luts:duel', 'luts:mela', 'luts:draw', 'luts:settings',
-    'luts:me', 'luts:from', 'luts:lights', 'luts:finales', 'luts:tried', 'luts:tries', 'luts:world', 'luts:welcomed', 'luts:lang', 'luts:rate', 'luts:prompts', 'luts:pass', 'luts:rack', 'luts:gratitude'];
+    'luts:me', 'luts:from', 'luts:lights', 'luts:finales', 'luts:tried', 'luts:tries', 'luts:world', 'luts:welcomed', 'luts:lang', 'luts:rate', 'luts:prompts', 'luts:pass', 'luts:rack', 'luts:gratitude',
+    'luts:recap']; // (Your 2026 Sky: 2026's show count as kept in 2026, and whether its one invitation has shown)
   const META = 'luts:cloud', GAP = 120e3;
   const native = () => (window.LUTSNative && typeof window.LUTSNative.service === 'function' ? window.LUTSNative : null);
   const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };

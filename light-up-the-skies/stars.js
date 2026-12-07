@@ -105,7 +105,7 @@
   ];
   const CATS = ['film', 'sport', 'music', 'icon', 'leader'];
   const idOk = (id) => /^[a-z0-9-]{2,30}$/.test(id);
-  let cfg = { pol: true, board: true, hide: {} };
+  let cfg = { pol: true, board: true, hide: {} }, cfgKnown = false; // cfgKnown: the switches were read, now or on an earlier visit (not just the defaults)
   const shown = (s) => !(cfg.hide && cfg.hide[s.id]) && (cfg.pol !== false || s.cat !== 'leader');
   const byId = () => new Map(STARS.filter(shown).map((s) => [s.id, s]));
   const pad = (n) => String(n).padStart(2, '0');
@@ -198,19 +198,24 @@
   // The remote switches (RTDB wish_cfg {pol, board}); read once per open, the last value kept for offline.
   const CFG_KEY = 'luts:stars:cfg';
   async function loadCfg(rtdb) {
-    try { const c = JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); if (c && typeof c === 'object') cfg = { ...cfg, ...c }; } catch (e) { /* none */ }
+    try { const c = JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); if (c && typeof c === 'object') { cfg = { ...cfg, ...c }; cfgKnown = true; } } catch (e) { /* none */ }
     if (!rtdb) return cfg;
     try {
       const res = await fetch(`${rtdb}/wish_cfg.json`, { cache: 'no-store' });
       if (res.ok) {
         const v = await res.json(), hide = {};
         if (v && v.hide && typeof v.hide === 'object') for (const [k, on] of Object.entries(v.hide)) if (on === true && idOk(k)) hide[k] = true;
-        cfg = { pol: !v || v.pol !== false, board: !v || v.board !== false, hide };
+        cfg = { pol: !v || v.pol !== false, board: !v || v.board !== false, hide }; cfgKnown = true;
         localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
       }
     } catch (e) { /* keep the last */ }
     return cfg;
   }
   const settings = () => ({ ...cfg, hide: { ...(cfg.hide || {}) } });
-  root.LUTSStars = { STARS, CATS, india, roleText, all, birthdays, search, load, count, board, bump, wishedToday, loadCfg, settings, day, mmdd, get: (id) => byId().get(id) || null };
+  // A name the switches hide now (one taken off the list, or a leader while leaders are off): a shared wish's link
+  // shows nothing of a wish for them (game.js openWishLink). While the switches could not be read at all (a slow or
+  // failed read on a browser that never had them), every name on the list counts as hidden: the defaults hide no one,
+  // and a name the owner switched off must not show because a request was slow.
+  const hides = (name) => { const n = String(name || '').trim().toLowerCase(); return !!n && STARS.some((s) => (!cfgKnown || !shown(s)) && (s.to.toLowerCase() === n || s.name.toLowerCase() === n)); };
+  root.LUTSStars = { STARS, CATS, india, roleText, all, birthdays, search, load, count, board, bump, wishedToday, loadCfg, settings, hides, day, mmdd, get: (id) => byId().get(id) || null };
 })(typeof window !== 'undefined' ? window : globalThis);
