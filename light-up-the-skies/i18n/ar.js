@@ -4753,5 +4753,10 @@ window.LUTS_I18N = {
   "The whole street saw the light. It was never dark again.": "رأى الشارع كله الضوء. ولم يظلم بعدها أبدًا.",
   "The hill saw the light. The night never felt so long again.": "رأى التلّ الضوء. ولم يبدُ الليل طويلًا هكذا بعدها أبدًا.",
   "Someone saw the light tonight. They were never alone again.": "رأى أحدهم الضوء الليلة. ولم يبقَ وحيدًا بعدها أبدًا.",
-  "Every window saw the light. Not one was ever dark again.": "رأت كل نافذة الضوء. ولم تظلم واحدة منها بعدها أبدًا."
+  "Every window saw the light. Not one was ever dark again.": "رأت كل نافذة الضوء. ولم تظلم واحدة منها بعدها أبدًا.",
+  "Shows & games": "العروض والألعاب",
+  "Tonight’s town": "بلدة الليلة",
+  "The town is dark tonight. Tap a show or a game to light the first home.": "البلدة مظلمة الليلة. اضغط على عرض أو لعبة لتضيء أول بيت.",
+  "{0} of {1} homes lit tonight. Light one more!": "أضاءت {0} من {1} بيوت الليلة. أضئ بيتًا آخر!",
+  "Every home is lit tonight. Come back tomorrow for new lights!": "كل البيوت مضاءة الليلة. عد غدًا لأضواء جديدة!"
 };

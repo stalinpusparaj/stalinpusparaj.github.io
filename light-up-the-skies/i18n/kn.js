@@ -4765,5 +4765,10 @@ window.LUTS_I18N = {
   "The whole street saw the light. It was never dark again.": "ಇಡೀ ಬೀದಿ ಬೆಳಕು ಕಂಡಿತು. ಅದು ಮತ್ತೆಂದೂ ಕತ್ತಲಾಗಲಿಲ್ಲ.",
   "The hill saw the light. The night never felt so long again.": "ಬೆಟ್ಟ ಬೆಳಕು ಕಂಡಿತು. ರಾತ್ರಿ ಮತ್ತೆಂದೂ ಅಷ್ಟು ದೀರ್ಘವೆನಿಸಲಿಲ್ಲ.",
   "Someone saw the light tonight. They were never alone again.": "ಇಂದು ರಾತ್ರಿ ಯಾರೋ ಬೆಳಕು ಕಂಡರು. ಅವರು ಮತ್ತೆಂದೂ ಒಬ್ಬಂಟಿಯಾಗಲಿಲ್ಲ.",
-  "Every window saw the light. Not one was ever dark again.": "ಪ್ರತಿ ಕಿಟಕಿಯೂ ಬೆಳಕು ಕಂಡಿತು. ಒಂದೂ ಮತ್ತೆಂದೂ ಕತ್ತಲಾಗಲಿಲ್ಲ."
+  "Every window saw the light. Not one was ever dark again.": "ಪ್ರತಿ ಕಿಟಕಿಯೂ ಬೆಳಕು ಕಂಡಿತು. ಒಂದೂ ಮತ್ತೆಂದೂ ಕತ್ತಲಾಗಲಿಲ್ಲ.",
+  "Shows & games": "ಶೋಗಳು ಮತ್ತು ಆಟಗಳು",
+  "Tonight’s town": "ಇಂದು ರಾತ್ರಿಯ ಊರು",
+  "The town is dark tonight. Tap a show or a game to light the first home.": "ಇಂದು ರಾತ್ರಿ ಊರು ಕತ್ತಲಾಗಿದೆ. ಮೊದಲ ಮನೆಯನ್ನು ಬೆಳಗಿಸಲು ಒಂದು ಶೋ ಅಥವಾ ಆಟವನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ.",
+  "{0} of {1} homes lit tonight. Light one more!": "ಇಂದು ರಾತ್ರಿ {1} ಮನೆಗಳಲ್ಲಿ {0} ಬೆಳಗಿವೆ. ಇನ್ನೊಂದನ್ನು ಬೆಳಗಿಸಿ!",
+  "Every home is lit tonight. Come back tomorrow for new lights!": "ಇಂದು ರಾತ್ರಿ ಪ್ರತಿಯೊಂದು ಮನೆಯೂ ಬೆಳಗಿದೆ. ಹೊಸ ಬೆಳಕಿಗಾಗಿ ನಾಳೆ ಮತ್ತೆ ಬನ್ನಿ!"
 };

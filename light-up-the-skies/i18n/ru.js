@@ -4753,5 +4753,10 @@ window.LUTS_I18N = {
   "The whole street saw the light. It was never dark again.": "Вся улица увидела свет. Больше она никогда не была тёмной.",
   "The hill saw the light. The night never felt so long again.": "Холм увидел свет. Больше ночь никогда не казалась такой долгой.",
   "Someone saw the light tonight. They were never alone again.": "Сегодня кто-то увидел свет. Больше этот человек никогда не был одинок.",
-  "Every window saw the light. Not one was ever dark again.": "Каждое окно увидело свет. Больше ни одно никогда не было тёмным."
+  "Every window saw the light. Not one was ever dark again.": "Каждое окно увидело свет. Больше ни одно никогда не было тёмным.",
+  "Shows & games": "Шоу и игры",
+  "Tonight’s town": "Город этой ночью",
+  "The town is dark tonight. Tap a show or a game to light the first home.": "Этой ночью город во тьме. Нажми на шоу или игру, чтобы зажечь свет в первом доме.",
+  "{0} of {1} homes lit tonight. Light one more!": "Этой ночью светится {0} из {1} домов. Зажги ещё один!",
+  "Every home is lit tonight. Come back tomorrow for new lights!": "Этой ночью светится каждый дом. Возвращайся завтра за новыми огнями!"
 };

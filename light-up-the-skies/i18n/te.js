@@ -4765,5 +4765,10 @@ window.LUTS_I18N = {
   "The whole street saw the light. It was never dark again.": "వీధి మొత్తం వెలుగు చూసింది. అది ఇంకెప్పుడూ చీకటిగా లేదు.",
   "The hill saw the light. The night never felt so long again.": "కొండ వెలుగు చూసింది. రాత్రి ఇంకెప్పుడూ అంత పొడవుగా అనిపించలేదు.",
   "Someone saw the light tonight. They were never alone again.": "ఈ రాత్రి ఎవరో వెలుగు చూశారు. వారు ఇంకెప్పుడూ ఒంటరి కాలేదు.",
-  "Every window saw the light. Not one was ever dark again.": "ప్రతి కిటికీ వెలుగు చూసింది. ఒక్కటీ ఇంకెప్పుడూ చీకటిగా లేదు."
+  "Every window saw the light. Not one was ever dark again.": "ప్రతి కిటికీ వెలుగు చూసింది. ఒక్కటీ ఇంకెప్పుడూ చీకటిగా లేదు.",
+  "Shows & games": "షోలు & గేమ్‌లు",
+  "Tonight’s town": "ఈ రాత్రి ఊరు",
+  "The town is dark tonight. Tap a show or a game to light the first home.": "ఈ రాత్రి ఊరు చీకటిగా ఉంది. మొదటి ఇంటిని వెలిగించడానికి ఒక షో లేదా గేమ్‌ను ట్యాప్ చేయండి.",
+  "{0} of {1} homes lit tonight. Light one more!": "ఈ రాత్రి {1} ఇళ్లలో {0} వెలిగాయి. ఇంకొకటి వెలిగించండి!",
+  "Every home is lit tonight. Come back tomorrow for new lights!": "ఈ రాత్రి ప్రతి ఇల్లూ వెలిగింది. కొత్త వెలుగుల కోసం రేపు మళ్లీ రండి!"
 };

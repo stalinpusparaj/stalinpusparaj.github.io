@@ -4753,5 +4753,10 @@ window.LUTS_I18N = {
   "The whole street saw the light. It was never dark again.": "Bütün sokak ışığı gördü. Bir daha hiç karanlık kalmadı.",
   "The hill saw the light. The night never felt so long again.": "Tepe ışığı gördü. Gece bir daha hiç o kadar uzun gelmedi.",
   "Someone saw the light tonight. They were never alone again.": "Bu gece biri ışığı gördü. Bir daha hiç yalnız kalmadı.",
-  "Every window saw the light. Not one was ever dark again.": "Her pencere ışığı gördü. Bir daha hiçbiri karanlık kalmadı."
+  "Every window saw the light. Not one was ever dark again.": "Her pencere ışığı gördü. Bir daha hiçbiri karanlık kalmadı.",
+  "Shows & games": "Gösteriler ve oyunlar",
+  "Tonight’s town": "Bu gecenin kasabası",
+  "The town is dark tonight. Tap a show or a game to light the first home.": "Kasaba bu gece karanlık. İlk evi aydınlatmak için bir gösteriye ya da oyuna dokun.",
+  "{0} of {1} homes lit tonight. Light one more!": "Bu gece {1} evden {0} tanesi aydınlandı. Bir tane daha aydınlat!",
+  "Every home is lit tonight. Come back tomorrow for new lights!": "Bu gece her ev aydınlık. Yeni ışıklar için yarın yine gel!"
 };

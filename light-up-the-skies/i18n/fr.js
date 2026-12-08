@@ -4753,5 +4753,10 @@ window.LUTS_I18N = {
   "The whole street saw the light. It was never dark again.": "Toute la rue a vu la lumière. Elle n’a plus jamais été dans le noir.",
   "The hill saw the light. The night never felt so long again.": "La colline a vu la lumière. La nuit ne lui a plus jamais semblé si longue.",
   "Someone saw the light tonight. They were never alone again.": "Quelqu’un a vu la lumière ce soir. Cette personne n’a plus jamais été seule.",
-  "Every window saw the light. Not one was ever dark again.": "Chaque fenêtre a vu la lumière. Plus aucune n’est jamais restée dans le noir."
+  "Every window saw the light. Not one was ever dark again.": "Chaque fenêtre a vu la lumière. Plus aucune n’est jamais restée dans le noir.",
+  "Shows & games": "Spectacles et jeux",
+  "Tonight’s town": "La ville ce soir",
+  "The town is dark tonight. Tap a show or a game to light the first home.": "La ville est dans le noir ce soir. Touche un spectacle ou un jeu pour éclairer la première maison.",
+  "{0} of {1} homes lit tonight. Light one more!": "{0} maisons sur {1} éclairées ce soir. Encore une !",
+  "Every home is lit tonight. Come back tomorrow for new lights!": "Toutes les maisons sont éclairées ce soir. Reviens demain pour de nouvelles lumières !"
 };

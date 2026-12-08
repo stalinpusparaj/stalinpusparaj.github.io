@@ -4765,5 +4765,10 @@ window.LUTS_I18N = {
   "The whole street saw the light. It was never dark again.": "ਪੂਰੀ ਗਲੀ ਨੇ ਰੌਸ਼ਨੀ ਦੇਖੀ। ਉਹ ਫਿਰ ਕਦੇ ਹਨੇਰੀ ਨਹੀਂ ਹੋਈ।",
   "The hill saw the light. The night never felt so long again.": "ਪਹਾੜੀ ਨੇ ਰੌਸ਼ਨੀ ਦੇਖੀ। ਰਾਤ ਫਿਰ ਕਦੇ ਇੰਨੀ ਲੰਮੀ ਨਹੀਂ ਲੱਗੀ।",
   "Someone saw the light tonight. They were never alone again.": "ਅੱਜ ਰਾਤ ਕਿਸੇ ਨੇ ਰੌਸ਼ਨੀ ਦੇਖੀ। ਉਹ ਫਿਰ ਕਦੇ ਇਕੱਲੇ ਨਹੀਂ ਰਹੇ।",
-  "Every window saw the light. Not one was ever dark again.": "ਹਰ ਖਿੜਕੀ ਨੇ ਰੌਸ਼ਨੀ ਦੇਖੀ। ਫਿਰ ਕਦੇ ਕੋਈ ਖਿੜਕੀ ਹਨੇਰੀ ਨਹੀਂ ਰਹੀ।"
+  "Every window saw the light. Not one was ever dark again.": "ਹਰ ਖਿੜਕੀ ਨੇ ਰੌਸ਼ਨੀ ਦੇਖੀ। ਫਿਰ ਕਦੇ ਕੋਈ ਖਿੜਕੀ ਹਨੇਰੀ ਨਹੀਂ ਰਹੀ।",
+  "Shows & games": "ਸ਼ੋਅ ਅਤੇ ਗੇਮਾਂ",
+  "Tonight’s town": "ਅੱਜ ਰਾਤ ਦਾ ਸ਼ਹਿਰ",
+  "The town is dark tonight. Tap a show or a game to light the first home.": "ਅੱਜ ਰਾਤ ਸ਼ਹਿਰ ਵਿੱਚ ਹਨੇਰਾ ਹੈ। ਪਹਿਲਾ ਘਰ ਰੌਸ਼ਨ ਕਰਨ ਲਈ ਕੋਈ ਸ਼ੋਅ ਜਾਂ ਗੇਮ ਟੈਪ ਕਰੋ।",
+  "{0} of {1} homes lit tonight. Light one more!": "ਅੱਜ ਰਾਤ {1} ਵਿੱਚੋਂ {0} ਘਰ ਰੌਸ਼ਨ ਹੋਏ। ਇੱਕ ਹੋਰ ਰੌਸ਼ਨ ਕਰੋ!",
+  "Every home is lit tonight. Come back tomorrow for new lights!": "ਅੱਜ ਰਾਤ ਹਰ ਘਰ ਰੌਸ਼ਨ ਹੈ। ਨਵੀਆਂ ਰੌਸ਼ਨੀਆਂ ਲਈ ਕੱਲ੍ਹ ਫਿਰ ਆਓ!"
 };

@@ -4753,5 +4753,10 @@ window.LUTS_I18N = {
   "The whole street saw the light. It was never dark again.": "整条街都看见了光。从此再也不黑。",
   "The hill saw the light. The night never felt so long again.": "山丘看见了光。夜晚从此再也不显得那么漫长。",
   "Someone saw the light tonight. They were never alone again.": "今晚有人看见了光。从此再也不孤单。",
-  "Every window saw the light. Not one was ever dark again.": "每扇窗都看见了光。从此再也没有一扇是黑的。"
+  "Every window saw the light. Not one was ever dark again.": "每扇窗都看见了光。从此再也没有一扇是黑的。",
+  "Shows & games": "表演与游戏",
+  "Tonight’s town": "今晚的小镇",
+  "The town is dark tonight. Tap a show or a game to light the first home.": "今晚小镇一片漆黑。点一个表演或游戏，点亮第一户人家。",
+  "{0} of {1} homes lit tonight. Light one more!": "今晚 {1} 户人家已点亮 {0} 户。再点亮一户吧！",
+  "Every home is lit tonight. Come back tomorrow for new lights!": "今晚家家户户都亮了。明天再来点亮新的灯光吧！"
 };

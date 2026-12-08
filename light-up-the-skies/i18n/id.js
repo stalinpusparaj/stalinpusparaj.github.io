@@ -4758,5 +4758,10 @@ window.LUTS_I18N = {
   "The whole street saw the light. It was never dark again.": "Seluruh jalan melihat cahaya. Jalan itu tak pernah gelap lagi.",
   "The hill saw the light. The night never felt so long again.": "Bukit itu melihat cahaya. Malam tak pernah terasa sepanjang itu lagi.",
   "Someone saw the light tonight. They were never alone again.": "Seseorang melihat cahaya malam ini. Ia tak pernah sendirian lagi.",
-  "Every window saw the light. Not one was ever dark again.": "Setiap jendela melihat cahaya. Tak satu pun pernah gelap lagi."
+  "Every window saw the light. Not one was ever dark again.": "Setiap jendela melihat cahaya. Tak satu pun pernah gelap lagi.",
+  "Shows & games": "Pertunjukan & game",
+  "Tonight’s town": "Kota malam ini",
+  "The town is dark tonight. Tap a show or a game to light the first home.": "Kota gelap malam ini. Ketuk pertunjukan atau game untuk menerangi rumah pertama.",
+  "{0} of {1} homes lit tonight. Light one more!": "{0} dari {1} rumah menyala malam ini. Nyalakan satu lagi!",
+  "Every home is lit tonight. Come back tomorrow for new lights!": "Semua rumah menyala malam ini. Kembali besok untuk cahaya baru!"
 };

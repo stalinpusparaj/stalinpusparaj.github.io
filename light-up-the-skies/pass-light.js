@@ -813,20 +813,56 @@
   }
   // The counters one receipt raises, as one multi-path update (server +1s and a write-once marker): never a name.
   // maxGen: the chain's depth as read just before (the chain grows one deeper when this hand is the deepest yet).
-  function receiptPaths(me, uid, maxGen) {
+  // count (this account's receipts so far, pl/u/<uid>/n): given, the update also carries the account's receipt record
+  // pl/u/<uid> = { n: count + 1, p: the parent, r: the chain, cc: the one country raised, h: the ids raised "d" }, which
+  // the rules (firebase/pl-rules-phase-b.json) hold every +1 to; without it, the update build 60 (1.16.0) sends.
+  const RECEIPT_CAP = 3; // = the cap in the rules' pl/u/$uid/n (tests/pl-rules-emulator.test.cjs checks both files)
+  function receiptPaths(me, uid, maxGen, count) {
     const inc = { '.sv': { increment: 1 } }, out = {};
+    const ids = [...new Set((me.h || []).slice(0, HANDS).map((h) => h && h[2]).filter((x) => ID_RE.test(x)))];
     out[`pl/once/${uid}/${me.p}`] = true;
     out['pl/w/lit'] = inc;
     if (CC_RE.test(me.cc)) out[`pl/w/cc/${me.cc}`] = inc;
     out[`pl/f/${me.p}/n`] = inc;
-    for (const h of me.h || []) if (ID_RE.test(h[2])) out[`pl/f/${h[2]}/d`] = inc;
+    for (const id of ids) out[`pl/f/${id}/d`] = inc;
     out[`pl/r/${me.r}/hands`] = inc;
     if (Number.isFinite(maxGen) && me.g > maxGen) out[`pl/r/${me.r}/maxGen`] = inc;
+    if (Number.isFinite(count) && count >= 0) {
+      const u = { n: Math.floor(count) + 1, p: me.p, r: me.r };
+      if (CC_RE.test(me.cc)) u.cc = me.cc;
+      if (ids.length) u.h = ids.join(',');
+      out[`pl/u/${uid}`] = u;
+    }
     return out;
+  }
+  // Sends one receipt through req(method, path, body) (a fetch Response; path '' is the root, the caller signs it in):
+  // reads the account's receipt count, sends the update with the receipt record, and when the rules refuse it (rules
+  // from before pl/u, or a stale count) and this account has no marker for the parent yet, sends it without the record,
+  // so no hand is lost whichever rules are live. { ok: this call wrote, sent: the receipt is in (now or before) }.
+  // An account at RECEIPT_CAP (the rules' cap on pl/u/<uid>/n; one device sends one receipt) sends only the old update:
+  // counted while phase A is live; refused under phase B, it comes back { capped: true } and is not tried again.
+  async function deliverReceipt(me, uid, req) {
+    let depth = NaN, count = null;
+    try { const r = await req('GET', `pl/r/${me.r}/maxGen`); if (r.ok) depth = +((await r.json()) || 0); } catch (e) { /* the depth waits for another hand */ }
+    const c = await req('GET', `pl/u/${uid}/n`); // (offline: throws, tried again on the next open)
+    if (c.ok) { const v = await c.json(); count = Number.isFinite(+v) && v !== null ? +v : 0; }
+    const marked = async () => { try { const r = await req('GET', `pl/once/${uid}/${me.p}`); return r.ok && (await r.json()) === true; } catch (e) { return false; } };
+    const send = async (body) => {
+      const r = await req('PATCH', '', body);
+      if (r.ok) return { ok: true, sent: true };
+      return { ok: false, sent: r.status === 401 || r.status === 403 ? await marked() : false, refused: r.status === 401 || r.status === 403 };
+    };
+    const capped = count !== null && count >= RECEIPT_CAP;
+    if (count !== null && !capped) {
+      const a = await send(receiptPaths(me, uid, depth, count));
+      if (a.ok || a.sent || !a.refused) return { ok: a.ok, sent: a.sent };
+    }
+    const b = await send(receiptPaths(me, uid, depth));
+    return capped && b.refused && !b.sent ? { ok: false, sent: false, capped: true } : { ok: b.ok, sent: b.sent };
   }
   const TITLES = [[1000, 'Star of the Town'], [100, 'Lighthouse'], [10, 'Lantern'], [1, 'Spark']];
   const titleOf = (d) => (TITLES.find(([k]) => d >= k) || [0, ''])[1];
-  Object.assign(api, { encodeFlame, decodeFlame, childOf, receiptPaths, titleOf, ID_RE, HANDS, b64e, b64d, clip, NAME_MAX });
+  Object.assign(api, { encodeFlame, decodeFlame, childOf, receiptPaths, deliverReceipt, RECEIPT_CAP, titleOf, ID_RE, HANDS, b64e, b64d, clip, NAME_MAX });
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.PassLight = api;
@@ -905,21 +941,18 @@
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     return r.json();
   }
-  // One receipt: the write-once marker and every +1 in one multi-path update. Names never go there.
+  // One receipt: the write-once marker, the account's receipt record and every +1 in one multi-path update (names
+  // never go there). Refused and not sent before: tried again on the next open, so no hand is lost while rules change.
   async function sendReceipt() {
     const f = FB();
-    if (!me || me.sent || !f) return false;
+    if (!me || me.sent || me.capped || !f) return false;
     try {
       const tok = await f.token(), uid = f.uid();
       if (!uid) return false;
-      let depth = NaN;
-      try { depth = +((await dbGet(`pl/r/${me.r}/maxGen`)) || 0); } catch (e) { /* the depth waits for another hand */ }
-      const r = await fetch(`${DB()}/.json?auth=${encodeURIComponent(tok)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(api.receiptPaths(me, uid, depth)) });
-      let sent = r.ok;
-      // Refused: sent before (this account's write-once marker is there), or the rules or the token said no: then it
-      // is tried again on the next open, so no hand is lost while new rules are on their way.
-      if (!sent && (r.status === 401 || r.status === 403)) { try { sent = (await (await fetch(`${DB()}/pl/once/${uid}/${me.p}.json?auth=${encodeURIComponent(tok)}`, { cache: 'no-store' })).json()) === true; } catch (e) { sent = false; } }
-      if (sent) { me.sent = true; saveMe(); }
+      const req = (method, p, body) => fetch(`${DB()}/${p}.json?auth=${encodeURIComponent(tok)}`, method === 'GET' ? { cache: 'no-store' } : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const r = await api.deliverReceipt(me, uid, req);
+      if (r.sent) { me.sent = true; saveMe(); }
+      else if (r.capped) { me.capped = true; saveMe(); } // this account's receipts are all in: not tried again
       if (r.ok) { try { me.hand = await dbGet(`pl/r/${me.r}/hands`); saveMe(); } catch (e) { /* the number shows next time */ } }
       return r.ok;
     } catch (e) { return false; } // offline: tried again on the next open

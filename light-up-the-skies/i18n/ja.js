@@ -4753,5 +4753,10 @@ window.LUTS_I18N = {
   "The whole street saw the light. It was never dark again.": "通りじゅうが光を見ました。もう二度と、暗くなることはありませんでした。",
   "The hill saw the light. The night never felt so long again.": "丘は光を見ました。もう二度と、夜があんなに長く感じられることはありませんでした。",
   "Someone saw the light tonight. They were never alone again.": "今夜、だれかが光を見ました。もう二度と、ひとりぼっちになることはありませんでした。",
-  "Every window saw the light. Not one was ever dark again.": "どの窓も光を見ました。もう二度と、暗い窓はひとつもありませんでした。"
+  "Every window saw the light. Not one was ever dark again.": "どの窓も光を見ました。もう二度と、暗い窓はひとつもありませんでした。",
+  "Shows & games": "ショーとゲーム",
+  "Tonight’s town": "今夜の町",
+  "The town is dark tonight. Tap a show or a game to light the first home.": "今夜の町は真っ暗です。ショーかゲームをタップして、最初の家に明かりを灯しましょう。",
+  "{0} of {1} homes lit tonight. Light one more!": "今夜は{1}軒中{0}軒に明かりが灯りました。もう1軒灯そう！",
+  "Every home is lit tonight. Come back tomorrow for new lights!": "今夜はすべての家に明かりが灯りました。明日また新しい明かりを灯しに来てね！"
 };

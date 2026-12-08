@@ -4768,5 +4768,10 @@ window.LUTS_I18N = {
   "The whole street saw the light. It was never dark again.": "தெரு முழுவதும் ஒளியைக் கண்டது. அது மீண்டும் இருளவே இல்லை.",
   "The hill saw the light. The night never felt so long again.": "மலை ஒளியைக் கண்டது. இரவு மீண்டும் அவ்வளவு நீளமாகத் தோன்றவே இல்லை.",
   "Someone saw the light tonight. They were never alone again.": "இன்றிரவு யாரோ ஒளியைக் கண்டார்கள். அவர்கள் மீண்டும் தனிமையில் இருக்கவே இல்லை.",
-  "Every window saw the light. Not one was ever dark again.": "ஒவ்வொரு ஜன்னலும் ஒளியைக் கண்டது. ஒன்றுகூட மீண்டும் இருளவே இல்லை."
+  "Every window saw the light. Not one was ever dark again.": "ஒவ்வொரு ஜன்னலும் ஒளியைக் கண்டது. ஒன்றுகூட மீண்டும் இருளவே இல்லை.",
+  "Shows & games": "ஷோக்களும் கேம்களும்",
+  "Tonight’s town": "இன்றிரவு ஊர்",
+  "The town is dark tonight. Tap a show or a game to light the first home.": "இன்றிரவு ஊர் இருட்டாக உள்ளது. முதல் வீட்டை ஒளிரச் செய்ய ஒரு ஷோ அல்லது கேமைத் தட்டுங்கள்.",
+  "{0} of {1} homes lit tonight. Light one more!": "இன்றிரவு {1} வீடுகளில் {0} ஒளிர்ந்தன. இன்னும் ஒன்றை ஒளிரச் செய்யுங்கள்!",
+  "Every home is lit tonight. Come back tomorrow for new lights!": "இன்றிரவு எல்லா வீடுகளும் ஒளிர்கின்றன. புதிய விளக்குகளுக்கு நாளை மீண்டும் வாருங்கள்!"
 };

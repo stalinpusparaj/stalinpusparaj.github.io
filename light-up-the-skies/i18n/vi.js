@@ -4753,5 +4753,10 @@ window.LUTS_I18N = {
   "The whole street saw the light. It was never dark again.": "Cả con phố thấy ánh sáng. Nơi đây không bao giờ tối nữa.",
   "The hill saw the light. The night never felt so long again.": "Ngọn đồi thấy ánh sáng. Đêm không bao giờ dài như thế nữa.",
   "Someone saw the light tonight. They were never alone again.": "Đêm nay có người thấy ánh sáng. Họ không bao giờ cô đơn nữa.",
-  "Every window saw the light. Not one was ever dark again.": "Mọi ô cửa sổ đều thấy ánh sáng. Không ô nào còn tối nữa."
+  "Every window saw the light. Not one was ever dark again.": "Mọi ô cửa sổ đều thấy ánh sáng. Không ô nào còn tối nữa.",
+  "Shows & games": "Chương trình & trò chơi",
+  "Tonight’s town": "Thị trấn đêm nay",
+  "The town is dark tonight. Tap a show or a game to light the first home.": "Đêm nay thị trấn tối om. Chạm vào một chương trình hoặc trò chơi để thắp sáng ngôi nhà đầu tiên.",
+  "{0} of {1} homes lit tonight. Light one more!": "Đêm nay đã thắp sáng {0}/{1} ngôi nhà. Thắp thêm một nhà nữa nhé!",
+  "Every home is lit tonight. Come back tomorrow for new lights!": "Đêm nay mọi ngôi nhà đều sáng đèn. Ngày mai quay lại để thắp những ánh đèn mới nhé!"
 };

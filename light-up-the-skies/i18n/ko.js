@@ -4753,5 +4753,10 @@ window.LUTS_I18N = {
   "The whole street saw the light. It was never dark again.": "온 거리가 빛을 보았어요. 다시는 어둡지 않았어요.",
   "The hill saw the light. The night never felt so long again.": "언덕은 빛을 보았어요. 다시는 밤이 그렇게 길게 느껴지지 않았어요.",
   "Someone saw the light tonight. They were never alone again.": "오늘 밤 누군가 빛을 보았어요. 다시는 혼자가 아니었어요.",
-  "Every window saw the light. Not one was ever dark again.": "모든 창문이 빛을 보았어요. 다시는 어두운 창문이 하나도 없었어요."
+  "Every window saw the light. Not one was ever dark again.": "모든 창문이 빛을 보았어요. 다시는 어두운 창문이 하나도 없었어요.",
+  "Shows & games": "쇼와 게임",
+  "Tonight’s town": "오늘 밤의 마을",
+  "The town is dark tonight. Tap a show or a game to light the first home.": "오늘 밤 마을이 어두워요. 쇼나 게임을 눌러 첫 번째 집에 불을 밝혀 보세요.",
+  "{0} of {1} homes lit tonight. Light one more!": "오늘 밤 {1}채 중 {0}채에 불이 켜졌어요. 하나 더 밝혀 보세요!",
+  "Every home is lit tonight. Come back tomorrow for new lights!": "오늘 밤 모든 집에 불이 켜졌어요. 내일 새로운 불빛을 밝히러 와요!"
 };

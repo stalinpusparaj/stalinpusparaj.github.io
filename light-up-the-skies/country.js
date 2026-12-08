@@ -16,7 +16,8 @@
 
   // c: ISO code. n: name. f: flag. l: number locale. ny / xm: the local "Happy New Year" / "Merry Christmas" (empty: the
   // English one is enough). m: messengers, most used first (Infobip 2026 penetration; the rest keep the game's order).
-  // tz: time zones that mean this country.
+  // tz: time zones that mean this country. A new code here goes into the Pass the Light rules' country list too (the "pl"
+  // block of firebase/database.rules.json and firebase/pl-rules-phase-b.json; tests/pl-rules-emulator.test.cjs checks).
   const WA = ['whatsapp', 'facebook', 'instagram'];
   const LIST = [
     { c: 'IN', n: 'India', f: '🇮🇳', l: 'en-IN', ny: 'नया साल मुबारक', xm: 'मेरी क्रिसमस', m: WA, tz: ['Asia/Kolkata', 'Asia/Calcutta'] },
