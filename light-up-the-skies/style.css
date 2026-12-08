@@ -68,7 +68,7 @@ body.home .scene-bar, body.card-mode .scene-bar, body.rushing .scene-bar, body.a
 .launch-active .scene-bar { opacity: .18; pointer-events: none; }
 @media (max-width: 760px) {
   .scene-bar { grid-column: 1 / -1; grid-row: 2; }
-  body:not(.home):not(.card-mode):not(.rushing):not(:has(.sheet-modal:not([hidden]))) .toast,
+  body:not(.home):not(.card-mode):not(.rushing):not(.pl-open):not(:has(.sheet-modal:not([hidden]))) .toast,
   body:not(.home):not(.card-mode):not(.rushing) .rec-badge, body:not(.home):not(.card-mode) .nudge { top: calc(124px + var(--safe-t)); }
 }
 /* 3D worlds: one WebGL scene stands in for the sky, moon, skyline and street layers */
@@ -2862,7 +2862,7 @@ body .sheet-modal .modal-box, body #cardModal .modal-box, body .drawer, .android
 #intro .home-tile.wide .tile-text { align-items: flex-start; }
 #btnDiya { --j: 255, 150, 60 !important; }
 @media (orientation: landscape) and (max-height: 560px) { #intro .home-tile.wide .tile-art { width: 44px !important; height: 44px !important; } }
-body.puzzling > :not(canvas):not(#skyGlow):not(#stage):not(#diyaPath):not(#rocketRush):not(#skyGears):not(#gemModal):not(#shareBar):not(#recBadge):not(#toast):not(.premium-panel):not(.coach):not(.first-burst):not(.first-card):not(script) { visibility: hidden !important; }
+body.puzzling > :not(canvas):not(#skyGlow):not(#stage):not(#diyaPath):not(#rocketRush):not(#skyGears):not(#passLight):not(#gemModal):not(#shareBar):not(#recBadge):not(#toast):not(.premium-panel):not(.coach):not(.first-burst):not(.first-card):not(script) { visibility: hidden !important; }
 .diya {
   --diya-fill: 0;
   position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; color: var(--ink);
@@ -3126,44 +3126,12 @@ body:not(.premium) .shell-chip.premium-item::before {
 .board-tab { font-size: .875rem; }
 /* 3D is Premium: a small crown on the 3D switch for free players */
 #viewToggle [data-view="3d"].premium-lock::after { top: -11px; right: -8px; }
-/* Diya Path: Premium devotional backgrounds, the deity at the top, the board area kept dark */
-.diya[data-scene="lakshmi"]:not(.showing) { background: linear-gradient(180deg, rgba(8, 6, 26, 0) 0%, rgba(8, 6, 26, 0) 70%, rgba(7, 6, 26, .45) 100%), url("assets/diya-path/gods/lakshmi.webp") top center / cover no-repeat, #07061a; }
-.diya[data-scene="kubera"]:not(.showing) { background: linear-gradient(180deg, rgba(8, 6, 26, 0) 0%, rgba(8, 6, 26, 0) 70%, rgba(7, 6, 26, .45) 100%), url("assets/diya-path/gods/kubera.webp") top center / cover no-repeat, #07061a; }
-.diya[data-scene="golden-temple"]:not(.showing) { background: linear-gradient(180deg, rgba(8, 6, 26, 0) 0%, rgba(8, 6, 26, 0) 70%, rgba(7, 6, 26, .45) 100%), url("assets/diya-path/gods/golden-temple.webp") top center / cover no-repeat, #07061a; }
-.diya[data-scene="mahavira"]:not(.showing) { background: linear-gradient(180deg, rgba(8, 6, 26, 0) 0%, rgba(8, 6, 26, 0) 70%, rgba(7, 6, 26, .45) 100%), url("assets/diya-path/gods/mahavira.webp") top center / cover no-repeat, #07061a; }
-.diya[data-scene="buddha"]:not(.showing) { background: linear-gradient(180deg, rgba(8, 6, 26, 0) 0%, rgba(8, 6, 26, 0) 70%, rgba(7, 6, 26, .45) 100%), url("assets/diya-path/gods/buddha.webp") top center / cover no-repeat, #07061a; }
-.diya[data-scene="church"]:not(.showing) { background: linear-gradient(180deg, rgba(8, 6, 26, 0) 0%, rgba(8, 6, 26, 0) 70%, rgba(7, 6, 26, .45) 100%), url("assets/diya-path/gods/church.webp") top center / cover no-repeat, #07061a; }
-.diya[data-scene="mosque"]:not(.showing) { background: linear-gradient(180deg, rgba(8, 6, 26, 0) 0%, rgba(8, 6, 26, 0) 70%, rgba(7, 6, 26, .45) 100%), url("assets/diya-path/gods/mosque.webp") top center / cover no-repeat, #07061a; }
-.diya[data-scene="balaji"]:not(.showing) { background: linear-gradient(180deg, rgba(8, 6, 26, 0) 0%, rgba(8, 6, 26, 0) 70%, rgba(7, 6, 26, .45) 100%), url("assets/diya-path/gods/balaji.webp") top center / cover no-repeat, #07061a; }
-.diya[data-scene="ganesha"]:not(.showing) { background: linear-gradient(180deg, rgba(8, 6, 26, 0) 0%, rgba(8, 6, 26, 0) 70%, rgba(7, 6, 26, .45) 100%), url("assets/diya-path/gods/ganesha.webp") top center / cover no-repeat, #07061a; }
-.diya[data-scene="lakshmi-ganesha"]:not(.showing) { background: linear-gradient(180deg, rgba(8, 6, 26, 0) 0%, rgba(8, 6, 26, 0) 70%, rgba(7, 6, 26, .45) 100%), url("assets/diya-path/gods/lakshmi-ganesha.webp") top center / cover no-repeat, #07061a; }
-/* Over a devotional background the picture shows in full: the board is clear and its grid drawn stronger (diya-path.js) */
-.diya[data-scene]:not([data-scene="night"]) .diya-board canvas { background: none !important; box-shadow: 0 0 0 1px rgba(255, 225, 160, .55) !important; }
 .diya-style-row > b { width: auto; min-width: 52px; white-space: nowrap; }
-.diya[data-scene]:not([data-scene="night"]) :is(.diya-lead, .diya-style-row > b, .diya-stat) { color: #fff6e0; text-shadow: 0 1px 3px rgba(0, 0, 0, .9), 0 0 12px rgba(0, 0, 0, .7); }
-/* Backgrounds as picture cards in a sideways row: the picture, its name under it, a crown on Premium ones */
-.diya-style-row .chip.diya-pic { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; width: 84px; padding: 5px 5px 7px; border-radius: 14px; font-size: .74rem; line-height: 1.15; white-space: normal; text-align: center; }
-.diya-pic > i { display: block; width: 72px; height: 72px; border-radius: 10px; background: radial-gradient(circle at 70% 25%, #fff6d8 0 6%, transparent 7%), radial-gradient(circle at 30% 60%, rgba(255,255,255,.7) 0 1%, transparent 2%), linear-gradient(180deg, #1b1550, #07061a) center / cover; background-size: cover; background-position: center; box-shadow: inset 0 0 0 1px rgba(255, 225, 160, .25); }
-.diya-pic.active > i { box-shadow: 0 0 0 2px var(--gold), 0 0 14px rgba(255, 196, 80, .5); }
-.diya-pic.premium-only > i { filter: saturate(.85) brightness(.85); }
-.diya-pic .diya-crown { position: absolute; top: -6px; right: -4px; margin: 0; width: 22px; height: 19px; transform: rotate(14deg); }
-.diya-style-row:has(.diya-pic) { align-items: flex-start; }
-.diya-style-row:has(.diya-pic) > span { padding-top: 8px; }
-/* Previewing a Premium background: a pill over the board with the name, a countdown and Unlock */
-.diya-preview { position: absolute; left: 50%; top: calc(64px + var(--safe-t, 0px)); transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; border-radius: 99px; background: rgba(12, 8, 30, .82); border: 1px solid rgba(255, 210, 122, .55); box-shadow: 0 8px 24px rgba(0, 0, 0, .5), 0 0 18px rgba(255, 190, 60, .3); white-space: nowrap; }
-.diya-preview b { color: #ffe2a8; font-size: .9rem; }
-.diya-preview small { color: var(--ink-2); font-size: .78rem; }
-.diya-preview em { font-style: normal; display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 50%; font-size: .78rem; font-weight: 700; color: #ffe2a8; border: 1.5px solid rgba(255, 210, 122, .6); }
-.diya-preview button { padding: 8px 16px; border-radius: 99px; font-weight: 700; font-size: .85rem; color: #2a1404; background: linear-gradient(135deg, #fff0b8, #ffc94d 50%, #e8902a); }
-.diya-preview button::before { content: ''; display: inline-block; width: 16px; height: 14px; margin-right: 6px; vertical-align: -2px; background: var(--crown-badge); }
-/* In the puzzle: the Background button opens one row of background chips above the tools */
+/* The puzzle's tools: Undo, Restart and Hint in one row */
 .diya-tools { gap: 6px; padding-left: 10px; padding-right: 10px; }
 .diya-tool { min-width: 0; padding: 0 6px; gap: 4px; font-size: .84rem; white-space: nowrap; }
 .diya-tool svg { flex: none; }
 @media (max-width: 380px) { .diya-tool svg { display: none; } .diya-tool { font-size: .8rem; } }
-.diya-bg-pick { margin: 0 10px 10px; padding: 8px 10px; border-radius: 16px; background: rgba(10, 8, 30, .72); border: 1px solid var(--line); }
-.diya-bg-pick .diya-style-row > b { display: none; }
-.diya-bg-pick .diya-style-row > span { padding: 6px 2px 2px; }
 
 /* Tamil: its words run long, so buttons and labels wrap or shrink a little instead of clipping, as English fits */
 html[lang="ta"] .diya-tool { white-space: normal; line-height: 1.1; text-align: center; font-size: .76rem; padding: 0 4px; }
@@ -3198,22 +3166,14 @@ html.tv .diya-play, html.tv .rr-play {
 }
 html.tv .diya-play > .diya-top, html.tv .rr-play > .diya-top { grid-column: 1 / -1; }
 html.tv .diya-play > .diya-board, html.tv .rr-play > .diya-board { grid-column: 1; grid-row: 2 / -1; min-height: 0; }
-html.tv .diya-play > :not(.diya-top):not(.diya-board):not(.diya-ambient):not(.diya-preview),
+html.tv .diya-play > :not(.diya-top):not(.diya-board):not(.diya-ambient),
 html.tv .rr-play > :not(.diya-top):not(.diya-board) { grid-column: 2; align-self: start; }
 html.tv .diya-play .diya-tools, html.tv .rr-play .diya-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-/* Diya Path's eye: the grid hides so the picture behind it shows; the diyas and paths stay, and a second tap brings it back */
+/* The board fades in and out (a Share video replay) */
 .diya-board canvas { transition: opacity .35s ease; }
-.diya.peek .diya-board #diyaGrid { opacity: 0; }
-.diya.peek .diya-board canvas { background: none !important; box-shadow: none !important; }
-.diya.peek .diya-stat, .diya.peek .diya-ambient { opacity: .2; transition: opacity .35s ease; }
-.diya-tool.diya-peek { flex: 0 0 44px; }
-/* The narrow-phone rules above hide the tools' icons to leave room for their words; the peek button has no words,
-   only its eye, so it keeps it (it was an empty box). Words that still don't fit wrap onto a second line. */
-.diya-tools #diyaPeek svg { display: block; }
 @media (max-width: 380px) { .diya-tool { white-space: normal; line-height: 1.1; text-align: center; } }
 @media (max-width: 430px) { html[lang="ta"] .diya-tool { font-size: .72rem; padding: 0 3px; } }
-.diya-tool.diya-peek[aria-pressed="true"] { background: rgba(255, 210, 120, .28); }
-@media (prefers-reduced-motion: reduce) { .diya-board canvas, .diya.peek .diya-stat, .diya.peek .diya-ambient { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .diya-board canvas { transition: none; } }
 /* Share video replays: the board without its grid or backing, just the rockets / diyas over the sky */
 .rr.rr-clean .rr-board canvas, .diya.diya-clean .diya-board canvas { background: none !important; box-shadow: none !important; }
 /* Diya Path: the grid's canvas sits under the board canvas (same cell of the board's grid) and carries the board's
@@ -4136,8 +4096,8 @@ html:not(.tv) .chor-marks .chor-stash.live { touch-action: none; z-index: 5; bor
 .chor-stick .knob { background: var(--jn-gold); }
 
 /* Small pills over the play and puzzle screens */
-.scene-bar .tap-sky, .diya-preview, .diya-bg-pick, .rr-skip p { background: var(--jn-case); border: 1px solid var(--jn-rim); box-shadow: var(--jn-shine); }
-.scene-bar .tap-sky[aria-pressed="true"], .diya-preview button { color: #2a1404; background: var(--jn-gold); }
+.scene-bar .tap-sky, .rr-skip p { background: var(--jn-case); border: 1px solid var(--jn-rim); box-shadow: var(--jn-shine); }
+.scene-bar .tap-sky[aria-pressed="true"] { color: #2a1404; background: var(--jn-gold); }
 .board-tab[aria-selected="true"], .board-cat[aria-selected="true"] { color: #2a1404; background: var(--jn-gold); border-color: rgba(255, 244, 210, .9); }
 /* Pataka Chor's fire bar: the home screen's polished gold, not the street's pink */
 body.chor #btnFire { background: var(--jn-gold) !important; border: 1px solid rgba(255, 244, 210, .9) !important; color: #2a1404 !important; text-shadow: none;
@@ -5110,6 +5070,57 @@ html.android-webview body.live-sky:not(.native-capture) .rec-mark small { displa
 .diya-combo { position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, -50%); font: 800 22px/1 Outfit, system-ui, sans-serif; color: #fff; white-space: nowrap; text-shadow: 0 0 10px var(--c, #ffd27a), 0 0 22px var(--c, #ffd27a), 0 2px 3px rgba(0, 0, 0, .6); animation: diyaCombo 1.1s ease-out forwards; }
 @keyframes diyaCombo { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.5); } 18% { opacity: 1; transform: translate(-50%, -60%) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -160%) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .diya-combo { animation-duration: .01s; } }
+/* Diya Path's story ("Pass the Light", diya-path.js showStory): a strip above the board, never over it. Someone waits in
+   the dark: a dim grey figure in a dark circle, what they need beside it. As the board fills (--diya-fill) they warm up;
+   once the level is won (.seen) they glow gold and the payoff line takes the opening's place. Both lines share one grid
+   cell, so the strip keeps its height and the board never moves. */
+.diya-story { position: relative; display: flex; align-items: center; gap: 9px; margin: 2px 12px 0; padding-block: 6px; padding-inline: 7px 24px; border-radius: 16px;
+  background: linear-gradient(90deg, rgba(8, 6, 26, .8), rgba(20, 16, 52, .62)); border: 1px solid rgba(160, 160, 255, .22);
+  box-shadow: 0 0 calc(var(--diya-fill) * 22px) -8px rgba(255, 170, 70, .9); transition: box-shadow .6s, border-color .6s, background .8s, opacity .35s; }
+.diya-story[hidden] { display: none; }
+.diya-story.in { animation: diyaStoryIn .5s ease-out both; }
+@keyframes diyaStoryIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+/* while a story shows, the person warming up tells how lit the board is: the little row of lamps under it makes way */
+.diya.has-story .diya-ambient { display: none; }
+.diya.has-story .diya-stat { padding-bottom: 4px; }
+.diya-story-who { position: relative; flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 60%, rgba(255, 190, 90, calc(var(--diya-fill) * .45)), rgba(6, 5, 20, .92) 72%);
+  box-shadow: inset 0 0 0 1px rgba(255, 225, 160, calc(.12 + var(--diya-fill) * .4)), 0 0 calc(2px + var(--diya-fill) * 14px) rgba(255, 180, 70, calc(var(--diya-fill) * .7));
+  transition: background .6s, box-shadow .6s; }
+.diya-story-who i { font-style: normal; font-size: 24px; line-height: 1; filter: grayscale(calc(1 - var(--diya-fill))) brightness(calc(.38 + var(--diya-fill) * .62)); transition: filter .6s; }
+.diya-story-who em { position: absolute; inset-inline-end: -5px; bottom: -3px; font-style: normal; font-size: 14px; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .8)); }
+.diya-story-text { flex: 1; min-width: 0; display: grid; }
+.diya-story-text p { grid-area: 1 / 1; margin: 0; font-size: .78rem; line-height: 1.28; color: #e6e0ff; transition: opacity .7s ease; }
+.diya-story-text p + p { opacity: 0; color: #ffe8bd; font-weight: 600; }
+.diya-story-x { position: absolute; top: 0; inset-inline-end: 0; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-3); }
+.diya-story-x::after { content: ""; position: absolute; inset: -7px; } /* a 44px target */
+.diya-story-x svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.diya-story.fresh, .diya-story.fresh * { transition: none !important; }
+/* The light reached them */
+.diya-story.seen { border-color: rgba(255, 210, 122, .6); background: linear-gradient(90deg, rgba(74, 42, 10, .85), rgba(40, 22, 60, .72)); box-shadow: 0 0 26px -6px rgba(255, 180, 70, .95); }
+.diya-story.seen .diya-story-who { background: radial-gradient(circle at 50% 55%, #fff3c4, #ffc24a 45%, rgba(255, 140, 40, .25) 75%); animation: diyaStoryGlow 1.6s ease-in-out infinite alternate; }
+.diya-story.seen .diya-story-who i { filter: none; }
+.diya-story.seen .diya-story-text p:first-child { opacity: 0; }
+.diya-story.seen .diya-story-text p + p { opacity: 1; }
+@keyframes diyaStoryGlow { from { box-shadow: 0 0 0 1px rgba(255, 225, 160, .8), 0 0 12px rgba(255, 190, 80, .7); } to { box-shadow: 0 0 0 1px rgba(255, 225, 160, .95), 0 0 28px rgba(255, 200, 90, 1); } }
+/* On the result card: the same person, lit, and how it ended for them */
+.diya-res-story { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 16px; text-align: start;
+  background: radial-gradient(120% 140% at 0% 50%, rgba(255, 170, 60, .28), transparent 70%), rgba(10, 8, 30, .4); border: 1px solid rgba(255, 210, 122, .35); }
+.diya-res-story[hidden] { display: none; }
+.diya-res-story i { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 28px; line-height: 1;
+  background: radial-gradient(circle at 50% 55%, #fff3c4, #ffc24a 45%, rgba(255, 140, 40, .2) 75%); box-shadow: 0 0 22px rgba(255, 190, 80, .85); }
+.diya-res-story p { margin: 0; font-size: .86rem; line-height: 1.38; color: #ffe8bd; font-style: italic; }
+@media (prefers-reduced-motion: reduce) { .diya-story.in, .diya-story.seen .diya-story-who { animation: none; } .diya-story, .diya-story-text p { transition: none; } }
+/* A short phone: a slimmer strip, so the board keeps its room */
+@media (max-height: 720px) {
+  .diya-story { gap: 8px; padding-block: 4px; padding-inline: 6px 22px; border-radius: 14px; }
+  .diya-story-who { width: 32px; height: 32px; }
+  .diya-story-who i { font-size: 19px; }
+  .diya-story-who em { font-size: 12px; inset-inline-end: -4px; bottom: -2px; }
+  .diya-story-text p { font-size: .72rem; line-height: 1.24; }
+  .diya-story-x { width: 26px; height: 26px; }
+}
+
 /* Fire, a floating overlay in Sky and Ground: solid gold, no blur behind it (a backdrop blur over the live fireworks canvas
    re-rasterises every frame and runs a phone's WebView out of tile memory, which shows as flicker). During a show it hides
    outright rather than fading, so no half-transparent layer is kept either. */
@@ -5850,6 +5861,213 @@ body.countdown-on #btnShareShow, body.countdown-on #btnRec { display: none; }
 #gratModal .card-head p.grat-tagline { font-style: italic; color: var(--gold); opacity: 1; }
 .grat-intro { margin: 0 0 10px; font-size: .9rem; opacity: .85; }
 
+
+/* ---------- Pass the Light (pass-light.js): the original "Light the Town" street at night (moonlit backdrop, neon
+   kerbs and wires, fairy lights; game/main.js, MIT, Game-Anything) drawn on one canvas, and its glowing rounded panels
+   (a dark case with a neon rim and glow) for the flame meter, the homes lit and the resident's request ---------- */
+#btnPassLight { --j: 255, 184, 77 !important; }
+#intro #btnPassLight .tile-art img { object-fit: contain; padding: 2px; }
+.pl-town { display: flex; gap: 2px; margin: 5px 0 2px; max-width: 100%; overflow: hidden; padding: 2px 1px; }
+.pl-town:empty { display: none; }
+.pl-town i { flex: 0 1 6px; min-width: 3px; height: 8px; border-radius: 2px 2px 1px 1px; background: rgba(36, 52, 110, .9); box-shadow: inset 0 0 0 1px rgba(120, 150, 255, .25); }
+.pl-town i.on { background: linear-gradient(180deg, #ffe29a, #ffb84d); box-shadow: 0 0 5px #ffb84d; }
+body.pl-open .toast { z-index: 80; }
+body.pl-open #shareBar, body.pl-open #recBadge { z-index: 90; }
+.pl {
+  --pl-accent: #3ff0ff; --pl-mid: #ff4fa3; --pl-amber: #ffb84d; --pl-night: #0b1433; --pl-ground: #24346e;
+  position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; color: #f2f6ff;
+  background: #0b1433 url("assets/pass-light/bg-tall.webp") center top / cover no-repeat;
+  padding: var(--safe-t) 0 var(--safe-b);
+}
+.pl[hidden] { display: none; }
+@media (orientation: landscape) { .pl { background-image: url("assets/pass-light/bg-wide.webp"); } }
+.pl.pl-dark { background: radial-gradient(60% 40% at 50% 70%, rgba(255, 184, 77, .18), transparent 70%), linear-gradient(180deg, rgba(4, 5, 13, .55), rgba(4, 5, 13, .82)), #04050d url("assets/pass-light/bg-tall.webp") center top / cover no-repeat; }
+@media (orientation: landscape) { .pl.pl-dark { background-image: radial-gradient(60% 40% at 50% 70%, rgba(255, 184, 77, .18), transparent 70%), linear-gradient(180deg, rgba(4, 5, 13, .55), rgba(4, 5, 13, .82)), url("assets/pass-light/bg-wide.webp"); } }
+.pl-screen { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
+.pl-screen[hidden] { display: none; }
+.pl-panel, .pl-need, .pl-out, .pl-tonight, .pl-door, .pl-sky, .pl-story-box {
+  background: color-mix(in srgb, #0b1433 86%, transparent); border: 2px solid var(--pl-accent); border-radius: 14px;
+  box-shadow: 0 0 14px -2px rgba(63, 240, 255, .55), inset 0 0 12px rgba(63, 240, 255, .08);
+}
+/* the first screen: one candle in a hand */
+.pl-intro { justify-content: flex-end; align-items: center; padding: 16px; gap: 10px; }
+.pl-hand { flex: 1 1 auto; width: 100%; min-height: 200px; cursor: pointer; }
+.pl-intro-text { width: min(360px, 100%); display: flex; flex-direction: column; gap: 10px; text-align: center; }
+.pl-lineage { font-size: 1rem; line-height: 1.35; color: #ffe2a8; text-shadow: 0 0 10px rgba(255, 184, 77, .5); }
+.pl-chain-line { color: #cfd8ff; font-size: .82rem; }
+.pl-dare { font-size: .9rem; color: #9ff6ff; }
+.pl-receive { min-height: 52px; background: linear-gradient(180deg, #ffe29a, #ffb347) !important; color: #2a1404 !important; font-weight: 800; }
+.pl-paste { font-size: .86rem; color: #cfd8ff; }
+.pl-paste summary { cursor: pointer; padding: 6px; }
+.pl-paste-row { display: flex; gap: 6px; }
+.pl-paste-row input { flex: 1; min-width: 0; min-height: 44px; border-radius: 12px; border: 1px solid var(--jn-rim); background: rgba(10, 12, 40, .8); color: #fff; padding: 0 10px; }
+.pl-linkbtn { margin-top: 6px; color: #9ff6ff; text-decoration: underline; background: none; border: 0; min-height: 40px; }
+/* the Advent doors */
+.pl-doors { background: linear-gradient(180deg, rgba(8, 10, 40, .5), rgba(8, 10, 40, .85)); }
+.pl-sky { position: relative; height: 92px; overflow: hidden; border-color: var(--pl-amber); box-shadow: 0 0 14px -2px rgba(255, 184, 77, .55); }
+.pl-sky canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pl-sky-text { position: absolute; left: 12px; right: 12px; bottom: 8px; display: flex; flex-direction: column; text-shadow: 0 1px 4px #000; }
+.pl-sky-text b { font-family: var(--display); font-size: 1.1rem; color: #ffe2a8; }
+.pl-sky-text small { font-size: .82rem; color: #e6ecff; }
+.pl-world { font-size: .82rem; color: #9ff6ff; text-align: center; }
+.pl-tonight { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; align-items: center; text-align: start; padding: 10px 14px; min-height: 60px; color: #f2f6ff; border-color: var(--pl-mid); box-shadow: 0 0 16px -2px rgba(255, 79, 163, .6); }
+.pl-tonight b { font-family: var(--display); font-size: 1.1rem; color: #ffe2a8; }
+.pl-tonight small { grid-row: 2; font-size: .82rem; color: #cfd8ff; }
+.pl-tonight span { grid-row: 1 / span 2; grid-column: 2; font-size: 1.4rem; color: var(--pl-amber); }
+.pl-tonight.done { border-color: var(--pl-amber); }
+.pl-count { text-align: center; font-size: .9rem; color: #ffb84d; font-weight: 700; }
+.pl-acts { display: flex; gap: 8px; }
+.pl-acts .btn { flex: 1; min-height: 46px; font-size: .86rem; white-space: normal; line-height: 1.15; }
+.pl-chapter h3 { font-family: var(--display); font-size: 1rem; color: #9ff6ff; text-shadow: 0 0 8px rgba(63, 240, 255, .6); margin: 4px 0 8px; }
+.pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
+.pl-door { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 70px; padding: 4px; color: #f2f6ff; border-color: rgba(63, 240, 255, .55); }
+.pl-door b { font-size: 1.2rem; font-family: var(--display); color: #ffe2a8; }
+.pl-door small { font-size: .66rem; color: #cfd8ff; }
+.pl-door i { font-style: normal; font-size: .7rem; color: #ffd27a; letter-spacing: .05em; }
+.pl-door.won { border-color: var(--pl-amber); box-shadow: 0 0 12px -2px rgba(255, 184, 77, .7); }
+.pl-door.today { border-color: var(--pl-mid); box-shadow: 0 0 0 2px rgba(255, 79, 163, .4), 0 0 18px -2px rgba(255, 79, 163, .8); }
+.pl-door.shut { opacity: .5; border-style: dashed; box-shadow: none; }
+.pl-settings { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
+.pl-settings .diya-style-row > span { display: flex; flex-wrap: wrap; gap: 6px; }
+/* playing: the canvas fills the screen; the panels float over the sky */
+.pl-play { overflow: hidden; }
+.pl-stage { position: absolute; inset: 0; touch-action: none; }
+.pl-stage canvas { position: absolute; inset: 0; display: block; touch-action: none; }
+.pl-top { position: relative; z-index: 2; padding-bottom: 2px; }
+.pl-top .diya-title { font-size: 1.05rem; color: #9ff6ff; text-shadow: 0 0 10px rgba(63, 240, 255, .8); }
+.pl-hintbtn { position: relative; }
+.pl-hintbtn em { position: absolute; right: -4px; top: -4px; font-style: normal; font-size: .64rem; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; display: grid; place-items: center; background: var(--jn-gold); color: #2a1404; }
+.pl-hud { position: relative; z-index: 2; display: flex; gap: 8px; padding: 0 12px; pointer-events: none; }
+.pl-hud .pl-panel { pointer-events: auto; }
+.pl-panel { flex: 1; min-height: 52px; padding: 6px 10px; display: flex; align-items: center; gap: 8px; color: #f2f6ff; }
+.pl-flamep { border-color: var(--pl-amber); box-shadow: 0 0 14px -2px rgba(255, 184, 77, .6); text-align: start; }
+.pl-flamep span { display: flex; flex-direction: column; line-height: 1.05; }
+.pl-flamep b { font-family: var(--display); font-size: 1.5rem; letter-spacing: .03em; font-variant-numeric: tabular-nums; }
+.pl-flamep small, .pl-homesp small { font-size: .72rem; color: #cfd8ff; }
+.pl-flamep.low b { color: #ff8a7a; }
+.pl-candle { position: relative; width: 12px; height: 38px; display: block; }
+.pl-wax { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 3px 3px 2px 2px; background: linear-gradient(90deg, #f6ead0, #fffaf0 40%, #e9d8b4); transition: height .25s; }
+.pl-wick { position: absolute; left: 50%; bottom: 100%; width: 10px; height: 14px; margin-left: -5px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: radial-gradient(circle at 50% 70%, #fffbe8, #ffd36b 45%, #ff8a2a 75%, transparent 76%); filter: drop-shadow(0 0 6px #ffb84d); animation: plFlick .4s ease-in-out infinite alternate; }
+.pl-flamep .pl-candle { margin-top: 10px; }
+.pl-homesp { flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; border-color: var(--pl-mid); box-shadow: 0 0 14px -2px rgba(255, 79, 163, .55); }
+.pl-homesp b { font-family: var(--display); font-size: 1.1rem; }
+.pl-bar { display: block; height: 7px; border-radius: 6px; background: var(--pl-night); overflow: hidden; }
+.pl-bar i { display: block; height: 100%; width: 0; background: var(--pl-amber); transition: width .3s; }
+/* the request: the resident's portrait beside the card, as the original places Grandma */
+.pl-need { position: relative; z-index: 2; margin: 8px 12px 0 76px; padding: 6px 10px; display: flex; min-height: 54px; border-color: var(--pl-mid); box-shadow: 0 0 16px -2px rgba(255, 79, 163, .55); }
+.pl-need img { position: absolute; left: -72px; bottom: -10px; width: 64px; height: 72px; object-fit: contain; filter: drop-shadow(0 0 8px rgba(255, 79, 163, .45)); }
+.pl-need div { display: flex; flex-direction: column; min-width: 0; }
+.pl-need b { font-size: .92rem; color: #f2f6ff; }
+.pl-need span { font-size: .86rem; color: #9ff6ff; line-height: 1.2; }
+.pl-need small { font-size: .8rem; color: #ffb84d; font-weight: 700; }
+.pl-need small[hidden] { display: none; }
+.pl-coach { position: relative; z-index: 2; margin: 6px 16px 0; min-height: 1.3em; font-size: .82rem; line-height: 1.2; color: #fff2d0; text-align: center; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.pl-out { position: absolute; z-index: 3; left: 50%; bottom: calc(112px + var(--safe-b)); cursor: pointer; transform: translateX(-50%); width: min(320px, calc(100% - 24px)); padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; color: #f2f6ff; border-color: var(--pl-amber); }
+.pl-out[hidden] { display: none; }
+.pl-out b { font-size: 1rem; color: #ffe2a8; }
+.pl-out small { font-size: .8rem; color: #cfd8ff; }
+.pl.showing .pl-play > :not(.pl-stage) { opacity: 0; pointer-events: none; transition: opacity .5s; }
+/* the story card and the kindness note: alone, after a win only (no gems, ads or Premium beside it) */
+.pl-over { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 20px; background: rgba(4, 4, 16, .6); }
+.pl-over[hidden] { display: none; }
+.pl-story-box { width: min(340px, 100%); padding: 22px 18px 16px; display: flex; flex-direction: column; gap: 10px; text-align: center; border-color: var(--pl-amber); box-shadow: 0 0 26px -4px rgba(255, 184, 77, .7); }
+.pl-story-kicker { font-size: .74rem; letter-spacing: .1em; text-transform: uppercase; color: #cfd8ff; }
+.pl-story-line { font-family: var(--display); font-size: 1.2rem; line-height: 1.35; color: #ffe2a8; }
+.pl-story-ref { font-size: .86rem; color: #9ff6ff; }
+.pl-story-ref[hidden] { display: none; }
+.pl-story-after { font-size: 1rem; line-height: 1.4; font-weight: 600; color: #fff3d6; text-shadow: 0 0 14px rgba(255, 196, 90, .55); padding-bottom: 6px; border-bottom: 1px solid rgba(255, 210, 122, .25); }
+.pl-story-after[hidden] { display: none; }
+.pl-res-stars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: .84rem; color: var(--ink-3); }
+.pl-res-stars li.got { color: #ffd27a; }
+.pl-result .diya-res-actions .btn, .pl-pass .diya-res-actions .btn { min-height: 46px; }
+.pl-slots { display: flex; justify-content: center; gap: 14px; }
+.pl-slots i { width: 14px; height: 30px; border-radius: 3px; background: rgba(255, 255, 255, .12); position: relative; }
+.pl-slots i.on { background: #f6ead0; box-shadow: 0 -10px 12px -4px #ffb84d; }
+.pl-field { display: flex; flex-direction: column; gap: 4px; text-align: start; font-size: .82rem; color: var(--ink-2); }
+.pl-field[hidden] { display: none; }
+.pl-field input { min-height: 44px; border-radius: 12px; border: 1px solid var(--jn-rim); background: rgba(10, 12, 40, .8); color: #fff; padding: 0 12px; font-size: 1rem; }
+.pl-fine { font-size: .72rem; color: var(--ink-3); }
+@keyframes plFlick { from { transform: scale(1, .94); } to { transform: scale(.94, 1.06); } }
+/* the first-time tutorial and the one-time tips: one small card, a Skip (or Got it) button of 44 px */
+.pl-tut { position: relative; z-index: 3; margin: 8px auto 0; width: min(330px, calc(100% - 24px)); display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px;
+  background: color-mix(in srgb, #0b1433 90%, transparent); border: 2px solid var(--pl-amber); border-radius: 14px; box-shadow: 0 0 18px -2px rgba(255, 184, 77, .7); animation: plTutIn .35s ease-out; }
+.pl-tut[hidden] { display: none; }
+.pl-tut p { flex: 1; margin: 0; font-size: .92rem; line-height: 1.25; color: #ffe2a8; font-weight: 700; }
+.pl-tut-btn { flex: none; min-width: 44px; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(255, 226, 168, .45); background: rgba(255, 255, 255, .06); color: #f2f6ff; font-size: .82rem; }
+.pl-tut[data-kind="tip"] { border-color: var(--pl-accent); box-shadow: 0 0 16px -2px rgba(63, 240, 255, .6); }
+.pl-tutoring .pl-coach { visibility: hidden; }
+.pl-tut-on .pl-hintbtn { visibility: hidden; } /* no gems or hints while the tutorial teaches */
+.pl-flamep.pl-tut-hi { position: relative; box-shadow: 0 0 0 3px rgba(255, 214, 140, .9), 0 0 26px 2px rgba(255, 184, 77, .9); animation: plHi 1s ease-in-out infinite alternate; }
+.pl-flamep { position: relative; overflow: visible; }
+.pl-pop { position: absolute; right: 8px; top: -6px; font-style: normal; font-family: var(--display); font-weight: 800; font-size: 1.4rem; color: #ffe29a; text-shadow: 0 0 10px #ffb84d, 0 1px 2px #000; pointer-events: none; animation: plPop 1.5s ease-out forwards; }
+.pl-howto { min-height: 44px; align-self: flex-start; }
+@keyframes plTutIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes plHi { from { box-shadow: 0 0 0 2px rgba(255, 214, 140, .6), 0 0 14px rgba(255, 184, 77, .6); } to { box-shadow: 0 0 0 4px rgba(255, 214, 140, 1), 0 0 30px 4px rgba(255, 184, 77, 1); } }
+@keyframes plPop { 0% { opacity: 0; transform: translateY(8px) scale(.8); } 20% { opacity: 1; transform: translateY(0) scale(1.15); } 100% { opacity: 0; transform: translateY(-26px) scale(1); } }
+/* portrait: moved off the homes, the flame and the route (pass-light.js placeTut) */
+.pl-tut.pl-placed { position: absolute; left: 0; right: 0; margin: 0 auto; }
+/* a tap that missed the flame during the tutorial: the card nudges and says where to touch */
+.pl-tut.pl-nudge { animation: plNudge .45s ease-in-out; }
+@keyframes plNudge { 0%, 100% { translate: 0; } 20% { translate: -7px; } 40% { translate: 7px; } 60% { translate: -5px; } 80% { translate: 4px; } }
+.pl-help { font-family: var(--display); font-weight: 800; font-size: 1.15rem; color: #ffe2a8; }
+.pl-result .diya-result-box { background: #0b1433; } /* nothing of the play screen reads through the result */
+.pl-chip, .pl-lineage { unicode-bidi: isolate; }
+@media (prefers-reduced-motion: reduce) { .pl-tut, .pl-flamep.pl-tut-hi, .pl-tut.pl-nudge { animation: none; } .pl-pop { animation: none; opacity: 1; } }
+/* landscape: the panels in a column on the left of the town */
+@media (orientation: landscape) and (max-height: 600px) {
+  /* the panels in two side columns; the town fits the free column between them (pass-light.js playBox) */
+  .pl-top { padding-top: 4px; }
+  .pl-hud { position: absolute; left: calc(4px + env(safe-area-inset-left, 0px)); top: 52px; flex-direction: column; width: 140px; gap: 6px; padding: 0 6px; }
+  .pl-need { position: absolute; right: calc(6px + env(safe-area-inset-right, 0px)); top: 52px; width: 210px; margin: 0; padding-left: 56px; }
+  .pl-need img { left: 4px; bottom: auto; top: 50%; transform: translateY(-50%); width: 46px; height: 52px; } /* the face inside the card, not over the town */
+  .pl-coach { position: absolute; right: calc(6px + env(safe-area-inset-right, 0px)); top: auto; bottom: 8px; width: 210px; margin: 0; text-align: start; }
+  .pl-out { left: auto; right: calc(6px + env(safe-area-inset-right, 0px)); top: 140px; bottom: auto; transform: none; width: 210px; }
+  .pl-tut { position: absolute; margin: 0; right: calc(6px + env(safe-area-inset-right, 0px)); top: 140px; width: 210px; }
+  .pl-out:not([hidden]) ~ .pl-tut { top: 214px; }
+  /* the result card in two columns: the stars and checklist beside the buttons, so all of it fits a short screen */
+  .pl-result .diya-result-box { width: min(640px, 100%); display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; align-items: start; }
+  .pl-result .diya-result-box > :not(.diya-res-actions):not(.diya-res-close) { grid-column: 1; }
+  .pl-result .diya-res-actions { grid-column: 2; grid-row: 1 / span 9; align-self: center; padding-top: 44px; } /* clear of the close X */
+  .pl-pass .diya-result-box { width: min(520px, 100%); }
+}
+/* a short phone: smaller panels so the streets stay readable */
+@media (max-height: 700px) and (orientation: portrait) {
+  .pl-panel { min-height: 44px; padding: 4px 8px; }
+  .pl-flamep b { font-size: 1.2rem; }
+  .pl-need { min-height: 44px; margin-top: 4px; }
+  .pl-need img { width: 52px; height: 58px; left: -60px; }
+  .pl-need { margin-left: 64px; }
+  .pl-top { padding-top: 6px; }
+}
+@media (prefers-reduced-motion: reduce) { .pl-wick { animation: none; } }
+.pl .diya-result, .pl .diya-hintbox { z-index: 6; }
+/* a short landscape phone: the result and pass cards scroll so every button stays reachable */
+.pl .diya-result { overflow-y: auto; overscroll-behavior: contain; place-items: safe center; }
+.pl-soon { color: #ffe2a8; font-weight: 700; }
+.pl-soon[hidden] { display: none; }
+/* review fixes (Dec 2026) */
+.pl .diya-icon { width: 44px; height: 44px; }
+.pl .diya-result-box { max-height: none; }
+.pl-pass { background: rgba(4, 4, 16, .86); } /* the result is hidden under it: one card at a time, nothing showing through */
+.pl-pass .diya-result-box { background: #0b1433; opacity: 1; }
+#plPassTitle { padding-inline: 44px; overflow-wrap: anywhere; }
+#plPassTitle.pl-hand-no { font-size: 1.7rem; line-height: 1.15; }
+/* the three people to pass it to: unlit candles that light as each one receives it */
+.pl-slots { align-items: flex-end; min-height: 52px; }
+.pl-slots i { width: 14px; height: 30px; border-radius: 3px 3px 2px 2px; background: linear-gradient(90deg, #8f8a7c, #b9b3a3 45%, #7f7a6e); box-shadow: none; }
+.pl-slots i::before { content: ""; position: absolute; left: 50%; top: -6px; width: 2px; height: 6px; margin-left: -1px; background: #2a2a2a; }
+.pl-slots i.on { background: linear-gradient(90deg, #f6ead0, #fffaf0 40%, #e9d8b4); }
+.pl-slots i.on::after { content: ""; position: absolute; left: 50%; bottom: 100%; width: 10px; height: 14px; margin: 0 0 4px -5px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: radial-gradient(circle at 50% 70%, #fffbe8, #ffd36b 45%, #ff8a2a); box-shadow: 0 0 12px 3px rgba(255, 184, 77, .7); }
+/* the first screen's lineage: flame chips */
+.pl-chain-line { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 6px; }
+.pl-chip { padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(255, 184, 77, .55); background: rgba(11, 20, 51, .75); color: #ffe2a8; font-size: .8rem; box-shadow: 0 0 8px -2px rgba(255, 184, 77, .6); }
+.pl-chip.you { border-color: #ffe29a; color: #fff; box-shadow: 0 0 12px -1px rgba(255, 210, 120, .9); }
+.pl-arrow { font-style: normal; color: #ffb84d; }
+.pl-more { color: #cfd8ff; }
+.pl-chain-line small { flex-basis: 100%; color: #cfd8ff; font-size: .78rem; }
+/* toasts on Pass the Light screens sit at the bottom, clear of the cards and the need panel */
+body.pl-open .toast { top: auto; bottom: calc(24px + var(--safe-b)); }
 /* Your 2026 Sky (game.js recap): a full-screen story over fireworks (above sheets, under the toast), its picture to
    share, its one invitation on Home, and its rows at the top of My sky (.tl-recap) and of the home menu (.hm-recap). */
 .recap { position: fixed; inset: 0; z-index: 78; display: flex; flex-direction: column; height: var(--app-h); color: #fff; overflow: hidden;

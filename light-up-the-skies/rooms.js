@@ -84,8 +84,8 @@
     lastBeat = Date.now();
     try { await req('PUT', `online/${me()}`, { w: place, at: SV }); } catch (e) { /* offline */ }
   }
-  // Where the phone is outside a Mela Night room: Live Sky, Sky Gears, a puzzle, or home (a room keeps its temple).
-  const SCREENS = [['live-sky', 'live'], ['gears-open', 'gears'], ['diya-open', 'diya'], ['rr-open', 'rocket']];
+  // Where the phone is outside a Mela Night room: Live Sky, Sky Gears, a puzzle (Pass the Light is 'light'), or home (a room keeps its temple).
+  const SCREENS = [['live-sky', 'live'], ['gears-open', 'gears'], ['diya-open', 'diya'], ['rr-open', 'rocket'], ['pl-open', 'light']];
   const screenPlace = () => { const b = document.body.classList; for (const [c, w] of SCREENS) if (b.contains(c)) return w; return 'home'; };
   let followT = 0;
   function followScreen() {

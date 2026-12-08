@@ -231,31 +231,24 @@
   const isPremium = () => !!(game() && game().premium());
   // Premium styles (Google Flow art): golden diyas and three royal boards. Without Premium the classic look shows.
   const STYLES = { diya: [['classic', 'Classic', false], ['gold', 'Golden', true]],
-    board: [['kolam', 'Kolam', false], ['palace', 'Palace', true], ['ghat', 'River Ghat', true], ['temple', 'Temple', true]],
-    // Devotional backgrounds behind the whole screen (assets/diya-path/gods): a sanctum view, the deity or altar above,
-    // dark below the board.
-    scene: [['night', 'Night', false], ['lakshmi', 'Lakshmi', true], ['kubera', 'Kubera', true], ['balaji', 'Balaji', true],
-      ['ganesha', 'Ganesha', true], ['lakshmi-ganesha', 'Lakshmi Ganesha', true], ['golden-temple', 'Golden Temple', true],
-      ['mahavira', 'Mahavira', true], ['buddha', 'Buddha', true], ['church', 'Church', true], ['mosque', 'Mosque', true]] };
+    board: [['kolam', 'Kolam', false], ['palace', 'Palace', true], ['ghat', 'River Ghat', true], ['temple', 'Temple', true]] };
+  // (The devotional backgrounds, the Background picker and the eye that showed them are gone: the night sky stays.)
   // The numbers the Premium page states about this game, from the lists and rules above (game.js premiumFacts), so the
   // page never says a count the game doesn't keep.
   api.facts = { levels: Object.keys(CHAPTERS).length * PER_CHAPTER, free: (Object.keys(CHAPTERS).length - PREMIUM_CHAPTERS) * PER_CHAPTER,
     taster: PREMIUM_CHAPTERS * TASTER, // (the first levels of each Premium chapter, free to play: premiumLocked)
-    hints: HINTS_A_DAY, archive: ARCHIVE_DAYS, scenes: STYLES.scene.filter((x) => x[2]).length };
+    hints: HINTS_A_DAY, archive: ARCHIVE_DAYS };
   const styleOf = (kind) => { const pick = (prog.style || {})[kind], opt = STYLES[kind].find(([id]) => id === pick); return opt && (!opt[2] || isPremium()) ? pick : STYLES[kind][0][0]; };
   function applyStyle() {
     if (!el) return;
     el.root.dataset.board = styleOf('board');
-    el.root.dataset.scene = styleOf('scene');
     el.root.dataset.diyas = styleOf('diya');
   }
   function renderStyle() {
     const box = $('#diyaStyle');
     box.innerHTML = '';
     for (const [kind, label] of [['diya', 'Diyas'], ['board', 'Board']]) box.append(styleRow(kind, label));
-    // Backgrounds are picked in the puzzle itself, over the board they change
-    const pick = $('#diyaBgPick');
-    if (pick) { pick.innerHTML = ''; pick.append(styleRow('scene', 'Background')); }
+    if (root.LUTSDiyaStories) box.append(storyRow());
   }
   function styleRow(kind, label) {
     {
@@ -267,18 +260,10 @@
         const b = document.createElement('button'), on = styleOf(kind) === id;
         b.type = 'button'; b.className = `chip${on ? ' active' : ''}${paid && !isPremium() ? ' premium-only' : ''}`;
         b.textContent = name;
-        // Backgrounds show as pictures, the name under each
-        if (kind === 'scene') {
-          b.classList.add('diya-pic');
-          const img = document.createElement('i');
-          img.setAttribute('aria-hidden', 'true');
-          if (id !== 'night') img.style.backgroundImage = `url("assets/diya-path/gods/thumbs/${id}.webp")`;
-          b.prepend(img);
-        }
         if (paid && !isPremium()) { const c = document.createElement('span'); c.className = 'diya-crown'; c.textContent = ' 👑'; c.setAttribute('aria-label', 'Premium'); b.append(c); }
         b.setAttribute('aria-pressed', String(on));
         b.addEventListener('click', () => {
-          if (paid && !isPremium()) { if (kind === 'scene') previewScene(id, name); else if (game()) game().openPremium({ styles: true }); return; }
+          if (paid && !isPremium()) { if (game()) game().openPremium({ styles: true }); return; }
           prog.style = { ...(prog.style || {}), [kind]: id }; save();
           applyStyle(); renderStyle();
         });
@@ -287,29 +272,70 @@
       return row;
     }
   }
-  // A free player's tap on a Premium background shows it behind the board for a few seconds, then the old one comes back
-  // and Premium opens. Unlock opens it at once; another picture restarts the preview.
-  const PREVIEW_S = 4;
-  let previewTimer = 0;
-  function previewScene(id, name) {
-    clearInterval(previewTimer);
-    el.root.dataset.scene = id;
-    const bar = $('#diyaPreview');
-    let left = PREVIEW_S;
-    $('#diyaPreviewName').textContent = name;
-    $('#diyaPreviewLeft').textContent = String(left);
-    bar.hidden = false;
-    previewTimer = setInterval(() => { left -= 1; if (left <= 0) endPreview(true, true); else $('#diyaPreviewLeft').textContent = String(left); }, 1000);
+  // The level stories, on or off (the × on a story turns them off; this row on the map turns them on again).
+  function storyRow() {
+    const row = document.createElement('div');
+    row.className = 'diya-style-row diya-story-row';
+    row.innerHTML = '<b>Stories</b><span></span>';
+    for (const [on, name] of [[true, 'On'], [false, 'Off']]) {
+      const b = document.createElement('button'), active = storiesOn() === on;
+      b.type = 'button'; b.className = `chip${active ? ' active' : ''}`; b.textContent = name;
+      b.setAttribute('aria-pressed', String(active));
+      b.addEventListener('click', () => setStories(on));
+      row.lastChild.append(b);
+    }
+    return row;
   }
-  // offer: open Premium after (the Unlock button, or the preview running out); auto: it opens by itself (the timer), so
-  // it keeps the automatic page's rules (not on install day, once a day). A tap on Unlock always opens it.
-  function endPreview(offer, auto = false) {
-    if (!previewTimer && $('#diyaPreview').hidden) return;
-    clearInterval(previewTimer); previewTimer = 0;
-    $('#diyaPreview').hidden = true;
-    applyStyle();
-    if (offer && game() && !isPremium()) game().openPremium(auto ? { scenes: true, auto: true } : { scenes: true });
+
+  // ----- The level's story ("Pass the Light", diya-stories.js) -----
+  // Someone waits in the dark in a strip above the board: who they are and what they need. As the board fills they warm
+  // up (--diya-fill); when the last pair lights they see the light, and the strip and the result card tell how it ended
+  // ("…never … again"). The strip never covers the board, and its two lines share one place, so it keeps its height
+  // from the first move to the finale (the board never jumps).
+  let story = null; // [who, need, opening, payoff] of the level being played, or null
+  const storiesOn = () => !prog.noStory && !!root.LUTSDiyaStories;
+  function storyOf(lv) {
+    const S = root.LUTSDiyaStories;
+    if (!S || !lv || !data) return null;
+    if (lv.daily) return S.forDay((lv.no || 1) - 1);
+    const ch = data.chapters[lv.chapter];
+    return ch ? S.forLevel(ch.id, lv.index || 0) : null;
   }
+  function showStory(lv) {
+    const box = $('#diyaStory');
+    story = storiesOn() ? storyOf(lv) : null;
+    // A new level starts in the dark at once: no fade from the last one's ending.
+    box.classList.add('fresh'); box.classList.remove('seen', 'in');
+    el.root.style.setProperty('--diya-fill', '0');
+    box.hidden = !story;
+    el.root.classList.toggle('has-story', !!story);
+    if (!story) { box.classList.remove('fresh'); return; }
+    $('#diyaStoryWho').textContent = story[0];
+    $('#diyaStoryNeed').textContent = story[1];
+    $('#diyaStoryLine').textContent = story[2];
+    $('#diyaStoryAfter').textContent = story[3];
+    $('#diyaStoryLine').removeAttribute('aria-hidden'); $('#diyaStoryAfter').setAttribute('aria-hidden', 'true');
+    void box.offsetWidth; box.classList.remove('fresh'); box.classList.add('in');
+  }
+  // The light reached them.
+  function storySeen() {
+    const box = $('#diyaStory');
+    if (!story || box.hidden) return;
+    box.classList.add('seen');
+    $('#diyaStoryNeed').textContent = '✨';
+    $('#diyaStoryLine').setAttribute('aria-hidden', 'true'); $('#diyaStoryAfter').removeAttribute('aria-hidden');
+  }
+  function setStories(on) {
+    prog.noStory = on ? 0 : 1; save();
+    if (!el) return;
+    renderStyle();
+    if (!on) {
+      story = null; $('#diyaStory').hidden = true; $('#diyaResStory').hidden = true; el.root.classList.remove('has-story');
+      if (game()) game().toast('Stories hidden. Turn them back on from the Diya Path map.');
+    }
+    if (typeof root.LUTSTrack === 'function') root.LUTSTrack('diya_story', { on: on ? 1 : 0 });
+  }
+
   const premiumChapter = (i) => i >= data.chapters.length - PREMIUM_CHAPTERS;
   // Free players try the Premium chapters' first levels any time; the star gates still lead through the free chapters.
   const chapterReached = (i) => i === 0 || isPremium() || chapterStars(data.chapters[i - 1]) >= unlockAt(data.chapters[i - 1]);
@@ -373,6 +399,11 @@
           <h2 class="diya-title" id="diyaLevelName"></h2>
           <span class="diya-moves"><span id="diyaMoves"></span><small id="diyaBest"></small></span>
         </header>
+        <div class="diya-story" id="diyaStory" hidden>
+          <span class="diya-story-who" aria-hidden="true"><i id="diyaStoryWho"></i><em id="diyaStoryNeed"></em></span>
+          <div class="diya-story-text"><p id="diyaStoryLine"></p><p id="diyaStoryAfter" aria-hidden="true"></p></div>
+          <button class="diya-story-x" id="diyaStoryX" type="button" aria-label="Hide stories"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+        </div>
         <p class="diya-tip" id="diyaTip"></p>
         <div class="diya-board" id="diyaBoard"><canvas class="diya-grid" id="diyaGrid" aria-hidden="true"></canvas><canvas id="diyaCanvas"></canvas></div>
         <p class="diya-stat"><span id="diyaPairs"></span> · <span id="diyaFill"></span></p>
@@ -381,11 +412,7 @@
           <button class="diya-tool" id="diyaUndo" type="button"><svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12"/></svg>Undo</button>
           <button class="diya-tool" id="diyaRestart" type="button"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6"/><path d="M4 3.5v5.1h5.1"/></svg>Restart</button>
           <button class="diya-tool" id="diyaHint" type="button"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg>Hint <em id="diyaHints"></em></button>
-          <button class="diya-tool diya-peek" id="diyaPeek" type="button" aria-pressed="false" aria-label="Show the picture" title="Show the picture"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
-          <button class="diya-tool" id="diyaBgBtn" type="button" aria-expanded="true" aria-controls="diyaBgPick"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.6"/></svg>Background</button>
         </div>
-        <div class="diya-bg-pick" id="diyaBgPick"></div>
-        <div class="diya-preview" id="diyaPreview" role="status" hidden><span><b id="diyaPreviewName"></b> <small>Preview</small> <em id="diyaPreviewLeft"></em></span><button type="button" id="diyaPreviewUnlock">Unlock</button></div>
       </div>
       <div class="diya-result" id="diyaResult" hidden>
         <div class="diya-result-box">
@@ -393,6 +420,7 @@
           <p class="diya-kicker" id="diyaResKicker"></p>
           <h2 id="diyaResTitle"></h2>
           <p class="diya-res-stars" id="diyaResStars" aria-hidden="true"></p>
+          <div class="diya-res-story" id="diyaResStory" hidden><i id="diyaResWho" aria-hidden="true"></i><p id="diyaResStoryLine"></p></div>
           <p class="diya-res-line" id="diyaResLine"></p>
           <p class="diya-res-gems"><span id="diyaResGain"></span> <span id="diyaResStreak"></span></p>
           <div class="diya-chest" id="diyaChest" hidden><span id="diyaChestText"></span></div>
@@ -439,20 +467,7 @@
     $('#diyaUndo').addEventListener('click', () => { if (board && board.undo()) changed(); });
     $('#diyaRestart').addEventListener('click', () => { if (board) { board.restart(); resetCombo(); changed(); } });
     $('#diyaHint').addEventListener('click', useHint);
-    // The eye fades the board down so the picture behind it shows: a tap turns it on or off, holding it peeks until
-    // the finger lifts.
-    const peekBtn = $('#diyaPeek');
-    let peekDown = 0, peekWas = false;
-    peekBtn.addEventListener('pointerdown', () => { peekDown = performance.now(); peekWas = peeking(); setPeek(true); });
-    peekBtn.addEventListener('pointerup', () => { if (!peekDown) return; setPeek(performance.now() - peekDown > 350 ? false : !peekWas); peekDown = 0; });
-    peekBtn.addEventListener('pointercancel', () => { if (peekDown) { setPeek(peekWas); peekDown = 0; } });
-    peekBtn.addEventListener('click', (e) => { if (e.detail === 0) setPeek(!peeking()); }); // keyboard
-    $('#diyaPreviewUnlock').addEventListener('click', () => endPreview(true));
-    $('#diyaBgBtn').addEventListener('click', () => {
-      const pick = $('#diyaBgPick'), open = pick.hidden;
-      pick.hidden = !open; $('#diyaBgBtn').setAttribute('aria-expanded', String(open));
-      if (open) { const on = pick.querySelector('.chip.active'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' }); }
-    });
+    $('#diyaStoryX').addEventListener('click', () => setStories(false));
     $('#diyaHintClose').addEventListener('click', () => { el.hintBox.hidden = true; });
     $('#diyaHintX').addEventListener('click', () => { el.hintBox.hidden = true; });
     $('#diyaHintGems').addEventListener('click', () => {
@@ -485,7 +500,6 @@
   // ----- The level map: Daily Diya, then the chapters -----
   function showMap() {
     cancelFinale();
-    endPreview(false);
     el.play.hidden = true; el.result.hidden = true; el.hintBox.hidden = true;
     el.map.hidden = false;
     board = null;
@@ -664,7 +678,6 @@
     current = lv; board = new Board(lv); finished = false; startedAt = Date.now(); replay = null;
     if (root.LUTSTrack) { root.LUTSTrack.screen('diya_path'); root.LUTSTrack.level('diya_path', lv.daily ? 'daily' : lv.id); }
     el.root.classList.remove('diya-clean');
-    setPeek(false);
     startClip();
     sparks = []; glowAt = new Array(lv.pairs).fill(-9);
     el.map.hidden = true; el.result.hidden = true; el.hintBox.hidden = true; el.skip.hidden = true;
@@ -675,6 +688,7 @@
     const tip = dare || (!lv.daily && lv.chapter === 0 && lv.index < TUTORIAL.length ? TUTORIAL[lv.index] : '');
     $('#diyaTip').textContent = tip;
     $('#diyaTip').hidden = !tip;
+    showStory(lv);
     layout();
     changed();
   }
@@ -825,29 +839,14 @@
     // The finale plays on the board itself (no sky show, no firework sounds), then the level-complete card. The sky is
     // hushed too, so nothing left over from a show goes on bursting behind the puzzle.
     if (g && g.quiet) g.quiet();
-    setPeek(false);
+    storySeen();
     finale(stars, () => { showResult(); });
     setTimeout(() => endClip(true), 1200); // the lit board glows on the clip's last second
   }
-  const peeking = () => !!el && el.root.classList.contains('peek');
-  function setPeek(on) {
-    if (!el) return;
-    el.root.classList.toggle('peek', on);
-    $('#diyaPeek').setAttribute('aria-pressed', String(on));
-  }
-
-  // ----- The level's clip: each level is recorded as it is played (the god picture, the board, the diyas), so Share
+  // ----- The level's clip: each level is recorded as it is played (the night, the board, the diyas), so Share
   // video sends the real game. Kept in memory only, up to two minutes, and dropped when the next level starts. -----
   const CLIP_W = 540, CLIP_H = 960, CLIP_MAX = 120;
   let clip = null, clipVideo = null;
-  const sceneArt = {};
-  function sceneImage() {
-    const id = el.root.dataset.scene || 'night';
-    if (id === 'night') return null;
-    if (!sceneArt[id]) { const im = new Image(); im.src = `assets/diya-path/gods/${id}.webp`; sceneArt[id] = im; }
-    const im = sceneArt[id];
-    return im.complete && im.naturalWidth ? im : null;
-  }
   function startClip() {
     endClip(false);
     clipVideo = null;
@@ -881,13 +880,11 @@
     const c = clip, g = c.g, W = CLIP_W, H = CLIP_H;
     if ((performance.now() - c.start) / 1000 > CLIP_MAX) { endClip(true); return; }
     g.fillStyle = '#07061a'; g.fillRect(0, 0, W, H);
-    const im = sceneImage();
-    if (im) { const s = Math.max(W / im.naturalWidth, H / im.naturalHeight); g.drawImage(im, (W - im.naturalWidth * s) / 2, 0, im.naturalWidth * s, im.naturalHeight * s); }
     const side = W * 0.92, x = (W - side) / 2, y = H * 0.52 - side / 2;
     const a = parseFloat(getComputedStyle(el.canvas).opacity) || 0;
     g.save();
     g.globalAlpha = a;
-    if (!im) { g.fillStyle = 'rgba(10, 10, 40, 0.55)'; g.fillRect(x, y, side, side); }
+    g.fillStyle = 'rgba(10, 10, 40, 0.55)'; g.fillRect(x, y, side, side);
     g.drawImage(el.canvas, x, y, side, side);
     g.restore();
     g.fillStyle = '#ffe2a8'; g.font = '600 30px Outfit, sans-serif'; g.textAlign = 'center';
@@ -939,6 +936,9 @@
     $('#diyaResKicker').textContent = levelName(current);
     $('#diyaResTitle').textContent = stars === 3 ? 'Perfect light!' : stars === 2 ? 'Every square filled!' : 'All diyas lit!';
     $('#diyaResStars').textContent = starText(stars);
+    // The story's ending: the one who waited, lit up, and how it ended for them.
+    $('#diyaResStory').hidden = !story;
+    if (story) { $('#diyaResWho').textContent = story[0]; $('#diyaResStoryLine').textContent = story[3]; }
     $('#diyaResLine').textContent = stars === 1 ? 'Fill every square for 2 stars'
       : stars === 2 ? `Finish in ${b.k} moves for 3 stars` : newBest ? `New best: ${b.moves} moves` : `${b.moves} moves`;
     $('#diyaResGain').textContent = gain ? `💎 +${gain}` : '';
@@ -1026,7 +1026,7 @@
     const cx = (i) => ox + (i % n + 0.5) * cell, cy = (i) => oy + (((i / n) | 0) + 0.5) * cell;
     // The cell washes and the grid go on the canvas underneath: on screen they look the same, and neither a recorded
     // clip nor a Share video replay shows them.
-    const key = `${W}|${cell}|${ox}|${oy}|${el.root.dataset.scene || ''}|${replay ? 1 : 0}|${board.paths.map((p, c) => p.join('.') + (board.connected(c) ? '!' : '')).join('/')}`;
+    const key = `${W}|${cell}|${ox}|${oy}|${replay ? 1 : 0}|${board.paths.map((p, c) => p.join('.') + (board.connected(c) ? '!' : '')).join('/')}`;
     if (key !== gridKey) { gridKey = key; drawGrid(n, W); }
     // glowing tubes
     g.lineCap = 'round'; g.lineJoin = 'round';
@@ -1088,20 +1088,19 @@
       gg.fillStyle = rgba(COLOURS[c].hex, board.connected(c) ? 0.16 : 0.09);
       for (const i of p) gg.fillRect(ox + (i % n) * cell + 1, oy + ((i / n) | 0) * cell + 1, cell - 2, cell - 2);
     }
-    // The grid: a dark band under a bright line, so the cells read on the night and on any part of a picture
+    // The grid: a dark band under a bright line, so the cells read on the night and on any board
     if (!replay) {
     const g = gg;
     g.save();
-    const onPicture = (el.root.dataset.scene || 'night') !== 'night'; // also while a Premium one is previewed
     g.beginPath();
     for (let k = 0; k <= n; k++) {
       g.moveTo(ox + k * cell, oy); g.lineTo(ox + k * cell, oy + n * cell);
       g.moveTo(ox, oy + k * cell); g.lineTo(ox + n * cell, oy + k * cell);
     }
-    g.strokeStyle = onPicture ? 'rgba(0, 0, 0, 0.75)' : 'rgba(4, 4, 20, 0.6)'; g.lineWidth = onPicture ? 4.5 : 3.5;
+    g.strokeStyle = 'rgba(4, 4, 20, 0.6)'; g.lineWidth = 3.5;
     g.stroke();
-    g.strokeStyle = onPicture ? 'rgba(255, 232, 170, 0.95)' : 'rgba(176, 186, 255, 0.62)'; g.lineWidth = onPicture ? 2 : 1.5;
-    g.shadowColor = onPicture ? 'rgba(255, 200, 90, 0.55)' : 'rgba(140, 150, 255, 0.8)'; g.shadowBlur = 5;
+    g.strokeStyle = 'rgba(176, 186, 255, 0.62)'; g.lineWidth = 1.5;
+    g.shadowColor = 'rgba(140, 150, 255, 0.8)'; g.shadowBlur = 5;
     g.stroke();
     g.restore();
     }
@@ -1212,7 +1211,6 @@
     if (!raf) raf = requestAnimationFrame(frame);
   }
   function close() {
-    if (el) endPreview(false);
     if (!el || el.root.hidden) return;
     if (root.LUTSTrack) { root.LUTSTrack.levelEnd('diya_path', 'quit'); root.LUTSTrack.screen('home'); }
     if (showTimer) { clearTimeout(showTimer); showTimer = 0; }

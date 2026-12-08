@@ -4195,7 +4195,6 @@
     // features are the same everywhere; only how they are named changes). Each element may be missing on a trimmed page.
     const set = (sel, inIndia, elsewhere) => { const el = $(sel); if (el) el.textContent = t(india ? inIndia : elsewhere); };
     set('#fbFollowLine', 'Diwali wishes, new crackers and updates', 'Festival wishes, new fireworks and updates');
-    set('#premiumScenesLine', 'Play Diya Path before Lakshmi, Ganesha, Balaji and more', 'Play Diya Path before glowing sacred backgrounds');
     set('#premiumStylesRow', 'Golden diyas & royal boards', 'Golden lamps & royal boards'); // (a row of the table renderCompare draws)
     set('#wallLead', 'Fireworks on your home screen, over India’s landmarks. Tap your screen to light more.', 'Fireworks on your home screen, over a midnight skyline. Tap your screen to light more.');
     const mela = $('#melaCount'); // (rooms.js swaps in a live count once enough are playing)
@@ -7310,6 +7309,7 @@
     if (window.DiyaPath && window.DiyaPath.back()) return true;
     if (window.RocketRush && window.RocketRush.back()) return true;
     if (window.SkyGears && window.SkyGears.back()) return true;
+    if (window.PassLight && window.PassLight.back()) return true;
     if (!$('#rewardsPanel').hidden) { closeRewards(); return true; }
     if (!$('#crackerTrial').hidden) { $('#crackerTrial').hidden = true; return true; }
     if (launch.state !== 'READY') { abortLaunch(); return true; }
@@ -8220,7 +8220,7 @@
   // link_open and counts link_open, link_open_<kind>. A countdown opened in the minutes
   // around its midnight (the calendar's 11:58 alert, or just in time) counts as one at midnight too.
   function linkOpened() {
-    const h = location.hash, c = /card=/.test(h) ? readHash() : null, key = h.match(/^#(vs|duel|rrvs|dpvs|heist|room|grat|wish)=/);
+    const h = location.hash, c = /card=/.test(h) ? readHash() : null, key = h.match(/^#(vs|duel|rrvs|dpvs|plf|plvs|heist|room|grat|wish)=/);
     // (the website's own address from a caption opens nothing: it is counted by the word it was shared under, homeLink)
     const home = !window.LUTSNative && h.length < 2 && LINK_CAMPAIGNS.has(incomingTag.campaign) ? incomingTag.campaign : '';
     const kind = c ? (c.lit ? 'dedication' : cdOf(c) ? 'countdown' : 'card') : /^#daily\b/.test(h) ? 'daily' : key ? LINK_KINDS[key[1]] : /^#live=nysky\b/.test(h) ? 'nysky' : home;
@@ -8281,7 +8281,7 @@
   // In the app a link can open into the running page, its tags set with it (DeepLinks.kt): its share id as it is now.
   const linkTerm = () => { try { const t = new URLSearchParams(location.search).get('utm_term') || ''; return /^[a-z]{8}$/.test(t) ? t : ''; } catch (e) { return ''; } };
   // (the kinds of link, and the words the website's own address is shared under: homeLink)
-  const LINK_CAMPAIGNS = new Set(['card', 'countdown', 'dedication', 'daily', 'challenge', 'duel', 'rocket', 'diya', 'heist', 'room', 'gratitude', 'wish', 'share', 'chor', 'level', 'mysky', 'badge', 'nysky', 'recap']);
+  const LINK_CAMPAIGNS = new Set(['card', 'countdown', 'dedication', 'daily', 'challenge', 'duel', 'rocket', 'diya', 'light', 'heist', 'room', 'gratitude', 'wish', 'share', 'chor', 'level', 'mysky', 'badge', 'nysky', 'recap']);
   // ----- An install lands on what was sent -----
   // Someone opens a shared link without the app, gets it from Google Play and starts it: that first start opens the
   // same card or challenge, not plain Home. Google Play hands a new install the referrer= text of the Play link it
@@ -8299,8 +8299,8 @@
   const LAND_FIT = 800, LAND_MAX = 2000;
   // A challenge link's kind for its utm tags, by its key: #vs= is a Lantern Rush challenge, #rrvs= Rocket Rush, and so on
   // (#grat= a Gratitude Challenge team's link, #wish= a Public Wish's).
-  const LINK_KINDS = { vs: 'challenge', duel: 'duel', rrvs: 'rocket', dpvs: 'diya', heist: 'heist', room: 'room', grat: 'gratitude', wish: 'wish' };
-  const LAND_RE = /^(card|vs|duel|rrvs|dpvs|heist|room|daily|grat|wish|re)(=[A-Za-z0-9_=&%.-]*)?$/;
+  const LINK_KINDS = { vs: 'challenge', duel: 'duel', rrvs: 'rocket', dpvs: 'diya', plf: 'light', plvs: 'light', heist: 'heist', room: 'room', grat: 'gratitude', wish: 'wish' };
+  const LAND_RE = /^(card|vs|duel|rrvs|dpvs|plf|plvs|heist|room|daily|grat|wish|re)(=[A-Za-z0-9_=&%.-]*)?$/;
   const WISH_ID = /^[A-Za-z0-9]{6,40}_\d{8}(?:_\d{1,2})?$/;
   // base64url JSON, as every link's payload is written (encodeCard); null for anything else. Never trusted for more.
   const linkJson = (b64) => {
@@ -8328,7 +8328,7 @@
       if (key === 'room') return /^[A-Za-z0-9]{4}$/.test(rest) ? { kind: 'room' } : null;
       if (key === 'wish') return WISH_ID.test(rest) ? { kind: 'wish' } : null;
       if (key === 'grat') return rest && rest === b64 && clean(decodeURIComponent(rest), 30) ? { kind: 'gratitude' } : null;
-      const v = rest === b64 ? linkJson(b64) : null; // vs, duel, rrvs, dpvs, heist: one payload, nothing after it
+      const v = rest === b64 ? linkJson(b64) : null; // vs, duel, rrvs, dpvs, plf, plvs, heist: one payload, nothing after it
       if (!v || (key === 'duel' && !(Array.isArray(v.l) && Array.isArray(v.t)))) return null;
       return { kind: LINK_KINDS[key] };
     } catch (e) { return null; } // (a card that doesn't decode, a broken escape)
@@ -8895,9 +8895,9 @@
     // page had been opened with it; later it is set as a link opening in the running app is (hashchange).
     if (landing.started) { location.hash = item; return; }
     history.replaceState(null, '', `${location.pathname}${location.search}#${item}`);
-    // Rocket Rush and Diya Path looked for their link as their own files loaded, before this one: they hear of it once
-    // the game is up, as they hear of a link opening in the running app.
-    if (/^(rrvs|dpvs)=/.test(item)) { const tell = () => { if (location.hash !== `#${item}`) return; if (window.LUTSGame && window.LUTSDuel) window.dispatchEvent(new Event('hashchange')); else setTimeout(tell, 300); }; setTimeout(tell, 800); }
+    // Rocket Rush, Diya Path and Pass the Light looked for their link as their own files loaded, before this one: they
+    // hear of it once the game is up, as they hear of a link opening in the running app.
+    if (/^(rrvs|dpvs|plf|plvs)=/.test(item)) { const tell = () => { if (location.hash !== `#${item}`) return; if (window.LUTSGame && window.LUTSDuel) window.dispatchEvent(new Event('hashchange')); else setTimeout(tell, 300); }; setTimeout(tell, 800); }
   }
   // A landing counts once something of it is on screen: its route has opened its card, sheet or game. One whose route
   // opens nothing (a wish taken back since, a challenge its own checks refuse) is not a landing: the link comes off the
@@ -8907,7 +8907,7 @@
   // Up: anything over Home or in its place (another screen, a show, a puzzle, a sheet, a gate, Premium, Home's menu,
   // Settings, the sky picker). Home's own More is Home: a player using it has touched it (touchedSince).
   const LAND_UP = '.modal:not([hidden]), .live-gate:not([hidden]), #premiumPanel:not([hidden]), #worldPanel:not([hidden]), #homeMenu:not([hidden]), #settings.open';
-  const landUp = () => !document.body.classList.contains('home') || live.on || /\b(rr|diya|gears)-open\b/.test(document.body.className) || !!document.querySelector(LAND_UP);
+  const landUp = () => !document.body.classList.contains('home') || live.on || /\b(rr|diya|gears|pl)-open\b/.test(document.body.className) || !!document.querySelector(LAND_UP);
   let landTimer = 0;
   function landWatch(kind) {
     const wish = kind === 'wish', until = Date.now() + (wish ? 20e3 : 5e3);
@@ -9216,6 +9216,7 @@
         if (combo.spins) wallet.spins += combo.spins;
         if (combo.hints && window.LUTSDiyaHints) window.LUTSDiyaHints(combo.hints);
         if (combo.hints && window.LUTSRocketHints) window.LUTSRocketHints(combo.hints);
+        if (combo.hints && window.LUTSLightHints) window.LUTSLightHints(combo.hints);
         comboName = combo.name;
       }
       // Doubled once at most: the first pack anyone buys, and each of the four packs once while Buy 1 Get 1 Free is on.
@@ -11283,11 +11284,11 @@
     }
     return out;
   }
-  // Consecutive days with a Daily Sky (or a solved Daily Diya or Daily Rocket), counting today once it is played.
-  // One missed day a week is forgiven, as for the streak diya.
+  // Consecutive days with a Daily Sky (or a solved Daily Diya, Daily Rocket or Pass the Light door on its own date),
+  // counting today once it is played. One missed day a week is forgiven, as for the streak diya.
   function dailyStreak(st = loadRush()) {
-    const days = st.days || {}, diya = st.diya || {}, rocket = st.rocket || {}, d = new Date();
-    const has = (dt) => days[dayKey(dt)] !== undefined || !!diya[dayKey(dt)] || !!rocket[dayKey(dt)];
+    const days = st.days || {}, diya = st.diya || {}, rocket = st.rocket || {}, light = st.light || {}, d = new Date();
+    const has = (dt) => days[dayKey(dt)] !== undefined || !!diya[dayKey(dt)] || !!rocket[dayKey(dt)] || !!light[dayKey(dt)];
     if (!has(d)) d.setDate(d.getDate() - 1);
     let n = 0, sinceGrace = 7;
     for (;;) {
@@ -11661,7 +11662,7 @@
   const worldThumb = (id, fallback) => (isWorld(id) ? `assets/worlds/thumb/${WORLD_BY_ID[id].thumb || id}.webp` : fallback);
   // My sky: a shared moment's short title, by kind (the moment's own line goes under it).
   const MOMENT_TITLE = { card: 'Love card', bday: 'Birthdays', joy: 'Light someone up', live: 'Live Sky', story: 'Story', gears: 'Spiral', ach: 'Achievements',
-    daily: 'Daily Sky', rush: 'Lantern Rush', rocket: 'Rocket Rush', diya: 'Diya Path', duel: 'Sky Duel', mela: 'Mela Night', heist: 'Street Heist', spark: 'Sparkler' };
+    daily: 'Daily Sky', rush: 'Lantern Rush', rocket: 'Rocket Rush', diya: 'Diya Path', light: 'Pass the Light', duel: 'Sky Duel', mela: 'Mela Night', heist: 'Street Heist', spark: 'Sparkler' };
   const artCache = new Map();
   const loadArt = (src) => {
     if (!artCache.has(src)) artCache.set(src, new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }));
@@ -19004,7 +19005,7 @@
       liveCrackers: LIVE_CRACKERS.length, liveCrackerGems: SHELL_GEM_COST[LIVE_CRACKERS[0][0]],
       premiumItems: PREMIUM_ITEMS.size, premiumShells: PREMIUM_SHELLS.size, crackers: ITEM_ORDER.length,
       landmarks: REAL_PLACES.length, landmarks3d: REAL_PLACES.filter((w) => SCENES_3D[w.id]).length,
-      levels: dp.levels || 0, freeLevels, moreLevels: (dp.levels || 0) - freeLevels, taster: dp.taster || 0, hints: dp.hints || 0, archive: dp.archive || 0, scenes: dp.scenes || 0,
+      levels: dp.levels || 0, freeLevels, moreLevels: (dp.levels || 0) - freeLevels, taster: dp.taster || 0, hints: dp.hints || 0, archive: dp.archive || 0,
       wishFree: PW.FREE_A_DAY || 0, wishMax: PW.PREMIUM_A_DAY || 0, slots: SG.MAX_SLOTS || 0, freeSlots: SG.FREE_SLOTS || 0,
       mega: MEGA, burstFree: BURST_FREE, burstLow: BURST_LOW, rack: MAX_SLOTS, reasons: PAGES_MAX, reasonsFree: PAGES_FREE,
       graceFree: GRACE_FREE, gracePremium: GRACE_PREMIUM,
@@ -19050,7 +19051,6 @@
         : intent.view3d ? ['India’s landmarks in 3D', say('Walk the forecourt of all {0} landmarks in 3D and look around as the fireworks burst.', F.landmarks3d)]
         : intent.countdown ? ['Every landmark and a drone finale with both names', say('Every cracker free, clean photos and videos, 3D landmarks, AR and {0} levels in each puzzle game.', F.levels)]
         : intent.reasons ? ['Ten reasons on every card', say('Premium cards hold up to {0} reasons that turn through after the show.', F.reasons)]
-        : intent.scenes ? ['Sacred backgrounds for Diya Path', abroad() ? 'Play before glowing sacred backgrounds, temples and shrines.' : 'Play before Lakshmi, Ganesha, Balaji, the Golden Temple and more.']
         : intent.styles ? [abroad() ? 'Golden lamps and royal boards' : 'Golden diyas and royal boards', 'Premium dresses Diya Path in gold, with palace, river ghat and temple boards.']
         : intent.archive ? ['Play every past daily puzzle', 'Missed a day? Premium opens every past Daily Diya and Daily Rocket.']
           : wanted ? [`Light the ${wanted} with Premium`, 'Unlock this cracker and every other Premium cracker whenever you like.']
@@ -19159,7 +19159,7 @@
       { id: 'starmine', ico: '🎇', b: say('{0} star-mine crackers', F.liveCrackers), s: 'Star mine, Niagara, Rainbow comb, Petal storm and every Live Sky set piece, yours to fire for free.' },
       { id: 'clean', ico: '✨', b: 'No mark, anywhere', s: 'Your photos, videos, Live Sky and live wallpapers stay clean, without our mark.' },
       { id: 'levels', ico: '🧩', b: say('{0} levels each, all open', F.levels), s: say('Diya Path and Rocket Rush: {0} more levels each, every chapter now, and unlimited hints ({1} each without Premium).', F.moreLevels, gem(PUZZLE_HINT_GEMS)) },
-      { id: 'worlds', ico: '🏛️', b: 'India in 3D, and in your room', s: say(tv ? 'All {0} landmarks in 3D, and the sacred Diya Path backgrounds.' : 'All {0} landmarks in 3D, AR fireworks, and the sacred Diya Path backgrounds.', F.landmarks3d) },
+      { id: 'worlds', ico: '🏛️', b: 'India in 3D, and in your room', s: say(tv ? 'All {0} landmarks in 3D.' : 'All {0} landmarks in 3D, and AR fireworks.', F.landmarks3d) },
       { id: 'wishes', ico: '🎆', b: say('{0} Public Wishes a day', F.wishMax), s: say(wishesIndia() ? 'Wishes of India writes your loved ones’ names over the whole country: {0} a day free, up to {1} with Premium.' : 'Wishes of the World writes your loved ones’ names in the sky for players everywhere: {0} a day free, up to {1} with Premium.', F.wishFree, F.wishMax) },
       { id: 'spirals', ico: '🌀', b: 'Magic Spirals, every gear and pen', s: say('Every ring, bar and big rolling gear, the rainbow pen and {0} signature slots. Without Premium they cost gems.', F.slots) },
       { id: 'streak', ico: '🔥', b: 'A safer streak', s: 'Miss a day twice a week and keep your streak and its bigger gifts.' },
@@ -19216,7 +19216,6 @@
       ['Puzzle hints', say('{0} a day', F.hints), 'Unlimited', true],
       ['Past daily puzzles', 'Today’s', say('Last {0} days', F.archive)],
       [abroad() ? 'Golden lamps & royal boards' : 'Golden diyas & royal boards', 'Classic', 'All styles', false, false, 'premiumStylesRow'],
-      ['Sacred backgrounds: Lakshmi, Ganesha, Balaji and more', 'Night', `+${numFmt(F.scenes)}`], // (Night, and this many more)
       ['Your photos, videos, Live Sky and wallpapers', 'With our mark', 'Clean, no mark', true],
       // Light shows: Tonight's show from Home plays to its end every day; the list keeps a few shows open always (the
       // New Year countdown and the Midnight Wave among them in their weeks), one more of the player's choice a day, and
@@ -19283,7 +19282,7 @@
   // of the last), never over a sheet, a Live Sky show (Tonight's show too: its end card's quiet line is its offer), a
   // recording, a share or a card being played, and never while Home is showing. A tap always opens the page.
   const PAUTO_KEY = 'luts:pauto';
-  const puzzleUp = () => ['diya-open', 'rr-open', 'gears-open'].some((c) => document.body.classList.contains(c)); // a puzzle covers Home
+  const puzzleUp = () => ['diya-open', 'rr-open', 'gears-open', 'pl-open'].some((c) => document.body.classList.contains(c)); // a puzzle covers Home
   const homeShowing = () => mode === 'intro' && !puzzleUp();
   const shareUp = () => sending || !$('#shareApps').hidden || !$('#shareBar').hidden; // the app's share row or bar, or the phone's sheet
   function autoPremiumOk() {
@@ -21050,12 +21049,13 @@
     hintCost: () => PUZZLE_HINT_GEMS,
     buyHint() { if (spendGems(PUZZLE_HINT_GEMS, 'puzzle_hint')) return true; openGems({ cost: PUZZLE_HINT_GEMS, label: 'Hint' }); return false; },
     // A finished daily puzzle's score for its category leaderboard ("diya" or "rocket"); everyone plays the same puzzle,
-    // so Play's daily, weekly and all-time lists rank today's, this week's and the best daily ever.
+    // so Play's daily, weekly and all-time lists rank today's, this week's and the best daily ever. (Pass the Light's
+    // doors have no Play Games board yet, so "light" posts nothing until one is set up in GameAchievements.LEADERBOARDS.)
     dailyScore(kind, score) { if ((kind === 'diya' || kind === 'rocket') && score > 0) postScores(`${kind}:${Math.round(score)}`); },
     // A finished puzzle level (Diya Path, Rocket Rush) pays no gems: gems come from the shop and buy extra hints.
     reward({ stars, had = 0, index = 0, daily = false }) {
       const gain = 0, chest = 0;
-      // Festival Points: 20 per new star; the day's daily puzzle (Diya or Rocket) 60 the first time it is solved.
+      // Festival Points: 20 per new star; the day's daily puzzle (Diya, Rocket or Pass the Light's door) 60 the first time it is solved.
       if (daily) { if (!had && stars) festPoints('puzzleDaily', 60); }
       else festPoints('puzzle', Math.max(0, stars - had) * 20);
       if (stars && window.LUTSGoals) LUTSGoals.tick('puzzle');
@@ -21065,11 +21065,16 @@
         const nm = (($('#diyaLevelName') || {}).textContent || '').trim() || (daily ? 'Daily Diya' : 'Diya Path');
         moment({ kind: 'diya', icon: '🪔', line: 'Diya Path · {0} · {1}★', args: [nm, stars], thumb: 'assets/menu/thumb-diya.webp', key: `diya:${nm}`, within: 60000, best: stars }); // (a worse replay keeps the better)
       }
+      // My sky: a Pass the Light door lit (pass-light.js), as Diya Path's
+      if (end && end.mode === 'pass_light' && end.result === 'win' && Date.now() - end.at < 3000) {
+        const nm = (($('#plName') || {}).textContent || '').trim() || 'Pass the Light';
+        moment({ kind: 'light', icon: '🕯️', line: 'Pass the Light · {0} · {1}★', args: [nm, stars], thumb: 'assets/pass-light/b-house.webp', key: `light:${nm}`, within: 60000, best: stars });
+      }
       return { gain, chest };
     },
-    // The solved Daily Diya (or cleared Daily Rocket) counts toward the Daily Sky streak.
+    // The solved Daily Diya (or cleared Daily Rocket, or Pass the Light's door on its own date) counts toward the Daily Sky streak.
     markDaily(day = dayKey(), kind = 'diya') {
-      const st = loadRush(), k = kind === 'rocket' ? 'rocket' : 'diya';
+      const st = loadRush(), k = kind === 'rocket' || kind === 'light' ? kind : 'diya';
       st[k] = st[k] || {};
       st[k][day] = 1;
       const keys = Object.keys(st[k]).sort();
@@ -21093,8 +21098,10 @@
     // A Live Sky show is starting by its scripted tap on Start the show: not the player's own tap (home-focus.js keeps
     // the last thing played from Home, and a show from the list is Live Sky, not Start the show).
     liveStarting: () => !!live.boot,
-    // True once today's Daily Sky, Diya or Rocket is played (the streak is safe for today).
-    playedToday() { const st = loadRush(), k = dayKey(); return (st.days || {})[k] !== undefined || !!(st.diya || {})[k] || !!(st.rocket || {})[k]; },
+    // True once today's Daily Sky, Diya, Rocket or Pass the Light door is played (the streak is safe for today).
+    playedToday() { const st = loadRush(), k = dayKey(); return (st.days || {})[k] !== undefined || !!(st.diya || {})[k] || !!(st.rocket || {})[k] || !!(st.light || {})[k]; },
+    // Pass the Light's New Year's Eve door hands into the New Year sky's sheet while its season is on: false when it isn't.
+    newYearSky() { if (!skyNow()) return false; openSky(false); return true; },
     // Home's Play row (home-focus.js): today's Daily Sky played, and its tile's badge and line put right for the day
     // (after local midnight with Home on screen nothing else repaints them).
     dailyPlayed() { return (loadRush().days || {})[dayKey()] !== undefined; },
