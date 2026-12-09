@@ -33,7 +33,7 @@
 <body>
   <main>
     <h1>Privacy Policy</h1>
-    <p class="meta">Light Up the Skies · Effective 7 December 2026</p>
+    <p class="meta">Light Up the Skies · Effective 9 December 2026</p>
 
     <div class="card">
       <p>The game has no required accounts and is always ad-free. Your settings, drawings, photos,
@@ -359,6 +359,18 @@
       records are deleted on 9 January 2027, after the season (see <a href="#delete-data">Deleting your data</a>); the
       countries' counts, which are numbers with no ID, stay.</p>
 
+    <h2 id="pass-the-light">Pass the Light</h2>
+    <p>In Pass the Light a player can pass their candle flame on with a link. When you receive a light (you open such a link
+      and tap <em>Receive</em>), the app sends to our Google Firebase database (Realtime Database) the anonymous Firebase
+      ID of your phone (no email, phone number or account) with a short record: how many lights this phone has received
+      this season (at most a few count), which flame it came from and the chain it belongs to (short random codes, not
+      names), the two-letter code of your country (the one under <em>Celebrating in</em>, chosen or guessed as for the
+      New Year sky above) and which home lights it added to. The world's and the countries' counts go up by one and are
+      shown to everyone; the names you type on a flame stay in the link you share and are never sent to us. The record
+      is kept with your ID only so that one phone cannot inflate the counts; no other player can read it. The per-phone
+      records are deleted after the season, from 7 January 2027 (see <a href="#delete-data">Deleting your data</a>); the
+      counts, which are numbers with no ID, stay.</p>
+
     <h2 id="for-business">For business</h2>
     <p>If you use For business in the Android app, the business name and email address you type before an example game, or
       with a concept order, are stored in our Google Firebase database (Firestore, collections <code>biz_leads</code> and
@@ -502,6 +514,11 @@
         once, so that one phone adds one light a night). We delete all of them on 9 January 2027, after the season ends
         on 6 January. A record holds no name or contact details, so we cannot find yours from an email; the
         countries' counts, which are numbers with no ID, stay.</li>
+      <li><strong>Pass the Light receipts</strong> (<code>pl/u/&lt;ID&gt;</code> and <code>pl/once/&lt;ID&gt;</code>: your
+        phone's anonymous Firebase ID with how many lights it received, short flame codes and the two-letter country
+        code): uninstalling the app or clearing its data does not remove them, and the app cannot delete them (they stop
+        one phone inflating the counts). We delete all of them after the season, from 7 January 2027. A record holds no
+        name or contact details, so we cannot find yours from an email; the counts, which are numbers with no ID, stay.</li>
       <li><strong>Subscription records held by RevenueCat</strong> (the anonymous app user ID, your purchase and
         subscription history, and the technical information listed under Premium subscriptions): email
         <a href="mailto:gemmyapps@gmail.com?subject=Delete%20my%20Light%20Up%20the%20Skies%20data">gemmyapps@gmail.com</a>
