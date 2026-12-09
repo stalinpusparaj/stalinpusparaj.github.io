@@ -7,7 +7,7 @@
   const $ = (s) => document.querySelector(s);
   // [selector, label when the button has none of its own, icon (an emoji or a picture) when it has no picture of its own]
   const GROUPS = [
-    { title: 'Play', items: [['#btnStart', 'Start the show', 'assets/menu/thumb-show.webp'], ['#btnIntroCard', 'Create a love card', 'assets/menu/thumb-card.webp'], ['#btnChor'], ['#btnHeist'],
+    { title: 'Play', items: [['#btnStart', 'Start the show', 'assets/menu/thumb-show.webp'], ['#btnIntroCard', 'Create a love card', 'assets/menu/thumb-card.webp'], ['#btnGiftGlow'], ['#btnChor'], ['#btnHeist'],
       ['#btnDiya'], ['#btnRocket'], ['#btnGears'], ['#btnPassLight'], ['#btnDailySky'], ['#btnLiveSky'], ['#btnWallpapers'], ['#btnSparkName'], ['#btnBoard']] },
     { title: 'For your people', items: [['#btnFest'], ['#btnGrat'], ['#btnJoy'], ['#btnBirthdays'], ['#btnWishes'], ['#btnEventSky'], ['#btnMosaic'], ['#btnBiz'], ['#btnMySky']] },
     // (Street Heist and the Leaderboard are listed once, under Play: the Challenges row's buttons only forward to them)

@@ -518,7 +518,7 @@
   // o.K: fewer touch points (a night searched on the phone, quicker and a little coarser).
   function solve(level, o = {}) {
     const nd = need(level, { K: o.K });
-    const F0 = level.gift ? 0 : Math.round(nd * F0_MUL);
+    const F0 = level.gift ? 0 : Math.round(nd * (level.fm || F0_MUL)); // (fm: a level's own, tighter factor; the doors keep F0_MUL)
     const lv = { ...level, F0 };
     const pick = (lost) => {
       let r = route(lv, { lost, K: o.K }), u = walkRoute(lv, r);
@@ -683,7 +683,7 @@
       if (lay.residents.filter((r) => !r.lost).length < Math.min(4, spec.n) || !lay.residents.some((r) => r.lost)) continue;
       if (lay.residents.length > 12) continue;
       if ((spec.wind || 0) > lay.wind.length) continue;
-      const base = { ...lay, gift: !!spec.gift, gentle: !!spec.gentle };
+      const base = { ...lay, gift: !!spec.gift, gentle: !!spec.gentle, ...(spec.fm ? { fm: spec.fm } : {}) };
       let sol = solve(base, { K });
       const lv = { ...base, F0: sol.F0, best: sol.best, bestLost: sol.bestLost, ...(spec.remix ? { s2: REMIX_STAR2 } : {}), seed: s };
       if (!(Number.isFinite(sol.best) && Number.isFinite(sol.bestLost) && accept(lv, sol) && (!spec.minNaive || !sol.naive.ok) && twistsOk(spec, lv, sol, K))) continue;
@@ -759,9 +759,67 @@
   }
   const doorKey = (d) => `d-${d}`;
 
+  // ---------- The levels: 600 in 12 chapters of 50, all year round ----------
+  // Each chapter brings in one thing (the glow that spreads, the order, the wind, the sad one, the table, the far hill)
+  // and the ones after mix them. Inside a chapter the streets grow (n from lo to hi), and from chapter to chapter the
+  // start flame gets tighter (fm: the least start flame x fm, from 1.6 down to 1.3). The last level of a chapter is a
+  // whole street. A level's focus is the neighbour of its story (pass-light-stories.js), so the portrait on the need card is
+  // the one the story is about: the seven take turns (every seventh level, the same one), never twice in a row.
+  // Made ahead by tools/pass-light-levels.cjs into assets/pass-light/levels.json as rows [seed, F0, best, bestLost]: the
+  // phone only lays a level out (layoutOf), and tests/pass-light-levels.test.cjs proves each row from the solver again.
+  const PER_CHAPTER = 50;
+  const CHAPTERS = [
+    { id: 'first', name: 'First lights', n: [4, 6], fm: 1.6, lay: ['scatter', 'cluster-far', 'pair', 'scatter'] },
+    { id: 'close', name: 'Close together', n: [5, 8], fm: 1.55, lay: ['pair', 'chain', 'clusters', 'chain'] },
+    { id: 'order', name: 'The right order', n: [5, 8], fm: 1.5, lay: ['cluster-far', 'clusters', 'scatter'], minNaive: 2, oneFirst: true },
+    { id: 'wind', name: 'Windy lanes', n: [5, 8], fm: 1.5, wind: 1, lay: ['scatter', 'clusters', 'cluster-far'] },
+    { id: 'stop', name: 'Stop for the one', n: [5, 8], fm: 1.5, sad: 1, sadFocus: true, lay: ['scatter', 'clusters', 'pair'] },
+    { id: 'table', name: 'Sharing tables', n: [6, 8], fm: 1.45, tables: 1, branch: true, lay: ['scatter', 'clusters'] },
+    { id: 'hill', name: 'The far hill', n: [6, 9], fm: 1.45, wind: 'some', lost: true, lay: ['scatter', 'cluster-far', 'clusters'] },
+    { id: 'storm', name: 'Wind and sorrow', n: [6, 9], fm: 1.45, wind: 1, sad: 1, sadFocus: true, lay: ['scatter', 'clusters'] },
+    { id: 'feast', name: 'A table for all', n: [7, 9], fm: 1.4, tables: 1, sad: 1, wind: 'some', lay: ['scatter', 'clusters', 'chain'] },
+    { id: 'gale', name: 'Two winds', n: [6, 8], fm: 1.4, wind: 2, sad: 'some', lay: ['scatter', 'clusters'] },
+    { id: 'gifts', name: 'Every gift', n: [8, 10], fm: 1.35, wind: 1, sad: 1, tables: 1, lay: ['scatter', 'clusters', 'cluster-far'], minNaive: 3 },
+    { id: 'town', name: 'The whole town', n: [9, 11], fm: 1.3, wind: 1, sad: 2, tables: 1, lost: true, lay: ['scatter', 'clusters', 'chain'], minNaive: 2 },
+  ];
+  const LEVELS = CHAPTERS.length * PER_CHAPTER;
+  const levelKey = (L) => `l-${L + 1}`;
+  // The focus neighbour of level L (0-based): the seven take turns.
+  const focusOf = (L) => KINDS[(L * 3) % KINDS.length];
+  // A level's spec (L 0-based). loose: the fallback when no seed passes the strictest checks (minNaive, oneFirst, branch
+  // dropped; the "order matters" check of accept always stays).
+  function levelSpec(L, loose = false) {
+    const c = Math.floor(L / PER_CHAPTER), j = L % PER_CHAPTER, C = CHAPTERS[c], last = j === PER_CHAPTER - 1;
+    const n = Math.round(C.n[0] + (C.n[1] - C.n[0]) * Math.min(1, j / (PER_CHAPTER - 10)));
+    const some = (v, k) => (v === 'some' ? (j % k === k - 1 ? 1 : 0) : v || 0);
+    const sp = { L, chapter: c, index: j, focus: focusOf(L), fm: C.fm, n: last ? Math.min(11, n + 1) : n,
+      layout: last && c < 9 ? 'street' : C.lay[j % C.lay.length], wind: some(C.wind, 2), sad: some(C.sad, 3), tables: C.tables || 0,
+      lostDepth: C.lost ? ['near', 'far', 'deep'][j % 3] : j % 4 === 3 ? 'far' : 'near' };
+    if (c === 0 && j < 2) Object.assign(sp, { gentle: true, n: 3 + j, layout: j ? 'pair' : 'line', lostDepth: 'near' }); // (the very first two: one gentle lesson each)
+    if (sp.wind === 2) sp.n = Math.min(sp.n, 8); // (two lanes leave room for 8 homes at most)
+    if (C.sadFocus && j % 2 && sp.sad) sp.focusMood = 'sad'; // (the one to stop for is the story's own neighbour)
+    if (!loose) {
+      if (C.minNaive && j % C.minNaive === C.minNaive - 1) sp.minNaive = true;
+      if (C.oneFirst && j % 10 === 9) sp.oneFirst = true;
+      if (C.branch && j % 10 === 9) sp.branch = true;
+    }
+    return sp;
+  }
+  const levelSeed = (L) => hashStr(`level:${L + 1}`);
+  // A level to play from its row [seed, F0, best, bestLost] (levels.json).
+  function levelOf(L, row) {
+    const sp = levelSpec(L);
+    return { ...layoutOf(sp, row[0]), gift: false, gentle: !!sp.gentle, fm: sp.fm, F0: row[1], best: row[2], bestLost: row[3], seed: row[0],
+      key: levelKey(L), level: L + 1, chapter: sp.chapter, index: sp.index };
+  }
+  // A layout's fingerprint: where every home and the Lost One stand, who is sad, which are tables, and the wind. Two
+  // levels with the same fingerprint are the same puzzle (tests: every level and door is distinct).
+  const fingerprint = (lv) => [...lv.residents.map((r) => `${r.x},${r.y},${r.mood[0]}${r.lost ? 'L' : ''}${r.table ? 'T' : ''}`).sort(), ...(lv.wind || []).map((w) => `w${w.x},${w.y},${w.w},${w.h}`)].join('|');
+
   const api = { Night, W, H, G, ROWS, START, LOST_Y, LIGHT_R, CASCADE_R, CASCADE_DT, HOLD_S, HOLD_MOVE, GUST, LOST_R, TOUCH_R, WIND_MUL, STAR2, F0_MUL, R_IN, ORDER_MUL,
     BUILDING, KINDS, travel, segCost, leg, cascadeFrom, need, route, naive, solve, accept, walkRoute, tablePick, starLimit, twistsOk, REMIX_STAR2, layoutOf, makeDoor, tonight, tonightSpec, rng, hashStr,
-    DOORS, SEASON, specOf, doorKey, NEEDS_TONIGHT, KIND_TONIGHT, AFTER_TONIGHT };
+    DOORS, SEASON, specOf, doorKey, NEEDS_TONIGHT, KIND_TONIGHT, AFTER_TONIGHT,
+    CHAPTERS, PER_CHAPTER, LEVELS, levelSpec, levelSeed, levelOf, levelKey, focusOf, fingerprint };
 
   // ---------- The flame link (pure: the payload and the lineage) ----------
   // #plf=<base64url JSON>: { v, r root id, rc root country, rd root date, g generation, p sender's flameId, n sender's first
@@ -803,7 +861,7 @@
     const cc = (x) => (CC_RE.test(x) ? x : '');
     const hands = (Array.isArray(v.h) ? v.h : []).slice(0, HANDS).filter((x) => Array.isArray(x) && ID_RE.test(x[2])).map((x) => [clip(x[0], NAME_MAX), cc(x[1]), x[2]]);
     const out = { r: v.r, rc: cc(v.rc), rd: /^\d{4}-\d{2}-\d{2}$/.test(v.rd) ? v.rd : '', g, p: v.p, n: clip(v.n, NAME_MAX), c: cc(v.c), h: hands, k: typeof v.k === 'string' ? v.k.slice(0, 12) : '' };
-    if (v.d && typeof v.d === 'object' && /^(d|t)-\d{4}-\d{2}-\d{2}$/.test(v.d.k)) out.d = { k: v.d.k, s: Math.max(0, Math.min(3, v.d.s | 0)), u: Math.max(0, Math.round(+v.d.u || 0)) };
+    if (v.d && typeof v.d === 'object' && (/^(d|t)-\d{4}-\d{2}-\d{2}$/.test(v.d.k) || /^l-[1-9]\d{0,2}$/.test(v.d.k))) out.d = { k: v.d.k, s: Math.max(0, Math.min(3, v.d.s | 0)), u: Math.max(0, Math.round(+v.d.u || 0)) };
     return out;
   }
   // Receiving a link: the new hand's identity (the id is made by the caller from the parent and a random part).
@@ -973,7 +1031,8 @@
   let data = null, loading = null;
   function doors() {
     if (data) return Promise.resolve(data);
-    if (!loading) loading = fetch(`${ART}doors.json`).then((r) => { if (!r.ok) throw Error(r.status); return r.json(); }).then((d) => { data = d; return d; }).catch((e) => { loading = null; throw e; });
+    const get = (f) => fetch(`${ART}${f}`).then((r) => { if (!r.ok) throw Error(r.status); return r.json(); });
+    if (!loading) loading = Promise.all([get('doors.json'), get('levels.json')]).then(([d, l]) => { d.levels = l.levels; data = d; return d; }).catch((e) => { loading = null; throw e; });
     return loading;
   }
   // A door to play: its layout (doors.json) with its words (DOORS).
@@ -991,11 +1050,50 @@
     if (!tonightCache.has(d)) {
       const row = data && Array.isArray(data.tonight) ? data.tonight.find((x) => x[0] === d) : null; // (made ahead: the phone only lays it out)
       const lv = api.tonight(d, Math.max(0, dayNum(d) - dayNum(api.SEASON.to) - 1), row, true); // (past the table: the quick search)
-      tonightCache.set(d, lv && { ...lv, kind: api.KIND_TONIGHT[(lv.no - 1) % api.KIND_TONIGHT.length], story: null, set: '' });
+      const st = lv && dailyStory(d, (lv.residents.find((r) => r.focus) || lv.residents[0]).kind);
+      tonightCache.set(d, lv && { ...lv, kind: api.KIND_TONIGHT[(lv.no - 1) % api.KIND_TONIGHT.length], story: null, set: '', ...(st ? { need: st[0], after: st[1] } : {}) });
     }
     return tonightCache.get(d);
   }
-  const doorName = (lv) => (lv.tonight ? tf('Tonight’s Light #{0}', lv.no) : lv.remix ? tf('Door {0} · Twelve Days', lv.no) : tf('Door {0}', lv.no));
+  // ----- The levels: 600 in 12 chapters, open one after another -----
+  // A chapter opens with two thirds of the stars of the one before (100 of 150, as Diya Path); inside it, each level
+  // opens when the one before is lit. Every level is free. Progress is kept in prog.stars (key l-<n>) with the doors,
+  // on the phone and in the Play Games cloud save (cloudsave.js keeps luts:pl).
+  const S = () => root.LUTSPassStories || null;
+  const UNLOCK = 2 / 3, unlockAt = Math.ceil(api.PER_CHAPTER * 3 * UNLOCK);
+  // The kindness notes after a level: the doors' everyday ones and Tonight's Light's (all translated already).
+  const NOTES = [...new Set([...api.DOORS.filter((x) => x.kind && !x.set && !x.remix).map((x) => x.kind), ...api.KIND_TONIGHT])];
+  const chapterOfL = (L) => Math.floor(L / api.PER_CHAPTER);
+  const chapterStars = (c) => { let n = 0; for (let L = c * api.PER_CHAPTER; L < (c + 1) * api.PER_CHAPTER; L++) n += prog.stars[api.levelKey(L)] || 0; return n; };
+  const chapterOpen = (c) => c === 0 || chapterStars(c - 1) >= unlockAt;
+  const levelOpen = (L) => L >= 0 && L < api.LEVELS && chapterOpen(chapterOfL(L)) && (L % api.PER_CHAPTER === 0 || (prog.stars[api.levelKey(L - 1)] || 0) > 0);
+  const levelsLit = () => { let n = 0; for (let L = 0; L < api.LEVELS; L++) if (prog.stars[api.levelKey(L)]) n++; return n; };
+  // A level to play: its layout (levels.json, laid out here) with its story and a kindness note.
+  function levelAt(L) {
+    const rows = data && data.levels;
+    if (!rows || !rows[L]) return null;
+    const st = S() ? S().forLevel(L) : null;
+    return { ...api.levelOf(L, rows[L]), no: L + 1, need: st ? st[0] : '', after: st ? st[1] : '', kind: NOTES[L % NOTES.length], story: null, set: '' };
+  }
+  // The level to play next: the first one open and not yet lit.
+  function firstOpenLevel() {
+    for (let L = 0; L < api.LEVELS; L++) if (levelOpen(L) && !prog.stars[api.levelKey(L)]) return levelAt(L);
+    return null;
+  }
+  // The daily's story after the season: one of the levels' stories about the neighbour on its need card, by date.
+  function dailyStory(d, kind) {
+    const s = S();
+    if (!s) return null;
+    const mine = []; for (let L = 0; L < api.LEVELS; L++) if (api.focusOf(L) === kind) mine.push(L);
+    return mine.length ? s.forLevel(mine[((dayNum(d) % mine.length) + mine.length) % mine.length]) : null;
+  }
+  const dayAfter = (d) => new Date((dayNum(d) + 1) * 864e5).toISOString().slice(0, 10);
+  // Tomorrow's door, the hook: who is waiting tomorrow (its need line), shown once tonight's is lit.
+  function tomorrowLine() {
+    const lv = data ? tonightDoor(dayAfter(today())) : null;
+    return lv && lv.need ? `🕯️ ${tf('Tomorrow · {0}', t(lv.need))}` : '';
+  }
+  const doorName = (lv) => (lv.level ? tf('Level {0}', lv.level) : lv.tonight ? tf('Tonight’s Light #{0}', lv.no) : lv.remix ? tf('Door {0} · Twelve Days', lv.no) : tf('Door {0}', lv.no));
   const starText = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
   const daysTo = (d) => dayNum(d) - dayNum(today());
 
@@ -1024,6 +1122,11 @@
     s.className = 'pl'; s.id = 'passLight'; s.hidden = true;
     s.setAttribute('aria-label', t('Pass the Light'));
     s.innerHTML = `
+      <div class="pl-heaven" id="plHeaven" role="status" hidden>
+        <i class="pl-rays" aria-hidden="true"></i>
+        <span class="pl-hv-falls" aria-hidden="true">${'<i></i>'.repeat(16)}</span>
+        <b class="pl-heaven-line">${t('Heaven is celebrating you')}</b>
+      </div>
       <div class="pl-screen pl-intro" id="plIntro" hidden>
         <canvas class="pl-hand" id="plHand" aria-hidden="true"></canvas>
         <div class="pl-intro-text">
@@ -1048,11 +1151,16 @@
           <div class="pl-sky" id="plSkyBox"><canvas id="plSky" aria-hidden="true"></canvas><div class="pl-sky-text"><b id="plTitle"></b><small id="plSkyLine"></small></div></div>
           <p class="pl-world" id="plWorld" hidden></p>
           <button class="pl-tonight" id="plTonight" type="button"><b id="plTonightName"></b><small id="plTonightNote"></small><span id="plTonightGo">▶</span></button>
+          <p class="pl-tomorrow" id="plTomorrow" hidden></p>
           <p class="pl-count" id="plCountdown"></p>
+          <button class="pl-tonight pl-cont" id="plContinue" type="button"><b id="plContName"></b><small id="plContNote"></small><span>▶</span></button>
           <div class="pl-acts">
             <button class="btn primary" id="plPassBtn" type="button">${t('Pass the light')}</button>
             <button class="btn ghost" id="plDedBtn" type="button">${t('Light a candle for someone')}</button>
           </div>
+          <h3 class="pl-sec">${t('Levels')}</h3>
+          <div id="plLevels"></div>
+          <h3 class="pl-sec">${t('Advent doors')}</h3>
           <div id="plChapters"></div>
           <div class="pl-settings">
             <div class="diya-style-row"><b>${t('After each door')}</b><span id="plStoryPick"></span></div>
@@ -1138,7 +1246,7 @@
         </div>
       </div>`;
     document.body.append(s);
-    el = { root: s, intro: $('#plIntro'), doors: $('#plDoors'), play: $('#plPlay'), canvas: $('#plCanvas'), stage: $('#plStage'), result: $('#plResult'),
+    el = { root: s, heaven: $('#plHeaven'), intro: $('#plIntro'), doors: $('#plDoors'), play: $('#plPlay'), canvas: $('#plCanvas'), stage: $('#plStage'), result: $('#plResult'),
       story: $('#plStory'), pass: $('#plPass'), hintBox: $('#plHintBox'), out: $('#plOut'), tut: $('#plTut') };
     $('#plHome').addEventListener('click', close);
     $('#plBack').addEventListener('click', () => showDoors());
@@ -1147,10 +1255,11 @@
     el.out.addEventListener('click', restart);
     $('#plHint').addEventListener('click', useHint);
     $('#plTutBtn').addEventListener('click', () => { if (tut && tut.step !== 'done') skipTut(); else hideTip(); });
-    const howTo = () => { prog.tut = { done: false, tips: {} }; save(); if (data) play(doorAt(0)); };
+    const howTo = () => { prog.tut = { done: false, tips: {} }; save(); if (data) play(inSeason() ? doorAt(0) : levelAt(0)); };
     $('#plHowTo').addEventListener('click', howTo);
     $('#plHelp').addEventListener('click', howTo);
     $('#plTonight').addEventListener('click', () => { const lv = tonightDoor(); if (lv) play(lv); });
+    $('#plContinue').addEventListener('click', () => { const lv = firstOpenLevel(); if (lv) play(lv); });
     $('#plReceive').addEventListener('click', receive);
     $('#plPasteGo').addEventListener('click', () => pasted($('#plPasteIn').value));
     $('#plClip').addEventListener('click', async () => { try { const v = await navigator.clipboard.readText(); $('#plPasteIn').value = v || ''; pasted(v); } catch (e) { toast(t('Paste the link into the box')); } });
@@ -1299,8 +1408,9 @@
     await new Promise((r) => setTimeout(r, 700));
     const dk = inc && inc.link.d && inc.link.d.k, i = dk && dk.startsWith('d-') ? doorIndex(dk.slice(2)) : -1;
     if (i >= 0 && data.doors[i].d <= today()) { dare = { n: inc.link.n, u: inc.link.d.u, key: dk }; play(doorAt(i)); }
+    else if (dk && dk.startsWith('l-') && data && data.levels[+dk.slice(2) - 1]) { dare = { n: inc.link.n, u: inc.link.d.u, key: dk }; play(levelAt(+dk.slice(2) - 1)); } // (a friend's level plays even before it opens here)
     else if (dk && dk.startsWith('t-')) { const lv = tonightDoor(dk.slice(2)); if (lv) { dare = { n: inc.link.n, u: inc.link.d.u, key: dk }; play(lv); } else showDoors(); }
-    else if (!prog.stars[api.doorKey(api.SEASON.from)] && data) play(doorAt(0)); // the carry-home doors start at 1
+    else if (!cleared() && data) play(inSeason() ? doorAt(0) : levelAt(0)); // the carry-home: door 1 in the Advent season, else level 1
     else showDoors();
   }
   // A link's names pass the same rule as the name box (else they show as "a friend" and are never carried on).
@@ -1329,11 +1439,65 @@
     const st = tn ? prog.stars[tn.key] || 0 : 0, streak = game() && game().dailyStreak ? game().dailyStreak() : 0;
     $('#plTonightNote').textContent = st ? `${starText(st)} · ${t('come back tomorrow')}` : streak ? `🔥 ${tf('{0}-day streak', streak)}` : t('A new door every night');
     $('#plTonight').classList.toggle('done', !!st);
+    const tm = st ? tomorrowLine() : '';
+    $('#plTomorrow').textContent = tm; $('#plTomorrow').hidden = !tm;
+    const nx = firstOpenLevel(), lit = levelsLit();
+    $('#plContName').textContent = nx ? `${tf('Level {0}', nx.level)} · ${t(api.CHAPTERS[nx.chapter].name)}` : t('Every level is lit');
+    $('#plContNote').textContent = nx ? tf('{0} of {1} levels lit', numFmt(lit), numFmt(api.LEVELS)) : t('Thank you for every light you gave');
+    $('#plContinue').disabled = !nx;
     const xmas = daysTo(api.SEASON.christmas);
     $('#plCountdown').textContent = xmas > 0 ? tf('{0} nights to Christmas', xmas) : xmas === 0 ? t('Christmas night: every door is open') : inSeason(d) ? t('The Twelve Days: every door stays open') : t('Every door stays open to play again');
-    renderChapters(); renderPicks(); paintSkyBox(); renderWorld();
+    renderLevels(); renderChapters(); renderPicks(); paintSkyBox(); renderWorld();
     readSky().then(() => { if (!el.doors.hidden) paintSkyBox(true); });
     for (const x of el.root.querySelectorAll('[data-gems]')) x.textContent = game() ? numFmt(game().gems()) : '';
+  }
+  // The levels' chapters fold, as Diya Path's: only the chosen one shows its trail (at first the player's own chapter,
+  // scrolled to the next level). A closed chapter says how many more stars open it.
+  let shownLevels = null; // null: the player's own chapter; -1: all folded
+  function renderLevels(scrollToNext = false) {
+    const box = $('#plLevels'), Trail = root.LUTSTrail;
+    box.innerHTML = '';
+    if (shownLevels === null) { const nx = firstOpenLevel(); shownLevels = nx ? nx.chapter : api.CHAPTERS.length - 1; }
+    let next = null;
+    api.CHAPTERS.forEach((C, c) => {
+      const open = chapterOpen(c), shown = c === shownLevels, from = c * api.PER_CHAPTER, sec = document.createElement('section');
+      sec.className = `diya-chapter pl-lchapter${open ? '' : ' locked'}${shown ? ' shown' : ''}`;
+      const head = document.createElement('button');
+      head.type = 'button'; head.className = 'diya-chapter-head'; head.setAttribute('aria-expanded', String(shown && open));
+      head.innerHTML = '<b></b><small></small><span></span><i aria-hidden="true"></i>';
+      head.querySelector('b').textContent = `${c + 1}. ${t(C.name)}`;
+      head.querySelector('small').textContent = tf('Levels {0}–{1}', from + 1, from + api.PER_CHAPTER);
+      head.querySelector('span').textContent = `★ ${chapterStars(c)}/${api.PER_CHAPTER * 3}`;
+      head.addEventListener('click', () => { shownLevels = shown ? -1 : c; renderLevels(!shown); });
+      sec.append(head);
+      if (!open) {
+        const p = document.createElement('p'); p.className = 'diya-lock';
+        p.textContent = `🔒 ${tf('Collect {0} more stars in {1} to open', unlockAt - chapterStars(c - 1), t(api.CHAPTERS[c - 1].name))}`;
+        sec.append(p);
+      }
+      box.append(sec);
+      if (!shown || !open) return;
+      const grid = Trail ? Trail.grid(api.PER_CHAPTER, `${ART}bg-tall.webp`) : document.createElement('div');
+      grid.classList.add('pl-levels');
+      if (!Trail) grid.className = 'pl-grid pl-levels';
+      grid.style.setProperty('--hue', `${c * 30}deg`);
+      for (let j = 0; j < api.PER_CHAPTER; j++) {
+        const L = from + j, st = prog.stars[api.levelKey(L)] || 0, can = levelOpen(L), b = document.createElement('button');
+        b.type = 'button'; b.className = `diya-level pl-level${st ? ' won' : ''}${st === 3 ? ' gold' : ''}`;
+        b.innerHTML = '<b></b><small></small>';
+        b.querySelector('b').textContent = String(L + 1);
+        b.querySelector('small').textContent = can ? starText(st) : '🔒';
+        b.setAttribute('aria-label', tf('Level {0}', L + 1));
+        if (can) b.addEventListener('click', () => play(levelAt(L)));
+        else { b.setAttribute('aria-disabled', 'true'); b.classList.add('shut'); b.addEventListener('click', () => toast(tf('Light level {0} to open this one', L))); }
+        if (can && !st && !next) { next = b; b.classList.add('next'); }
+        if (Trail) Trail.place(grid, b, j);
+        grid.append(b);
+      }
+      sec.append(grid);
+    });
+    if (scrollToNext && next) requestAnimationFrame(() => next.scrollIntoView({ block: 'center' }));
+    if (Trail) Trail.pan(el.doors.querySelector('.diya-scroll'));
   }
   const CHAPTER_NAMES = ['First lights', 'The whole street', 'Stop for the one', 'The long road', 'Christmas', 'A new light'];
   const CHAPTER_OF = [6, 12, 18, 24, 30, 37]; // the last door of each
@@ -1363,7 +1527,7 @@
       }
       sec.append(h, grid); box.append(sec); from = to;
     });
-    if (next) requestAnimationFrame(() => next.scrollIntoView({ block: 'nearest' }));
+    // (no scroll to tonight's door: the screen opens at its top, Tonight's door and Continue, above the level map)
   }
   function renderPicks() {
     const sp = $('#plStoryPick'); sp.innerHTML = '';
@@ -1434,6 +1598,7 @@
     return null;
   }
   function nextDoor() {
+    if (current && current.level) return levelOpen(current.level) ? levelAt(current.level) : null; // (level is 1-based: the next one's index)
     if (!current || current.tonight) return null;
     const i = doorIndex(current.date);
     if (i < 0 || i + 1 >= data.doors.length) return null;
@@ -1802,8 +1967,9 @@
     { const f = current.residents.find((r) => r.focus) || current.residents[0], k = f.kind === 'player' ? 'player' : f.kind; $('#plFace').src = `${ART}c-${k}-happy.webp`; }
     const st = night.stars(), flags = night.starFlags(), g = game(), key = current.key;
     if (root.LUTSTrack) root.LUTSTrack.levelEnd(MODE, 'win');
-    track('pl_door_end', { door: current.tonight ? 0 : current.no, result: 'win', stars: st, used: night.shownUsed() });
+    track('pl_door_end', { door: current.tonight || current.level ? 0 : current.no, level: current.level || 0, result: 'win', stars: st, used: night.shownUsed() });
     const had = prog.stars[key] || 0, firstClear = cleared() === 0;
+    const ch = current.level ? chapterOfL(current.level - 1) : -1, wasOpen = ch >= 0 && ch + 1 < api.CHAPTERS.length && chapterOpen(ch + 1);
     prog.stars[key] = Math.max(had, st);
     prog.flags[key] = (prog.flags[key] || [0, 0, 0]).map((v, i) => (v || flags[i] ? 1 : 0));
     if (!(prog.used[key] <= night.used)) prog.used[key] = night.shownUsed();
@@ -1811,7 +1977,9 @@
     const daily = current.date === today();
     const r = g ? g.reward({ stars: st, had, index: current.no || 0, daily }) : { gain: 0 };
     // Doors played on their own date keep the Daily streak; backlog doors count for stars and the town only.
-    award = { stars: st, flags, had, firstClear, streak: daily && g ? g.markDaily(today(), 'light') : 0, gain: r.gain };
+    award = { stars: st, flags, had, firstClear, streak: daily && g ? g.markDaily(today(), 'light') : 0, gain: r.gain,
+      opened: ch >= 0 && ch + 1 < api.CHAPTERS.length && !wasOpen && chapterOpen(ch + 1) ? ch + 1 : -1 };
+    if (award.opened >= 0) { shownLevels = award.opened; track('pl_chapter_open', { chapter: award.opened + 1 }); }
     // (dailyScore: Pass the Light has no Play Games board yet, so nothing is posted; game.js dailyScore ignores 'light')
     if (g && g.quiet) g.quiet();
     tile();
@@ -1849,13 +2017,19 @@
     });
     $('#plResStreak').textContent = streak ? `🔥 ${tf('{0}-day streak', streak)}` : firstClear ? t('Pass it to three people who need it') : '';
     // One way on, as the one primary button: the next door, else the nearest open door still dark ("Door 10 ▶").
-    const nx = nextDoor() || darkDoor();
+    const nx = nextDoor() || (current.level ? firstOpenLevel() : darkDoor());
     $('#plNext').hidden = !nx;
-    $('#plNext').textContent = nx ? (nextDoor() ? t('Next door') : `${tf('Door {0}', nx.no)} ▶`) : t('Next door');
+    $('#plNext').textContent = nx ? (nextDoor() ? (current.level ? t('Next level') : t('Next door')) : `${doorName(nx)} ▶`) : t('Next door');
     // Today's door is the newest: say when the next one opens.
     const i = current.tonight ? -1 : doorIndex(current.date), later = i >= 0 && i + 1 < data.doors.length && data.doors[i + 1].d > today();
     $('#plResSoon').hidden = !later;
     if (later) { const k = daysTo(data.doors[i + 1].d); $('#plResSoon').textContent = `🕯️ ${k <= 1 ? tf('Door {0} opens tomorrow', i + 2) : tf('Door {0} opens in {1} days', i + 2, k)}`; }
+    else if (current.tonight && current.date === today()) { const tm = tomorrowLine(); $('#plResSoon').textContent = tm; $('#plResSoon').hidden = !tm; } // (tomorrow's door: who waits)
+    else if (current.level) { // a chapter just opened, or how many stars open the next
+      const c = chapterOfL(current.level - 1), C2 = api.CHAPTERS[c + 1];
+      const line = award.opened >= 0 ? `🔓 ${tf('New chapter open: {0}', t(api.CHAPTERS[award.opened].name))}` : C2 && !chapterOpen(c + 1) ? `🔒 ${t(C2.name)} · ${tf('Collect {0} more stars in {1} to open', unlockAt - chapterStars(c), t(api.CHAPTERS[c].name))}` : '';
+      $('#plResSoon').textContent = line; $('#plResSoon').hidden = !line;
+    }
     $('#plNewYear').hidden = current.set !== 'newyear';
     const special = ['candles', 'star', 'newyear'].includes(current.set);
     $('#plResPass').classList.toggle('primary', !nx && !special);
@@ -2678,6 +2852,9 @@
       spanAt[key] = nowMs + (current.stable ? 1400 : 0) + 120 * d;
     }
     el.root.classList.add('showing');
+    // every home lit: across the top, light pours down from above and the words "Heaven is celebrating you" glow
+    // over the town while its fireworks play (gone with the finale; still where the phone asks for less motion)
+    heaven(true);
     const quiet = current.stable ? 1.4 : 0; // the stable's quiet glow comes before any fireworks
     const seen = new Set(), order = night.order.filter((o) => !seen.has(o.i) && seen.add(o.i));
     let tt = quiet + 0.3;
@@ -2699,11 +2876,17 @@
     if (current.set === 'star') { shell(focus.x, ROWS_[focus.row || 0], '#fff6d6', 'star', 1.4, tt); tt += 2; }
     if (current.set === 'epiphany') { shell(W / 2, ROWS_[0], '#ffd700', 'star', 1.6, tt); shell(W / 2, ROWS_[0], '#ffd700', 'glitter', 1.6, tt + 0.1); ['#ffd700', '#ffffff', '#e0303a'].forEach((c, i) => shell(80 + i * 100, ROWS_[1], c, 'big', 1.1, tt + 1 + i * 0.3)); tt += 2.8; }
     if (current.set === 'newyear') { for (let i = 0; i < 4; i++) shell(50 + i * 85, ROWS_[1], ['#3ff0ff', '#ff4fa3', '#ffd700', '#ffffff'][i], 'big', 1.1, tt + i * 0.2); tt += 1.4; }
-    const done = () => { if (!finaleTimer) return; clearTimeout(finaleTimer); finaleTimer = 0; finaleDone = null; SPARK_CAP = 260; el.root.classList.remove('showing'); then(); };
+    const done = () => { if (!finaleTimer) return; clearTimeout(finaleTimer); finaleTimer = 0; finaleDone = null; SPARK_CAP = 260; el.root.classList.remove('showing'); heaven(false); then(); };
     finaleDone = done;
     finaleTimer = setTimeout(done, Math.min(12, tt + 1.6) * 1000);
   }
-  function cancelFinale() { if (!finaleTimer) return; clearTimeout(finaleTimer); finaleTimer = 0; finaleDone = null; SPARK_CAP = 260; shells = []; if (el) el.root.classList.remove('showing'); }
+  function cancelFinale() { if (!finaleTimer) return; clearTimeout(finaleTimer); finaleTimer = 0; finaleDone = null; SPARK_CAP = 260; shells = []; if (el) { el.root.classList.remove('showing'); heaven(false); } }
+  function heaven(on) {
+    const h = el && el.heaven;
+    if (!h) return;
+    if (!on) { h.classList.remove('on'); h.hidden = true; return; }
+    h.hidden = false; h.classList.remove('on'); void h.offsetWidth; h.classList.add('on'); // (from the start each time)
+  }
 
   // ----- Links: #plf= (a flame passed on) and #plvs= (beat my light) -----
   function readLink() {
@@ -2783,6 +2966,9 @@
   api.me = () => me;
   api.layoutInfo = () => ({ ...L });
   api.passCard = (d) => passCard(d || ''); // (the picture a pass shares: tests look at it)
+  api.levelAt = (L) => levelAt(L); // (tests)
+  api.firstOpenLevel = () => firstOpenLevel();
+  api.tomorrowLine = () => tomorrowLine();
   api.tutorial = () => (tut ? tut.step : prog.tut && prog.tut.done ? 'done' : 'none');
   api.fingerPath = () => (night ? tutorialPath() : null); // (the first-drag finger's way, for the tests)
   // The home tile: tonight's door and the countdown, and the Advent Town strip (one window per cleared door).

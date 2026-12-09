@@ -1935,6 +1935,7 @@ body.card-mode .nudge, body.home .nudge { display: none; }
 /* ---------- Lantern Rush ---------- */
 /* During a round the sky is the whole game: the world strip, mode tabs, dock and hint step aside. */
 body.rushing #worldStrip, body.rushing #modeTabs, body.rushing #dock, body.rushing #hint { visibility: hidden; }
+body.rushing { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } /* a long press on the sky never selects or opens a menu mid-slash */
 .rush-hud {
   position: fixed; z-index: 60; left: 50%; top: calc(76px + var(--safe-t)); transform: translateX(-50%);
   display: flex; align-items: center; gap: 14px; padding: 9px 18px; border-radius: 999px;
@@ -1943,6 +1944,17 @@ body.rushing #worldStrip, body.rushing #modeTabs, body.rushing #dock, body.rushi
 }
 .rush-hud b { color: var(--ink); font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .rush-hud i { font-style: normal; font-weight: 800; color: var(--gold); margin-left: 4px; }
+.rush-hearts { color: #ff6b7a; font-size: 1.1rem; letter-spacing: 2px; text-shadow: 0 0 8px rgba(255, 90, 110, .5); }
+/* with hearts (Expert) the round's bar is tighter, so it fits a 360 px phone */
+.rush-hud:has(.rush-hearts:not([hidden])) { gap: 9px; padding: 8px 12px; max-width: calc(100vw - 16px); }
+.rush-hud:has(.rush-hearts:not([hidden])) .rush-hearts { letter-spacing: 0; font-size: 1rem; }
+.rush-hearts[hidden], .rush-hud .rush-time[hidden], .rush-wave[hidden] { display: none; }
+.rush-wave { font-weight: 800; color: #ffd27a; font-size: .9rem; letter-spacing: .02em; }
+.rush-hud:has(.rush-wave:not([hidden])) { flex-wrap: wrap; justify-content: center; row-gap: 2px; column-gap: 10px; padding: 7px 14px; max-width: calc(100vw - 16px); border-radius: 22px; }
+.rush-hud:has(.rush-wave:not([hidden])) .rush-target { flex-basis: 100%; text-align: center; font-size: .8rem; border-left: 0; padding-left: 0; }
+.rush-wave.up { animation: rushWaveUp .9s ease-out; }
+@keyframes rushWaveUp { 0% { transform: scale(1.6); color: #fff; text-shadow: 0 0 12px rgba(255, 210, 122, .9); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .rush-wave.up { animation: none; } }
 .rush-time b { display: inline-block; min-width: 1.4em; text-align: right; }
 .rush-hud.ending .rush-time b { color: var(--rose); animation: rushTick 1s steps(1) infinite; }
 @keyframes rushTick { 50% { opacity: .45; } }
@@ -1954,6 +1966,7 @@ body.rushing #worldStrip, body.rushing #modeTabs, body.rushing #dock, body.rushi
 .rush-meta { color: var(--ink-2); font-size: .9rem; }
 .rush-rules { list-style: none; display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
 .rush-rules li { display: flex; gap: 10px; align-items: flex-start; color: var(--ink-2); font-size: .92rem; line-height: 1.35; }
+.rush-rules li[hidden] { display: none; }
 .rush-rules span { font-size: 1.1rem; }
 #rushModal .modal-foot { flex-wrap: wrap; }
 
@@ -2228,32 +2241,22 @@ select { min-height: var(--tap); border-radius: 12px; }
 :focus-visible { outline-offset: 3px; border-radius: 12px; }
 
 /* ---- Home ---- */
+/* The night town of Pass the Light behind every Home (phone, tablet, TV, the website's viewer), as Home in lights draws
+   it; sideways the wide painting. */
 .intro {
   overflow-y: auto; overscroll-behavior: contain;
   padding: calc(20px + var(--safe-t)) calc(20px + var(--safe-r)) calc(20px + var(--safe-b)) calc(20px + var(--safe-l));
   background:
-    radial-gradient(ellipse 80% 55% at 50% 46%, rgba(4, 5, 13, .5), rgba(4, 5, 13, 0) 70%),
-    linear-gradient(180deg, rgba(4, 5, 13, .1) 0%, rgba(4, 5, 13, 0) 40%, rgba(4, 5, 13, .55) 100%),
-    url("assets/menu/home-portrait.webp") center bottom / cover no-repeat,
-    #04050d;
-  background:
-    radial-gradient(ellipse 80% 55% at 50% 46%, rgba(4, 5, 13, .5), rgba(4, 5, 13, 0) 70%),
-    linear-gradient(180deg, rgba(4, 5, 13, .1) 0%, rgba(4, 5, 13, 0) 40%, rgba(4, 5, 13, .55) 100%),
-    image-set(url("assets/menu/home-portrait.webp") type("image/webp"), url("assets/menu/home-portrait.webp") type("image/jpeg")) center bottom / cover no-repeat,
-    #04050d;
+    linear-gradient(180deg, rgba(10, 12, 40, 0) 55%, rgba(10, 12, 40, .55) 100%),
+    url("assets/pass-light/bg-tall.webp") center top / cover no-repeat,
+    #141a52;
 }
 @media (orientation: landscape) {
   .intro {
     background:
-      radial-gradient(ellipse 60% 70% at 50% 46%, rgba(4, 5, 13, .55), rgba(4, 5, 13, 0) 72%),
-      linear-gradient(180deg, rgba(4, 5, 13, 0) 50%, rgba(4, 5, 13, .5) 100%),
-      url("assets/menu/home-landscape.webp") center bottom / cover no-repeat,
-      #04050d;
-    background:
-      radial-gradient(ellipse 60% 70% at 50% 46%, rgba(4, 5, 13, .55), rgba(4, 5, 13, 0) 72%),
-      linear-gradient(180deg, rgba(4, 5, 13, 0) 50%, rgba(4, 5, 13, .5) 100%),
-      image-set(url("assets/menu/home-landscape.webp") type("image/webp"), url("assets/menu/home-landscape.webp") type("image/jpeg")) center bottom / cover no-repeat,
-      #04050d;
+      linear-gradient(180deg, rgba(10, 12, 40, 0) 55%, rgba(10, 12, 40, .55) 100%),
+      url("assets/pass-light/bg-wide.webp") center top / cover no-repeat,
+      #141a52;
   }
 }
 .intro-inner { width: 100%; max-width: 420px; margin: auto; min-width: 0; }
@@ -2838,10 +2841,10 @@ body.home .hide-eye, body.card-mode .hide-eye, body.rushing .hide-eye { display:
 .switch input:checked + i { background: var(--jn-gold); }
 .modal .btn.primary, .drawer .btn.primary { background: var(--jn-gold); color: #2a1404; }
 
-/* ---------- Sheets in the Jewel Night look: a painted night backdrop and painted icons (Google Flow, assets/menu) ---------- */
+/* ---------- Sheets: the night town of Home behind every sheet and drawer, darkened for reading; painted icons (assets/menu) ---------- */
 body .sheet-modal .modal-box, body #cardModal .modal-box, body .drawer, .android-webview .drawer {
   background: linear-gradient(180deg, rgba(9, 8, 28, .42) 0%, rgba(9, 8, 28, .84) 26%, rgba(9, 8, 28, .86) 74%, rgba(9, 8, 28, .5) 100%),
-    url("assets/menu/sheet-backdrop.webp") center / cover, #0b0a24;
+    url("assets/pass-light/bg-tall.webp") center top / cover, #141a52;
 }
 .chip:has(.chip-art) { display: inline-flex; align-items: center; gap: 6px; padding-left: 8px; }
 .chip-art { flex: none; width: 24px; height: 24px; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .5)); }
@@ -2862,7 +2865,7 @@ body .sheet-modal .modal-box, body #cardModal .modal-box, body .drawer, .android
 #intro .home-tile.wide .tile-text { align-items: flex-start; }
 #btnDiya { --j: 255, 150, 60 !important; }
 @media (orientation: landscape) and (max-height: 560px) { #intro .home-tile.wide .tile-art { width: 44px !important; height: 44px !important; } }
-body.puzzling > :not(canvas):not(#skyGlow):not(#stage):not(#diyaPath):not(#rocketRush):not(#skyGears):not(#passLight):not(#gemModal):not(#shareBar):not(#recBadge):not(#toast):not(.premium-panel):not(.coach):not(.first-burst):not(.first-card):not(script) { visibility: hidden !important; }
+body.puzzling > :not(canvas):not(#skyGlow):not(#stage):not(#diyaPath):not(#rocketRush):not(#skyGears):not(#passLight):not(#giftGlow):not(#gemModal):not(#tryModal):not(#shareBar):not(#recBadge):not(#toast):not(.premium-panel):not(.coach):not(.first-burst):not(.first-card):not(script) { visibility: hidden !important; }
 .diya {
   --diya-fill: 0;
   position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; color: var(--ink);
@@ -3062,6 +3065,9 @@ body:not(.premium) .shell-chip.premium-item { position: relative; }
 /* Centred across the foot of the picture, clear of the crown (top right) and the New badge (top left) */
 .chip-try { position: absolute; top: 33px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 4px); overflow: hidden; text-overflow: ellipsis; padding: 1px 5px; border-radius: 999px; background: rgba(18, 70, 48, .9); border: 1px solid rgba(125, 255, 180, .5); color: #9ff5c8; font: 600 .5625rem/1.3 Outfit, system-ui, sans-serif; font-style: normal; pointer-events: none; white-space: nowrap; }
 .chip-try[hidden], body.premium .chip-try { display: none; }
+/* A Premium cracker's gem price (after its free try) on the left corner, the crown on the right: 💎 or 👑 */
+.shell-chip.premium-item .chip-gem { right: auto; left: 2px; }
+.shell-chip.premium-item:has(.chip-try:not([hidden])) .chip-gem { display: none; }
 .chip-new { position: absolute; top: 0; left: 2px; padding: 1px 5px; border-radius: 999px; background: linear-gradient(135deg, #ffe29a, #f5b54a); color: #3a2200; font: 800 .5625rem/1.3 Outfit, system-ui, sans-serif; font-style: normal; letter-spacing: .04em; text-transform: uppercase; pointer-events: none; }
 body:not(.premium) .shell-chip.premium-item::before {
   content: ''; position: absolute; top: 1px; right: 4px; width: 18px; height: 16px;
@@ -3712,6 +3718,13 @@ body.chor #lighterHolder .lighter-grip { border-radius: 999px; background: radia
 .duel-me input { width: 100%; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line-2); background: rgba(255,255,255,.06); color: var(--ink); font: inherit; }
 .duel-note, .duel-meta { color: var(--ink-2); font-size: .85rem; }
 .duel-champline { display: flex; align-items: center; gap: 8px; color: var(--gold); font-weight: 700; }
+/* How a Sky Duel works: three numbered steps at the top of its screen */
+.duel-how { width: 100%; text-align: start; padding: 10px 12px; border-radius: 14px; background: rgba(255, 210, 122, .08); border: 1px solid rgba(255, 210, 122, .28); }
+.duel-how > b { display: block; color: var(--gold); font-size: .95rem; margin-bottom: 6px; }
+.duel-how ol { margin: 0; padding: 0; list-style: none; counter-reset: duelstep; display: flex; flex-direction: column; gap: 6px; }
+.duel-how li { counter-increment: duelstep; display: flex; align-items: flex-start; gap: 8px; font-size: .88rem; line-height: 1.35; color: var(--ink); }
+.duel-how li::before { content: counter(duelstep); flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(#ffe39a, #f2a83a); color: #3a1d00; font-weight: 800; font-size: .78rem; }
+.duel-next { color: var(--gold); font-weight: 700; }
 .duel-pick { width: 100%; display: flex; flex-direction: column; gap: 8px; }
 .duel-budget { font-weight: 700; color: var(--gold); font-size: .9rem; }
 .duel-grid { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-height: 38vh; overflow: auto; }
@@ -3924,7 +3937,7 @@ body.dueling header.hud .actions, body.dueling header.hud .scene-bar { visibilit
 .duel-budget { text-align: center; color: #ffd36b; font-size: 1rem; }
 .duel-chip { border: 1.5px solid #c99a45; background: rgba(23, 19, 74, .75); max-width: 100%; }
 .duel-chip.on { border-color: #ffd36b; background: linear-gradient(180deg, rgba(255, 210, 122, .22), rgba(43, 36, 112, .6)); box-shadow: 0 0 12px rgba(255, 200, 100, .45); }
-#duelModal #btnDuelGo { background: linear-gradient(180deg, #ffd16b, #ff9a3c 70%, #ff7a5c); color: #3a1600; box-shadow: 0 6px 20px rgba(255, 150, 60, .45); }
+#duelModal #btnDuelGo, #duelModal #btnDuelChallenge.primary { background: linear-gradient(180deg, #ffd16b, #ff9a3c 70%, #ff7a5c); color: #3a1600; border: 0; box-shadow: 0 6px 20px rgba(255, 150, 60, .45); }
 .duel-frames { display: flex; flex-wrap: wrap; justify-content: center; }
 .duel-frame { flex: 0 0 calc(25% - 4px); }
 .duel-frame small { white-space: normal; text-align: center; line-height: 1.15; }
@@ -3952,7 +3965,8 @@ body.dueling header.hud .actions, body.dueling header.hud .scene-bar { visibilit
 .duel-pill { display: inline-block; padding: 6px 16px; border-radius: 999px; font-family: Outfit, sans-serif !important; font-weight: 700; }
 .duel-pill.fire { border: 1.5px solid #e9b85a; background: rgba(43, 36, 112, .6); box-shadow: 0 0 12px rgba(255, 170, 60, .35); }
 .duel-pill.xp { border: 1px solid rgba(233, 184, 90, .5); background: rgba(23, 19, 74, .7); color: #ffe6a8; }
-#duelModal #btnDuelChallenge { background: linear-gradient(180deg, #3a3290, #221c66); color: #ffe6a8; border: 1.5px solid #e9b85a; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); }
+#duelModal #btnDuelChallenge, #duelModal #btnDuelGo.ghost, #duelModal #btnDuelSolo { background: linear-gradient(180deg, #3a3290, #221c66); color: #ffe6a8; border: 1.5px solid #e9b85a; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); }
+#duelModal #btnDuelChallenge.primary { border: 0; }
 .duel-vs { margin-top: 16px; }
 
 /* ---------- Sky Duel set-up: everything on one phone screen, no scrolling ----------
@@ -4744,6 +4758,26 @@ body.live-tapping .live-join { bottom: calc(126px + var(--safe-b, 0px)); }
 body.live-firing .toast.show[data-badge], body.live-firing .live-caption { pointer-events: none; }
 body.live-firing .live-cap-act { pointer-events: auto; }
 html.tv .live-tabs { display: none; }
+/* A free player's own fireworks left in this show (game.js syncLiveCount): a quiet pill over the tabs that lets taps
+   through; gold once none are left. */
+.live-count { font-family: inherit; position: fixed; z-index: 41; left: 50%; bottom: calc(122px + var(--safe-b, 0px)); transform: translateX(-50%); padding: 5px 12px;
+  border-radius: 999px; background: rgba(12, 8, 30, .6); border: 1px solid rgba(255, 214, 130, .28); color: rgba(255, 255, 255, .9);
+  font-size: .78rem; font-weight: 600; white-space: nowrap; pointer-events: none; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
+.live-count[hidden] { display: none; }
+.live-count.out { color: #1c1004; background: linear-gradient(135deg, #ffe29a, var(--gold-2) 55%, var(--rose)); }
+/* after the free seconds: a big gold button that opens Premium */
+.live-count.out { pointer-events: auto; cursor: pointer; padding: 13px 24px; font-size: 1.08rem; font-weight: 800; border: 0;
+  white-space: normal; text-align: center; line-height: 1.25; overflow: visible; text-overflow: clip; width: max-content; border-radius: 26px;
+  box-shadow: 0 8px 26px rgba(255, 170, 60, .45), 0 0 0 2px rgba(255, 240, 200, .55) inset; animation: livePillGlow 1.8s ease-in-out infinite; }
+.live-count.out::after { content: " ›"; font-weight: 800; }
+html[dir="rtl"] .live-count.out::after { content: " ‹"; }
+.live-count.out:active { transform: translateX(-50%) scale(.96); }
+.live-count.out:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+@keyframes livePillGlow { 0%, 100% { box-shadow: 0 8px 26px rgba(255, 170, 60, .45), 0 0 0 2px rgba(255, 240, 200, .55) inset; } 50% { box-shadow: 0 10px 34px rgba(255, 190, 80, .75), 0 0 0 2px rgba(255, 250, 220, .9) inset; } }
+@media (prefers-reduced-motion: reduce) { .live-count.out { animation: none; } }
+body.live-counting:has(.live-count.out) .live-join { bottom: calc(184px + var(--safe-b, 0px)); }
+html.tv .live-count { display: none; }
+body.live-counting .live-join { bottom: calc(164px + var(--safe-b, 0px)); }
 .live-gate { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; padding: 16px; background: rgba(4, 3, 12, .55); }
 .live-gate[hidden] { display: none; }
 .live-gate-box { width: min(360px, 100%); display: grid; gap: 10px; padding: 20px; border-radius: 22px; text-align: center;
@@ -5928,6 +5962,17 @@ body.pl-open #shareBar, body.pl-open #recBadge { z-index: 90; }
 .pl-door.today { border-color: var(--pl-mid); box-shadow: 0 0 0 2px rgba(255, 79, 163, .4), 0 0 18px -2px rgba(255, 79, 163, .8); }
 .pl-door.shut { opacity: .5; border-style: dashed; box-shadow: none; }
 .pl-settings { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
+/* the 600 levels: Continue, the tomorrow line, and each chapter's trail up the night town (a hue of its own) */
+.pl-tomorrow { margin: -4px 4px 0; font-size: .84rem; color: #ffe2a8; text-align: center; line-height: 1.3; }
+.pl-cont { border-color: var(--pl-amber); box-shadow: 0 0 16px -2px rgba(255, 184, 77, .6); }
+.pl-cont:disabled { opacity: .75; }
+.pl-sec { font-family: var(--display); font-size: 1.05rem; color: #ffe2a8; text-shadow: 0 0 8px rgba(255, 184, 77, .5); margin: 10px 2px 2px; }
+.pl-lchapter .diya-chapter-head { border-color: rgba(63, 240, 255, .45); }
+.pl-lchapter.locked .diya-chapter-head { opacity: .7; }
+.pl-levels .diya-trail-art { filter: hue-rotate(var(--hue, 0deg)) brightness(.8); }
+.pl-levels.diya-trail { background: #0b1433; box-shadow: inset 0 0 0 2px rgba(63, 240, 255, .45); }
+.pl-level.shut { opacity: .5; }
+.pl-level.next { box-shadow: 0 0 0 3px rgba(255, 79, 163, .55), 0 0 18px rgba(255, 79, 163, .8); }
 .pl-settings .diya-style-row > span { display: flex; flex-wrap: wrap; gap: 6px; }
 /* playing: the canvas fills the screen; the panels float over the sky */
 .pl-play { overflow: hidden; }
@@ -5968,6 +6013,50 @@ body.pl-open #shareBar, body.pl-open #recBadge { z-index: 90; }
 .pl-out b { font-size: 1rem; color: #ffe2a8; }
 .pl-out small { font-size: .8rem; color: #cfd8ff; }
 .pl.showing .pl-play > :not(.pl-stage) { opacity: 0; pointer-events: none; transition: opacity .5s; }
+/* Every home lit (pass-light.js heaven): across the top of the town, light pours down from above, golden sparks drift
+   down through it and "Heaven is celebrating you" glows, while the finale's fireworks play. Over everything, never in
+   the way of a tap; heaven is only light here, no figures. Still where the phone asks for less motion. */
+.pl-heaven { position: absolute; z-index: 6; left: 0; right: 0; top: 0; height: min(46%, 360px); pointer-events: none; overflow: hidden; display: flex; justify-content: center; align-items: flex-start; padding-top: calc(28px + var(--safe-t)); opacity: 0; }
+.pl-heaven[hidden] { display: none; }
+.pl-heaven.on { animation: pl-hv-in .9s ease-out .35s forwards; }
+@keyframes pl-hv-in { to { opacity: 1; } }
+.pl-rays { position: absolute; left: 50%; top: -40%; width: 170%; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%;
+  background: repeating-conic-gradient(from 180deg at 50% 0%, rgba(255, 244, 200, .32) 0deg 4deg, rgba(255, 244, 200, 0) 4deg 11deg);
+  -webkit-mask: radial-gradient(closest-side at 50% 0%, #000 30%, transparent 100%); mask: radial-gradient(closest-side at 50% 0%, #000 30%, transparent 100%); }
+.pl-heaven::before { content: ""; position: absolute; left: 50%; top: -120px; width: 420px; height: 300px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 246, 210, .75), rgba(255, 214, 130, .25) 55%, rgba(255, 214, 130, 0)); }
+.pl-heaven.on .pl-rays { animation: pl-hv-turn 14s linear infinite; }
+@keyframes pl-hv-turn { from { transform: translateX(-50%) rotate(-6deg); } 50% { transform: translateX(-50%) rotate(6deg); } to { transform: translateX(-50%) rotate(-6deg); } }
+.pl-heaven-line { position: relative; padding: 8px 18px; max-width: calc(100% - 32px); text-align: center; font-family: var(--font-display, 'Cinzel', Georgia, serif); font-size: clamp(1.35rem, 6.2vw, 2rem); line-height: 1.15; letter-spacing: .02em;
+  background: linear-gradient(100deg, #fff8e0, #ffd67a 35%, #fffbea 50%, #ffc95c 65%, #fff4cf); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 10px rgba(255, 214, 130, .9)) drop-shadow(0 2px 6px rgba(20, 10, 40, .9)); transform: scale(.86); overflow-wrap: break-word; }
+.pl-heaven.on .pl-heaven-line { animation: pl-hv-word 1.1s cubic-bezier(.2, 1.4, .4, 1) .45s forwards, pl-hv-shine 3.2s linear 1.5s infinite; }
+@keyframes pl-hv-word { to { transform: scale(1); } }
+@keyframes pl-hv-shine { to { background-position: -250% 0; } }
+.pl-hv-falls { position: absolute; inset: 0; }
+.pl-hv-falls i { position: absolute; top: -12px; width: 5px; height: 5px; border-radius: 50%; background: #fff3c4; box-shadow: 0 0 8px 2px rgba(255, 214, 130, .9); opacity: 0; }
+.pl-heaven.on .pl-hv-falls i { animation: pl-hv-fall 3.4s linear infinite; }
+.pl-hv-falls i:nth-child(1) { left: 9%; animation-delay: 0.0s !important; }
+.pl-hv-falls i:nth-child(2) { left: 46%; animation-delay: 0.43s !important; }
+.pl-hv-falls i:nth-child(3) { left: 83%; animation-delay: 0.86s !important; }
+.pl-hv-falls i:nth-child(4) { left: 24%; animation-delay: 1.29s !important; }
+.pl-hv-falls i:nth-child(5) { left: 61%; animation-delay: 1.72s !important; }
+.pl-hv-falls i:nth-child(6) { left: 2%; animation-delay: 2.15s !important; }
+.pl-hv-falls i:nth-child(7) { left: 39%; animation-delay: 2.58s !important; }
+.pl-hv-falls i:nth-child(8) { left: 76%; animation-delay: 3.01s !important; }
+.pl-hv-falls i:nth-child(9) { left: 17%; animation-delay: 0.04s !important; }
+.pl-hv-falls i:nth-child(10) { left: 54%; animation-delay: 0.47s !important; }
+.pl-hv-falls i:nth-child(11) { left: 91%; animation-delay: 0.9s !important; }
+.pl-hv-falls i:nth-child(12) { left: 32%; animation-delay: 1.33s !important; }
+.pl-hv-falls i:nth-child(13) { left: 69%; animation-delay: 1.76s !important; }
+.pl-hv-falls i:nth-child(14) { left: 10%; animation-delay: 2.19s !important; }
+.pl-hv-falls i:nth-child(15) { left: 47%; animation-delay: 2.62s !important; }
+.pl-hv-falls i:nth-child(16) { left: 84%; animation-delay: 3.05s !important; }
+@keyframes pl-hv-fall { 0% { transform: translateY(0); opacity: 0; } 12% { opacity: 1; } 100% { transform: translateY(min(46vh, 360px)) scale(.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .pl-heaven.on { animation: none; opacity: 1; }
+  .pl-heaven.on .pl-rays, .pl-heaven.on .pl-hv-falls i { animation: none; }
+  .pl-heaven.on .pl-heaven-line { animation: none; transform: none; }
+}
 /* the story card and the kindness note: alone, after a win only (no gems, ads or Premium beside it) */
 .pl-over { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 20px; background: rgba(4, 4, 16, .6); }
 .pl-over[hidden] { display: none; }
@@ -6124,3 +6213,5 @@ body.pl-open .toast { top: auto; bottom: calc(24px + var(--safe-b)); }
 .tl-recap b { font-family: var(--display); font-size: 1.05rem; color: var(--gold); }
 .tl-recap small { font-size: .82rem; color: var(--ink-2); }
 .hm-recap .hm-ico { background: linear-gradient(135deg, #2c2068, #5a2a6e); }
+/* A Premium puzzle chapter's unlock: its gem price and the crown (game.js offerUnlock: "Use 💎 300" or "Free with Premium") */
+.diya-unlock { display: block; margin: -4px 0 10px; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(255, 210, 122, .45); background: rgba(20, 16, 50, .85); color: var(--gold); font: 600 .8rem/1.3 Outfit, system-ui, sans-serif; cursor: pointer; }

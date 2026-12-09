@@ -32,6 +32,7 @@
     nysky: true, // the New Year sky (false: phones stop asking Firebase from their next start; its own switch is nys_cfg.on)
     recap: true, // Your 2026 Sky, 26 Dec to 10 Jan (false: its rows and its one invitation are gone from the next start)
     seasonFirst: true, // a new install's first show from 1 Dec to 6 Jan is Christmas or the New Year (SEASON_SHOWS); false: Royal Red all year, as before
+    liveTapFreeSecs: 10, // a free player's taps fire in each Live Sky show for its first this many seconds (counted down on screen), then a tap opens Premium (0: no limit)
   };
   function readConfig(raw) {
     const c = { ...CFG_DEFAULTS };
@@ -152,7 +153,7 @@
   // ---------- Settings ----------
   const DEFAULTS = {
     shell: 'random', size: 3, theme: 'classic', quality: 'low', skyLight: 'normal',
-    longExposure: false, skyline: true, sound: true, volume: 0.7,
+    longExposure: false, skyline: true, sound: true, volume: 0.7, bgMusic: true,
     item: 'flowerpot', spark: 'gold', view3d: false, signVideos: true, scene3d: false,
     festival: 'newyear', // the festival the player celebrates (Settings): its sign in the sky, its wish and the drones' words
     festivalText: '', // festival 'custom': the player's own words for the sky sign, the wish and the drones (30 letters at most)
@@ -464,8 +465,14 @@
   const chor = { on: false, placing: false, street: 'chor-street' };
   const skyOf = (t) => (typeof t === 'string' && t.startsWith('sky:') ? t.slice(4) : null); // a found sky shell's shell
   const model3d = () => (chor.on ? chor.street : SCENES_3D[world.pending || world.id] || '');
-  // The 3D landmarks are Premium; 2D stays free for everyone. Fireworks Street's street is free, and always 3D.
-  const has3d = () => premium.active;
+  // The 3D landmarks are Premium's, or 💎20 for the rest of the day (VIEW_GEMS; so is AR); 2D stays free for everyone.
+  // Fireworks Street's street is free, and always 3D. luts:views = { '3d': the day bought, ar: the day bought }: a day,
+  // not a visit, so closing the app doesn't lose it.
+  const VIEW_GEMS = 20, VIEWS_KEY = 'luts:views';
+  const viewDays = (() => { try { const v = JSON.parse(localStorage.getItem(VIEWS_KEY) || 'null'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } })();
+  const viewDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; // (dayKey's, declared further down)
+  const viewPass = (k) => viewDays[k] === viewDay();
+  const has3d = () => premium.active || viewPass('3d');
   const w3dWanted = () => mode === 'play' && (chor.on || (settings.scene3d && has3d())) && !w3dFailed && !!model3d() && !arOn && !rush.on && !document.body.classList.contains('home');
   // Ready: built and wanted. Shown: ready and published to the screen by syncWorld3d (so nothing treats a scene that
   // finished building while the game was paused as on screen before it is).
@@ -1729,6 +1736,14 @@
     pistil: 2, doublepetal: 2, colorchange: 3, fish: 2, timerain: 3, barrel: 2, sunflower: 3, bouquet: 3, twotone: 2, doublering: 2, whistle: 2, flagindia: 2, tiger: 2, india: 3, bangladesh: 3, usa: 3, uk: 3, china: 3, brazil: 3, japan: 3,
     willow: 1, palm: 1, crossette: 1, crackle: 1, horsetail: 1, kaleido: 1,
     ...Object.fromEntries(['lsfan', 'lsdomes', 'lscomb', 'lstiers', 'lsfence', 'lstents', 'lsarch', 'lsmountain', 'lsniagara', 'lscloud', 'lsringrow', 'lspalms', 'lsecho', 'lshang', 'lsbelt', 'lsmist', 'lsvcross', 'lswash', 'lsbloom', 'lscurtain', 'lsaurora', 'lspetals', 'lstide'].map((k) => [k, 3])) }; // 1 gem: Random, Peony, Chrysanthemum, Ring and Strobe stay free
+  // Every paid thing can be bought with gems or is free with Premium. The Premium crackers and shells (PREMIUM_ITEMS,
+  // PREMIUM_SHELLS) keep their one free try; after it a free player lights them for these gems a launch. They are kept
+  // apart from GEM_COST and SHELL_GEM_COST, whose "costs gems" means something else to Fireworks Street, the Fill mix
+  // and the Premium page's sums. Premium: all free, no price shown.
+  const PREMIUM_GEMS = { hazaar: 10, saravedi: 10, lakshmivedi: 8, sevenshot: 8, doubleshot: 6 };
+  const PREMIUM_SHELL_GEMS = 5;
+  const itemGems = (t) => GEM_COST[t] || PREMIUM_GEMS[t] || 0; // a ground cracker's gems a launch
+  const shellGems = (id) => SHELL_GEM_COST[id] || (PREMIUM_SHELLS.has(id) ? PREMIUM_SHELL_GEMS : 0); // a sky shell's
   // Random and Peony, then the Premium shells, then every gem shell (the real-show ones among them), then the free classics.
   const DOCK_ORDER = ['random', 'peony', 'grandshow', 'peacock', 'butterfly', 'wand', 'kingwillow', 'multibreak', 'shellofshells', 'ghost', 'heart', 'kamuro', 'star', 'smile',
     'dahlia', 'brocade', 'senrin', 'spider', 'rondelle', 'pistil', 'doublepetal', 'colorchange', 'fish', 'timerain', 'barrel', 'sunflower', 'bouquet', 'twotone', 'doublering', 'whistle', 'flagindia', 'tiger', 'india', 'bangladesh', 'usa', 'uk', 'china', 'brazil', 'japan',
@@ -2512,11 +2527,75 @@
   // How each shell sounds as it breaks (Sound.TONES); any not listed is a plain boom.
   const SHELL_TONE = {};
   for (const [tone, keys] of Object.entries({
-    crack: 'crackle crossette strobe senrin tiger rondelle',
-    soft: 'willow kamuro kingwillow horsetail brocade ghost timerain',
-    whump: 'ring doublering palm heart kaleido fish twotone',
-    sharp: 'salute multibreak shellofshells barrel spider',
+    crack: 'crossette',
+    rattle: 'crackle senrin tiger',
+    buzz: 'strobe rondelle',
+    soft: 'horsetail brocade ghost timerain',
+    fizz: 'willow kamuro kingwillow',
+    whump: 'ring doublering palm fish',
+    chime: 'heart kaleido',
+    double: 'multibreak shellofshells twotone',
+    thunder: 'salute barrel',
+    whistle: 'spider',
   })) for (const k of keys.split(' ')) SHELL_TONE[k] = tone;
+
+  // Each cracker's own voice, so every shell and every ground cracker is known by ear and a show plays as music.
+  // 'tone inst motif spark oct': tone, the blast's body (Sound.TONES); inst, what its notes ring on (Sound.INSTS);
+  // motif, the notes it plays as steps of the chord sounding now (0 root, 1 third, 2 fifth, 3 octave, 4 ninth,
+  // 5 tenth, 6 twelfth, 7 two octaves; '-' none); spark, its twinkling tail (or a fountain's shimmer): u up, d down,
+  // r scattered, t a trill, with how many pings ('-' none); oct, an octave up or down. A sky shell strums its motif as
+  // it breaks; a ground cracker plays the next note of its motif at each bang, shot or pop, and a fountain shimmers in
+  // eighth notes while it burns. Types not listed get a voice of their own picked from their name.
+  const SKY_VOICE = {
+    peony: 'boom marimba 0 - 0', chrysanthemum: 'chime harp 024 r6 0', willow: 'fizz glass 420 d5 0', palm: 'whump organ 02 - 0',
+    ring: 'whump bell 0 - 0', doublering: 'whump bell 03 - 0', crossette: 'crack pluck 0213 u4 0', crackle: 'rattle kalimba 5 r9 0',
+    strobe: 'buzz glass - t8 0', horsetail: 'soft harp 7531 d6 0', kamuro: 'fizz glass 30 d4 -1', kaleido: 'chime harp 01234 u5 0',
+    dahlia: 'pop marimba 20 - 0', pistil: 'pop bell 02 - 0', doublepetal: 'boom harp 0303 - 0', brocade: 'soft pluck 42 r6 0',
+    kingwillow: 'fizz bell 3210 d8 -1', colorchange: 'boom glass 05 - 0', ghost: 'soft glass 6 - 1', fish: 'whump kalimba 1212 r5 0',
+    timerain: 'soft kalimba 7 r9 0', senrin: 'rattle kalimba 024 r10 0', shellofshells: 'double marimba 0246 u6 0',
+    multibreak: 'double pluck 000 - 0', spider: 'whistle harp 7 d6 0', rondelle: 'buzz organ 13 t6 0', barrel: 'thunder organ 0 - -1',
+    sunflower: 'boom harp 2 u5 0', bouquet: 'pop marimba 0124 u4 0', twotone: 'double marimba 05 - 0', whistle: 'whistle glass 01234567 - 0',
+    salute: 'thunder organ 0 - 0', heart: 'chime harp 0425 - 0', star: 'chime bell 4 u5 0', smile: 'pop marimba 024 u3 0',
+    tiger: 'rattle organ 20 r4 -1', flagindia: 'chime bell 0247 - 0', grandshow: 'thunder harp 02470 u6 0', butterfly: 'soft harp 1524 - 0',
+    peacock: 'soft bell 24 d6 0', text: 'boom harp 024 u4 0', photo: 'boom glass 0247 u4 0', drawing: 'boom marimba 4320 u4 0',
+  };
+  const GROUND_VOICE = {
+    flowerpot: 'fizz glass 0 u8 0', anar: 'fizz harp 2 u8 0', fountain: 'fizz glass 4 d8 0', chakri: 'soft kalimba 0 t8 0',
+    sparkler: 'soft glass - r8 1', heli: 'soft pluck 02 u6 0', wheel: 'soft kalimba 24 t8 0', silvertower: 'fizz bell 3 u8 0',
+    starwheel: 'soft harp 13 t8 0', lantern: 'soft glass 0 d4 -1', smoke: 'soft organ 0 - -1', snake: 'soft organ 2 d3 -1',
+    pencil: 'soft kalimba - r6 0', rocket: 'whistle glass 3 - 0', rocketcombo: 'whistle glass 024 - 0', bomb: 'thunder organ 0 - -1',
+    sutli: 'thunder organ 02 - -1', twosound: 'double marimba 03 - 0', kingsalute: 'thunder bell 0 - -1', laddi: 'rattle marimba 0235 - 0',
+    saravedi: 'rattle marimba 02423520 - 0', anilvedi: 'rattle kalimba 3421 - 0', hazaar: 'rattle marimba 024024353 - 0',
+    roman: 'boom marimba 01234 - 0', cake: 'boom harp 0247 - 0', fancake: 'boom harp 2407 - 0', multishot: 'double pluck 0123 - 0',
+    finale: 'chime bell 02470 u6 0', shell: 'boom bell 0 - 0', mine: 'pop marimba 024 r5 0', minerow: 'pop marimba 20425 - 0',
+    basket: 'boom harp 1324 r5 0', cometchain: 'whistle glass 01234567 - 0', cometburst: 'boom glass 42 u5 0',
+    chrysline: 'boom harp 024 r6 0', luckystar: 'chime bell 4 u5 0', strobe: 'buzz glass - t8 0', popper: 'pop kalimba 035 - 0',
+    firecracker: 'sharp pluck 0 - 0', notes: 'chime marimba 0123456 - 0',
+  };
+  let soundVoices = null;
+  function voiceOf(kind, where) {
+    if (!soundVoices) {
+      const insts = Object.keys(Sound.INSTS), motifs = ['0', '02', '20', '024', '420', '03', '0213', '35', '42', '7', '1', '5', '2', '31', '06', '246'],
+        sparks = ['-', 'u4', 'd4', 'r5', 't6', 'u6', 'd6', 'r8'];
+      const parse = (s) => { const [tone, inst, motif, spark, oct] = s.split(' '); return { tone, inst, motif: motif === '-' ? [] : [...motif].map(Number), spark: spark === '-' ? null : { dir: spark[0], n: +spark.slice(1) }, oct: +oct, sig: s }; };
+      const build = (table, keys, toneOf) => {
+        const out = {}, seen = new Set();
+        for (const k of Object.keys(table)) { out[k] = parse(table[k]); seen.add(table[k]); }
+        for (const k of keys) {
+          if (out[k]) continue;
+          let h = 7;
+          for (const ch of k) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+          for (let i = 0; ; i++) {
+            const s = [toneOf(k), insts[(h + i) % insts.length], motifs[((h >>> 4) + i * 7) % motifs.length], sparks[((h >>> 9) + i * 3) % sparks.length], (((h >>> 13) + i) % 3) - 1].join(' ');
+            if (!seen.has(s)) { out[k] = parse(s); seen.add(s); break; }
+          }
+        }
+        return out;
+      };
+      soundVoices = { sky: build(SKY_VOICE, Object.keys(TYPES), (k) => SHELL_TONE[k] || 'boom'), ground: build(GROUND_VOICE, Object.keys(ITEMS), () => 'boom') };
+    }
+    return soundVoices[where][kind] || null;
+  }
   function burstShell(s) {
     const [c1, c2raw] = [s.c1 || color(), s.c2 || color()];
     let c2 = c2raw;
@@ -2542,7 +2621,7 @@
     const loud = Sound.dist;
     if (s.soft != null) Sound.dist = loud * s.soft;
     if (!s.user && s.size < 0.5 && !soundBudget('burst', 5)) Sound.dist = 0;
-    try { if (Sound.dist > 0) Sound.burst(special ? 1.3 : s.size, pan(s.x), w3dShown() ? Math.max(0, (1 - z) * 0.6) : 0.15 + 0.4 * clamp(1 - s.y / (H * 0.6), 0, 1) + 0.1 * clamp(s.size - 1, 0, 1), { tone: SHELL_TONE[kind] }); }
+    try { if (Sound.dist > 0) Sound.burst(special ? 1.3 : s.size, pan(s.x), w3dShown() ? Math.max(0, (1 - z) * 0.6) : 0.15 + 0.4 * clamp(1 - s.y / (H * 0.6), 0, 1) + 0.1 * clamp(s.size - 1, 0, 1), { kind }); }
     finally { Sound.dist = loud; }
     if (w3dShown()) w3d.startle(s.an ? { x: s.an.wx, y: s.an.wy, z: s.an.wz } : null, s.size, 'sky'); // a fist shaken at it from the forecourt
     curAnchor = was;
@@ -2674,31 +2753,111 @@
       }
       this.out = c.createGain();
       this.out.gain.value = settings.sound ? settings.volume : 0;
+      // A gentle glue compressor (a soft knee, 4:1) after a low cut and a soft top: low rumble a phone can't play no
+      // longer eats the headroom, and a sky full of breaks stays round, never harsh.
       this.comp = c.createDynamicsCompressor();
-      this.comp.threshold.value = -16; this.comp.ratio.value = 6;
+      this.comp.threshold.value = -20; this.comp.knee.value = 10; this.comp.ratio.value = 4;
+      this.comp.attack.value = 0.005; this.comp.release.value = 0.25;
+      const low = c.createBiquadFilter(), top = c.createBiquadFilter();
+      low.type = 'highpass'; low.frequency.value = 45; low.Q.value = 0.7;
+      top.type = 'highshelf'; top.frequency.value = 6500; top.gain.value = -1.5;
       // A card's music joins beside the compressor (so bursts don't pump the song); a gentle limiter on the shared bus
       // keeps the two together from clipping. Recordings tap the bus, so saved videos carry both.
       this.music = c.createGain();
       this.music.gain.value = settings.sound ? 1 : 0;
       this.bus = c.createDynamicsCompressor();
-      this.bus.threshold.value = -2; this.bus.knee.value = 0; this.bus.ratio.value = 20;
-      this.bus.attack.value = 0.003; this.bus.release.value = 0.25;
-      this.out.connect(this.comp); this.comp.connect(this.bus); this.music.connect(this.bus); this.bus.connect(c.destination);
+      this.bus.threshold.value = -4; this.bus.knee.value = 1; this.bus.ratio.value = 20;
+      this.bus.attack.value = 0.001; this.bus.release.value = 0.2;
+      // Makeup gain after the compressor brings a phone's speaker up to a full, clear level; the limiter holds the peaks.
+      const makeup = c.createGain(); makeup.gain.value = 1.6;
+      this.out.connect(low); low.connect(top); top.connect(this.comp); this.comp.connect(makeup); makeup.connect(this.bus);
+      // The crackers' notes ring into a soft echo three sixteenths long (dotted eighth), darker each time round. It feeds
+      // back into out, so volume and mute hold it too.
+      this.echo = c.createGain(); this.echo.gain.value = 0.32;
+      const dl = c.createDelay(1), fb = c.createGain(), dk = c.createBiquadFilter();
+      dl.delayTime.value = this.STEP * 3; fb.gain.value = 0.3; dk.type = 'lowpass'; dk.frequency.value = 2400;
+      this.echo.connect(dl); dl.connect(dk); dk.connect(fb); fb.connect(dl); dk.connect(this.out);
+      this.music.connect(this.bus); this.bus.connect(c.destination);
+      this.key = [-2, 0, 1, 3, 5][Math.floor(Math.random() * 5)]; // tonight's key: C, D, E flat, F or G
       const len = c.sampleRate * 2, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       this.noise = buf;
       return true;
     },
-    resume() { if (this.init() && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); },
+    resume() { if (this.init() && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); this.vibeTick(); },
+    // ---- Background music (settings.bgMusic, on by default, off in Settings at any time) ----
+    // A soft festive groove made on the spot: a warm pad holding the chord, a round bass on the beat, a marimba picking
+    // the chord in eighths through the echo and a light shaker, all on the same chord and 120 bpm grid as the crackers,
+    // so every burst lands in time and in key with it. Six steady sources (kept out of the voice cap) and a scheduler
+    // that looks half a second ahead every quarter second. It rests while the game is paused or hidden, while a card's own
+    // song plays, and when sound is off; volume and mute rule it like everything else.
+    vibe: null, vibeHeld: false,
+    vibeWanted() { return !!(this.ctx && settings.sound && settings.bgMusic && !this.vibeHeld && !paused && !document.hidden && this.ctx.state === 'running'); },
+    vibeTick() {
+      if (!this.ctx) return;
+      const want = this.vibeWanted();
+      if (want && !this.vibe) this.vibeStart();
+      else if (!want && this.vibe) this.vibeStop();
+    },
+    vibeStart() {
+      const c = this.ctx, t0 = c.currentTime, keep = [];
+      const mk = (type) => { const o = c.createOscillator(); o.type = type; this.voices.delete(o); keep.push(o); return o; };
+      const g = c.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.3, t0 + 2.5); g.connect(this.out);
+      // pad: three detuned triangles through a soft low-pass, swelling with each chord
+      const padF = c.createBiquadFilter(), padG = c.createGain();
+      padF.type = 'lowpass'; padF.frequency.value = 1200; padG.gain.value = 0.025; padF.connect(padG); padG.connect(g);
+      const pad = [mk('triangle'), mk('triangle'), mk('triangle')];
+      pad.forEach((o, i) => { o.detune.value = (i - 1) * 7; o.connect(padF); });
+      const bass = mk('sine'), bassG = c.createGain(); bassG.gain.value = 0.0001; bass.connect(bassG); bassG.connect(g);
+      const arp = mk('triangle'), arpG = c.createGain(); arpG.gain.value = 0.0001; arp.connect(arpG); arpG.connect(g); arpG.connect(this.echo);
+      const sh = this.noiseSrc(), shF = c.createBiquadFilter(), shG = c.createGain();
+      this.voices.delete(sh); keep.push(sh);
+      shF.type = 'highpass'; shF.frequency.value = 7000; shG.gain.value = 0.0001; sh.connect(shF); shF.connect(shG); shG.connect(g);
+      for (const o of keep) o.start(t0);
+      const v = { g, keep, pad, padG, bass, bassG, arp, arpG, shG, next: this.grid(t0 + 0.1, this.STEP * 2), step: 0 };
+      const pat = [0, 2, 3, 2, 4, 2, 3, 1]; // the marimba's eighth-note figure over each chord
+      const plan = () => {
+        if (this.vibe !== v) return;
+        const horizon = c.currentTime + 0.6, E = this.STEP * 2;
+        while (v.next < horizon) {
+          const at = v.next, i = v.step++, beat = i % 2 === 0, bar = i % 16 === 0;
+          if (i % 8 === 0) { // each half bar: the pad on the chord, the bass on its root
+            pad.forEach((o, k) => o.frequency.setTargetAtTime(this.hz([0, 1, 2][k], at, -1), at, 0.08));
+            if (bar) { v.padG.gain.setTargetAtTime(0.035, at, 0.3); v.padG.gain.setTargetAtTime(0.022, at + 1.2, 0.8); }
+          }
+          if (beat) {
+            bass.frequency.setValueAtTime(this.hz(i % 4 === 2 ? 2 : 0, at, -2), at);
+            bassG.gain.setValueAtTime(0.0001, at); bassG.gain.exponentialRampToValueAtTime(0.28, at + 0.012); bassG.gain.exponentialRampToValueAtTime(0.0005, at + E * 1.7);
+          }
+          if (i % 16 !== 15) { // a breath at the end of each phrase
+            arp.frequency.setValueAtTime(this.hz(pat[i % 8], at, 0), at);
+            arpG.gain.setValueAtTime(0.0001, at); arpG.gain.exponentialRampToValueAtTime(beat ? 0.06 : 0.04, at + 0.006); arpG.gain.exponentialRampToValueAtTime(0.0005, at + E * 0.9);
+          }
+          if (!beat) { v.shG.gain.setValueAtTime(0.0001, at); v.shG.gain.exponentialRampToValueAtTime(0.05, at + 0.004); v.shG.gain.exponentialRampToValueAtTime(0.0005, at + 0.06); }
+          v.next += E;
+        }
+      };
+      v.timer = setInterval(() => { if (!this.vibeWanted()) { this.vibeStop(); return; } plan(); }, 250);
+      this.vibe = v; plan();
+    },
+    vibeStop() {
+      const v = this.vibe; if (!v) return;
+      this.vibe = null; clearInterval(v.timer);
+      const t = this.ctx.currentTime;
+      v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0.0001, t, 0.25);
+      for (const o of v.keep) { try { o.stop(t + 1.2); } catch (e) { /* ended */ } }
+      setTimeout(() => { try { v.g.disconnect(); } catch (e) { /* gone */ } }, 1400);
+    },
     apply() {
       if (!this.ctx) return;
       this.out.gain.setTargetAtTime(settings.sound ? settings.volume : 0, this.ctx.currentTime, 0.05);
       this.music.gain.setTargetAtTime(settings.sound ? 1 : 0, this.ctx.currentTime, 0.05);
+      this.vibeTick();
     },
     // Up to CAP sources play at once. At the cap a louder sound (pri 2: thumps and hisses; 3: bangs, bursts and strings
     // of snaps) stops the oldest quieter ones (pri 1: snaps, pops, crackles) to make room, so a big moment is never the
     // sound that goes missing. pri is read by the source wrapper in init() for the sources made right after.
-    CAP: 24, pri: 1, rapids: new Set(),
+    CAP: 30, pri: 1, rapids: new Set(),
     ready(pri = 1) {
       if (!(this.ctx && settings.sound && this.ctx.state === 'running' && !paused && !document.hidden)) return false;
       this.pri = pri;
@@ -2725,13 +2884,22 @@
     noiseSrc() { const s = this.ctx.createBufferSource(); s.buffer = this.noise; s.loop = true; return s; },
     burst(size, p, delay = 0, opt) {
       if (!this.ready(3)) return;
-      const c = this.ctx, t = c.currentTime + 0.01 + delay;
-      if (t - this.lastBurst < 0.06) return;
+      const c = this.ctx;
+      // Breaks land on the sixteenth-note grid (a sky shell is heard a moment late anyway), and at most two share a
+      // sixteenth: a volley is a rhythm, not a smear.
+      const t = this.grid(c.currentTime + 0.01 + delay);
+      if (Math.abs(t - this.lastBurst) < 0.01) { if (++this.slotN > 2) return; } else if (t - this.lastBurst < 0.06) return; else this.slotN = 1;
       this.lastBurst = t;
-      const [r, k] = this.vary(opt);
-      // Each family of shell has its own voice (opt.tone, see SHELL_TONE), and every break is a little different
-      // in brightness and length, so a run of the same shell never sounds stamped out.
-      const T = this.TONES[(opt && opt.tone) || 'boom'] || this.TONES.boom, len = rand(0.8, 1.25) * T.len;
+      const [r0, k] = this.vary(opt);
+      // Each shell (opt.kind, see SKY_VOICE) has its own voice: a body from its family (Sound.TONES), its notes strummed
+      // on its instrument as it breaks, and a twinkling tail. The body's thud is pitched to the chord's root, and every
+      // break is a little different in brightness and length, so a run of the same shell never sounds stamped out.
+      const v = opt && opt.kind ? voiceOf(opt.kind, 'sky') : null;
+      const T = this.TONES[(opt && opt.tone) || (v && v.tone) || 'boom'] || this.TONES.boom, len = rand(0.85, 1.15) * T.len * ((v && this.BODY[v.inst]) || { l: 1 }).l;
+      // Its voice also colours the blast itself: brighter or darker, shorter or longer (BODY), so two shells of one
+      // family still sound apart.
+      const B = (v && this.BODY[v.inst]) || this.BODY.marimba;
+      const r = r0 * this.rootRatio(t) ** 0.5 * B.b * (v && v.oct ? 2 ** (v.oct * 0.3) : 1);
       const out = this.dest(p), vol = clamp((0.3 + size * 0.45) * k * T.vol, 0.2, 1.2), end = t + (1.3 + size * 0.5) * len;
       const n = this.noiseSrc(), lp = c.createBiquadFilter(), g = c.createGain();
       lp.type = 'lowpass'; lp.Q.value = T.q;
@@ -2758,9 +2926,47 @@
         sg.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
         s.connect(hp); hp.connect(sg); sg.connect(out); s.start(t, Math.random()); s.stop(t + 0.12);
       }
+      // Punch: the break's crack in the middle of the range a phone speaker plays (its thud is too low to hear there).
+      this.noiseHit(out, t, 'bandpass', rand(900, 1500) * T.bright ** 0.4, 0.9, vol * 0.9, 0.18 * len + 0.05);
+      // The family's own layer, while there is room under the voice cap (a full sky keeps its bangs, not the trimmings).
+      if (this.voices.size + 4 <= this.CAP) {
+        if (T.echoes) for (let i = 1; i <= T.echoes; i++) this.noiseHit(out, t + i * this.STEP * 2.5, 'lowpass', 700 / i, 0.7, vol * 0.45 / i, 0.5);
+        if (T.again) { this.noiseHit(out, t + T.again, 'bandpass', 1300, 0.8, vol * 0.9, 0.12); this.noiseHit(out, t + T.again, 'lowpass', 400, 0.7, vol * 0.7, 0.3); }
+        if (T.rattle) { // one source, its gain flicked open T.rattle times over half a second
+          const g = this.noiseHit(out, t + 0.06, 'bandpass', 2600, 0.8, 0.001, 0.7), gg = g.gain;
+          gg.cancelScheduledValues(t); gg.setValueAtTime(0.0001, t);
+          let at = t + 0.06;
+          for (let i = 0; i < T.rattle; i++) { gg.setValueAtTime(0.0001, at); gg.exponentialRampToValueAtTime(vol * rand(0.25, 0.6), at + 0.002); gg.exponentialRampToValueAtTime(0.0005, at + 0.014); at += rand(0.016, 0.03); }
+        }
+        if (T.buzz) { // bandpassed noise chopped by a square wave: the strobe's flicker, heard
+          const g = this.noiseHit(out, t, 'bandpass', 1800, 1.2, vol * 0.5, 0.9), l = c.createOscillator(), lg = c.createGain();
+          l.type = 'square'; l.frequency.value = T.buzz; lg.gain.value = vol * 0.45; l.connect(lg); lg.connect(g.gain); l.start(t); l.stop(t + 0.9);
+        }
+        if (T.scream) { // a falling whistle on a chord note
+          const o2 = c.createOscillator(), g2 = c.createGain(), f = this.hz(4, t, 2);
+          o2.frequency.setValueAtTime(f, t + 0.02); o2.frequency.exponentialRampToValueAtTime(f / 2.5, t + 0.6);
+          g2.gain.setValueAtTime(0.0001, t); g2.gain.exponentialRampToValueAtTime(vol * 0.16, t + 0.05); g2.gain.exponentialRampToValueAtTime(0.0005, t + 0.65);
+          o2.connect(g2); g2.connect(out); o2.start(t); o2.stop(t + 0.7);
+        }
+        if (T.fizz) this.noiseHit(out, t + 0.1, 'highpass', 4200, 0.6, vol * 0.22, T.fizz * len);
+        if (T.pop) this.noiseHit(out, t, 'bandpass', this.hz(0, t, 0), 8, vol * 2.2, 0.12);
+      }
+      // More to enjoy, while there is room: glitter that twinkles down after a good-sized break, a far echo off the
+      // town after a big one, whistling stars from a whistle shell; and when the sky fills, the crowd goes 'aah'.
+      if (this.voices.size + 5 <= this.CAP) {
+        if (size >= 0.9 && !T.rattle && !T.buzz && Math.random() < 0.55) this.glitter(out, t + 0.45 * len + 0.2, vol);
+        if (size >= 1.3) this.noiseHit(this.dest(-p * 0.6), t + rand(0.3, 0.45), 'lowpass', rand(380, 520), 0.7, vol * 0.32, 0.9);
+        if (T.scream) this.whistlers(out, t + 0.15, vol);
+      }
+      this.cheerCheck(t);
       if (T.tail) { // crackling stars: a sizzle that follows the break
         const d = t - c.currentTime + rand(0.35, 0.6);
         setTimeout(() => { this.lastCrackle = 0; this.crackle(p); }, d * 1000);
+      }
+      if (v) {
+        const oct = size > 1.6 ? -1 : 0; // a big shell rings lower
+        this.notes(v, p, t, v.motif, { gap: this.STEP / 2, oct, gain: clamp(0.6 + size * 0.3, 0.6, 1.2) * (T.chime || 1) });
+        if (v.spark) this.twinkle(v, p, t + this.STEP * 2, this.STEP, 0.8);
       }
     },
     // bright: lowpass scale; len: length scale; sub: the thud's pitch; thud: its weight; snap: a high crack; tail: crackle after.
@@ -2770,6 +2976,183 @@
       soft: { bright: 0.55, len: 1.5, sub: 70, thud: 0.6, vol: 0.75, attack: 0.04, q: 0.5 },
       whump: { bright: 0.8, len: 0.85, sub: 75, thud: 1.25, vol: 1, attack: 0.006, q: 3 },
       sharp: { bright: 2.3, len: 0.55, sub: 160, thud: 1, vol: 1.1, attack: 0.002, q: 0.7, snap: 0.9 },
+      // Eight more families, each a sound of its own a phone speaker can carry (every family also gets a mid 'punch'):
+      thunder: { bright: 0.9, len: 1.3, sub: 85, thud: 1.2, vol: 1.1, attack: 0.004, q: 0.7, snap: 0.6, echoes: 2 }, // a bang that rolls away
+      double: { bright: 1.6, len: 0.6, sub: 130, thud: 0.9, vol: 1, attack: 0.003, q: 0.7, snap: 0.6, again: 0.16 }, // bang-bang
+      rattle: { bright: 1.4, len: 0.5, sub: 150, thud: 0.6, vol: 0.85, attack: 0.003, q: 0.7, rattle: 26 }, // a burst of tiny cracks
+      buzz: { bright: 1.5, len: 0.6, sub: 120, thud: 0.6, vol: 0.85, attack: 0.003, q: 0.7, buzz: 14 }, // a strobe's flickering buzz
+      whistle: { bright: 1.2, len: 0.7, sub: 120, thud: 0.7, vol: 0.9, attack: 0.004, q: 0.7, scream: true }, // a falling 'peeu'
+      fizz: { bright: 0.7, len: 1.2, sub: 80, thud: 0.6, vol: 0.8, attack: 0.02, q: 0.5, fizz: 2.2 }, // a long silver hiss
+      chime: { bright: 1.1, len: 0.7, sub: 110, thud: 0.6, vol: 0.85, attack: 0.004, q: 0.7, chime: 2.2 }, // the notes ring out
+      pop: { bright: 1.3, len: 0.35, sub: 180, thud: 0.8, vol: 0.9, attack: 0.002, q: 0.7, pop: true }, // a short round pop
+    },
+    // A short noise hit through a filter (type, frequency, q), peak at t, gone after dur.
+    // A shell's or fountain's own tail: crackling glitter (r scattered, u thickening, d thinning) or a strobe flicker
+    // (t), n ticks about gap apart: one source, its gain flicked open.
+    sparkTail(out, t, dir, n, gap, vol) {
+      const g = this.noiseHit(out, t, dir === 't' ? 'bandpass' : 'highpass', dir === 't' ? 2400 : rand(3800, 6000), 0.7, 0.001, n * gap + 0.3), gg = g.gain;
+      gg.cancelScheduledValues(this.ctx.currentTime); gg.setValueAtTime(0.0001, this.ctx.currentTime);
+      let at = t;
+      for (let i = 0; i < n * 2; i++) {
+        const k = dir === 'u' ? 0.4 + i / (n * 2) : dir === 'd' ? 1 - i / (n * 2.4) : rand(0.5, 1);
+        gg.setValueAtTime(0.0001, at); gg.exponentialRampToValueAtTime(Math.max(0.002, vol * 0.3 * k), at + 0.002); gg.exponentialRampToValueAtTime(0.0003, at + (dir === 't' ? gap * 0.45 : 0.018));
+        at += dir === 't' ? gap / 2 : gap * rand(0.3, 0.7);
+      }
+    },
+    // Glitter: high, sparse ticks twinkling down for about a second (one source, its gain flicked open).
+    glitter(out, t, vol) {
+      const g = this.noiseHit(out, t, 'highpass', rand(5000, 7000), 0.6, 0.001, 1.4), gg = g.gain;
+      gg.cancelScheduledValues(this.ctx.currentTime); gg.setValueAtTime(0.0001, this.ctx.currentTime);
+      let at = t;
+      for (let i = 0; i < 16; i++) { const k = 1 - i / 18; gg.setValueAtTime(0.0001, at); gg.exponentialRampToValueAtTime(vol * rand(0.08, 0.2) * k, at + 0.002); gg.exponentialRampToValueAtTime(0.0003, at + 0.02); at += rand(0.04, 0.11); }
+    },
+    // Whistling stars: four rising whistles one after another on one oscillator.
+    whistlers(out, t, vol) {
+      const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      for (let i = 0; i < 4; i++) {
+        const at = t + i * this.STEP * 2, f = this.hz(pick([0, 2, 3]), at, 1);
+        o.frequency.setValueAtTime(f, at); o.frequency.exponentialRampToValueAtTime(f * 2.2, at + 0.22);
+        g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol * 0.07, at + 0.03); g.gain.exponentialRampToValueAtTime(0.0005, at + 0.24);
+      }
+      o.connect(g); g.connect(out); this.outputs.add(g); o.start(t); o.stop(t + this.STEP * 8 + 0.1);
+    },
+    // A finale is felt: six or more breaks inside two seconds swell a low rumble and the crowd's 'ooh … aah' with
+    // claps (at most every ten seconds).
+    recent: [], lastCheer: -99,
+    cheerCheck(t) {
+      const r = this.recent;
+      r.push(t); while (r.length && t - r[0] > 2) r.shift();
+      if (r.length >= 6 && t - this.lastCheer > 10) { this.lastCheer = t; this.crowd(t + 0.3); }
+    },
+    crowd(t) {
+      if (!this.ready(2) || this.voices.size + 4 > this.CAP) return;
+      const c = this.ctx, out = this.dest(0);
+      // a voice-like 'ooh' opening to 'aah': noise through two moving formants
+      const n = this.noiseSrc(), f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter(), g = c.createGain();
+      f1.type = f2.type = 'bandpass'; f1.Q.value = 5; f2.Q.value = 6;
+      f1.frequency.setValueAtTime(330, t); f1.frequency.linearRampToValueAtTime(720, t + 0.9);
+      f2.frequency.setValueAtTime(850, t); f2.frequency.linearRampToValueAtTime(1150, t + 0.9);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.6);
+      g.gain.setValueAtTime(0.5, t + 1.1); g.gain.exponentialRampToValueAtTime(0.0005, t + 2.6);
+      n.connect(f1); n.connect(f2); f1.connect(g); f2.connect(g); g.connect(out);
+      this.outputs.add(g); n.start(t, Math.random()); n.stop(t + 2.7);
+      // claps
+      const cg = this.noiseHit(out, t + 0.7, 'bandpass', 1600, 0.6, 0.001, 2.2).gain;
+      cg.cancelScheduledValues(c.currentTime); cg.setValueAtTime(0.0001, c.currentTime);
+      let at = t + 0.7;
+      for (let i = 0; i < 34; i++) { const k = Math.min(1, i / 6) * (1 - i / 40); cg.setValueAtTime(0.0001, at); cg.exponentialRampToValueAtTime(Math.max(0.002, 0.22 * k * rand(0.6, 1)), at + 0.002); cg.exponentialRampToValueAtTime(0.0003, at + 0.025); at += rand(0.03, 0.07); }
+      // the crescendo: a low rumble swelling under it
+      const rg = this.noiseHit(out, t - 0.3, 'lowpass', 220, 0.7, 0.001, 2.8).gain;
+      rg.cancelScheduledValues(c.currentTime); rg.setValueAtTime(0.0001, t - 0.3); rg.exponentialRampToValueAtTime(0.35, t + 0.6); rg.exponentialRampToValueAtTime(0.0005, t + 2.4);
+    },
+    // A lighter's click and the flame's breath as a fuse is lit.
+    lighter(p) {
+      if (!this.ready()) return;
+      const t = this.ctx.currentTime;
+      if (t - (this.lastLighter || 0) < 0.08) return; // Burst all lights many at once: one click
+      this.lastLighter = t;
+      const out = this.dest(p);
+      this.noiseHit(out, t, 'bandpass', 3600, 3, 0.45, 0.02);
+      this.noiseHit(out, t + 0.03, 'bandpass', 900, 0.8, 0.08, 0.3);
+    },
+    noiseHit(out, t, type, f, q, peak, dur) {
+      const c = this.ctx, n = this.noiseSrc(), fl = c.createBiquadFilter(), g = c.createGain();
+      fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.002, peak), t + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+      n.connect(fl); fl.connect(g); g.connect(out); n.start(t, Math.random() * 1.5); n.stop(t + dur + 0.03);
+      return g;
+    },
+    // ---- Music ----
+    // Every cracker plays a few notes of one chord that turns slowly (I, vi, IV, V, two bars of 120 bpm each, in a key
+    // picked when the sound starts), and blasts land on a sixteenth-note grid, so a show of many crackers is heard as a
+    // rhythm and a chord rather than noise. A motif rings on ONE oscillator (two for a bell) whose pitch steps note to
+    // note, through the soft echo; at most five motifs start in any quarter second, and only while there is room under
+    // the voice cap, so the notes never push out a bang.
+    STEP: 0.125, key: 0, slotN: 0, noteTimes: [], who: null,
+    CHORDS: [[0, 4], [-3, 3], [5, 4], [7, 4]], // [root, third] in semitones from the key's tonic
+    // The chord's root as a pitch ratio within half an octave of the key's tonic (for a thud's pitch).
+    rootRatio(t) { const s = this.key + this.CHORDS[Math.floor(Math.max(0, t) / (this.STEP * 32)) % 4][0]; return 2 ** ((((s + 6) % 12 + 12) % 12 - 6) / 12); },
+    grid(t, step = this.STEP) { return Math.ceil((t - 0.003) / step) * step; },
+    hz(deg, t, oct = 0) {
+      const [root, third] = this.CHORDS[Math.floor(Math.max(0, t) / (this.STEP * 32)) % 4];
+      const iv = [0, third, 7, 12, 14, 12 + third, 19, 24][((deg % 8) + 8) % 8];
+      return 293.66 * 2 ** ((this.key + root + iv) / 12 + oct);
+    },
+    // How each voice colours a blast: b brightness, l length.
+    BODY: { marimba: { b: 1, l: 1 }, glass: { b: 1.35, l: 1.25 }, harp: { b: 1.15, l: 0.9 }, bell: { b: 0.85, l: 1.35 }, kalimba: { b: 1.25, l: 0.7 }, pluck: { b: 1.5, l: 0.8 }, organ: { b: 0.7, l: 1.15 } },
+    // w: wave; oct: its register; dec: how long a note rings; amp: its loudness; fm: a bell's inharmonic partner; lp: a
+    // closing filter (a plucked string, a soft organ).
+    INSTS: {
+      marimba: { w: 'triangle', oct: 0, dec: 0.32, amp: 0.36 },
+      glass: { w: 'sine', oct: 1, dec: 0.9, amp: 0.18 },
+      harp: { w: 'triangle', oct: 1, dec: 0.6, amp: 0.22 },
+      bell: { w: 'sine', oct: 1, dec: 1.4, amp: 0.17, fm: 3.5 },
+      kalimba: { w: 'sine', oct: 1, dec: 0.3, amp: 0.24, fm: 5 },
+      pluck: { w: 'sawtooth', oct: 0, dec: 0.45, amp: 0.15, lp: 7 },
+      organ: { w: 'square', oct: -1, dec: 0.7, amp: 0.13, lp: 3 },
+    },
+    // Plays degs (steps of the chord, see SKY_VOICE) from t, gap apart, on v's instrument; o: gap, oct, gain, inst.
+    // MELODY: the ringing notes (bells, glass, marimba) under the crackers. Off: they sounded like a phone ringing over
+    // the show; crackers are heard as fireworks, and the music lives in the background groove instead.
+    MELODY: false,
+    notes(v, p, t, degs, o = {}) {
+      if (!this.MELODY || !degs.length || !this.ctx || !(settings.sound && this.ctx.state === 'running' && !paused && !document.hidden)) return;
+      const c = this.ctx, now = c.currentTime;
+      while (this.noteTimes.length && now - this.noteTimes[0] > 0.25) this.noteTimes.shift();
+      if (this.noteTimes.length >= 5 || this.voices.size + 6 > this.CAP) return;
+      this.noteTimes.push(now);
+      const I = this.INSTS[o.inst || v.inst] || this.INSTS.marimba, gap = o.gap || this.STEP / 2, amp = I.amp * (o.gain || 1);
+      const oct = I.oct + (v.oct || 0) + (o.oct || 0), dec = o.dec || I.dec;
+      const was = this.pri; this.pri = 2;
+      const out = this.dest(p), osc = c.createOscillator(), g = c.createGain();
+      const mod = I.fm ? c.createOscillator() : null, mg = mod && c.createGain();
+      const lp = I.lp ? c.createBiquadFilter() : null;
+      osc.type = I.w;
+      if (lp) { lp.type = 'lowpass'; lp.Q.value = 1; }
+      g.gain.setValueAtTime(0.0001, t);
+      let end = t;
+      degs.forEach((d, i) => {
+        const tn = t + i * gap, f = this.hz(d, t, oct), last = i === degs.length - 1, off = last ? tn + dec : tn + Math.min(dec, gap * 2) - 0.003;
+        osc.frequency.setValueAtTime(f, tn);
+        g.gain.setValueAtTime(0.0001, tn);
+        g.gain.exponentialRampToValueAtTime(amp, tn + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0005, Math.min(off, last ? off : tn + gap - 0.002));
+        if (mod) { mod.frequency.setValueAtTime(f * I.fm, tn); mg.gain.setValueAtTime(f * 1.6, tn); mg.gain.exponentialRampToValueAtTime(f * 0.05, tn + Math.min(dec, 0.4)); }
+        if (lp) { lp.frequency.setValueAtTime(f * I.lp, tn); lp.frequency.exponentialRampToValueAtTime(f * 1.1, tn + dec * 0.6); }
+        end = off;
+      });
+      if (mod) { mod.connect(mg); mg.connect(osc.frequency); mod.start(t); mod.stop(end + 0.05); }
+      if (lp) { osc.connect(lp); lp.connect(g); } else osc.connect(g);
+      g.connect(out); if (this.echo) g.connect(this.echo);
+      this.outputs.add(g);
+      osc.start(t); osc.stop(end + 0.05);
+      this.pri = was;
+    },
+    // A twinkling tail (or a fountain's shimmer): v.spark's pings, gap apart, high on glass.
+    twinkle(v, p, t, gap, gain = 1, n = v.spark.n) {
+      if (!this.MELODY) { // a real tail: glitter crackling down (a trill: a strobe's flicker), as long as the pings would run
+        if (this.ctx && this.voices.size + 3 <= this.CAP) this.sparkTail(this.dest(p), t, v.spark.dir, n, gap, 0.6 * gain);
+        return;
+      }
+      const up = [2, 3, 4, 5, 6, 7, 3, 5, 7, 4, 6, 3, 5, 7, 4, 6], degs = [];
+      for (let i = 0; i < n; i++) {
+        const d = v.spark.dir;
+        degs.push(d === 'u' ? up[i % up.length] : d === 'd' ? up[(n - 1 - i) % up.length] : d === 't' ? (i % 2 ? 6 : 5) : 3 + Math.floor(Math.random() * 5));
+      }
+      this.notes(v, p, t, degs, { gap, inst: v.inst === 'kalimba' || v.inst === 'harp' ? v.inst : 'glass', oct: 1, gain: 0.45 * gain, dec: 0.35 });
+    },
+    // A ground cracker's next note (the cracker being run is Sound.who, set by atDepth): each bang, shot or pop steps
+    // through its motif, so a cake or a string of bombs plays a little tune.
+    hit(p, t, gain = 1, oct = 0) {
+      if (!this.MELODY) return;
+      const it = this.who, v = it && voiceOf(it.type, 'ground');
+      if (!v || !v.motif.length) return;
+      const i = it.mi || 0;
+      it.mi = i + 1;
+      this.notes(v, p, t, [v.motif[i % v.motif.length]], { gain, oct });
     },
     lift(p, dur, whistle) {
       if (!this.ready(2)) return;
@@ -2787,11 +3170,12 @@
       g.gain.exponentialRampToValueAtTime(0.001, t + dur);
       n.connect(bp); bp.connect(g); g.connect(out);
       n.start(t, Math.random()); n.stop(t + dur + 0.05);
-      if (whistle || Math.random() < 0.25) {
+      if (this.voices.size + 3 <= this.CAP) this.noiseHit(out, t, 'lowpass', 700, 0.7, 0.22, 0.16); // the launch's 'fwump'
+      if (whistle || Math.random() < 0.4) {
         const o = c.createOscillator(), og = c.createGain();
         o.type = 'sine';
-        o.frequency.setValueAtTime(rand(1400, 1800), t);
-        o.frequency.exponentialRampToValueAtTime(rand(2400, 3000), t + dur);
+        o.frequency.setValueAtTime(this.hz(pick([2, 4]), t, 1), t); // a whistling lift glides from a chord note up to one
+        o.frequency.exponentialRampToValueAtTime(this.hz(pick([3, 5]), t + dur, 2), t + dur);
         og.gain.setValueAtTime(0.0001, t);
         og.gain.exponentialRampToValueAtTime(0.035, t + 0.15);
         og.gain.exponentialRampToValueAtTime(0.001, t + dur);
@@ -2842,10 +3226,15 @@
         l.frequency.value = o.wobble; lg.gain.value = freq * 0.35;
         l.connect(lg); lg.connect(bp.frequency); l.start(t); l.stop(t + dur);
       }
+      // A fountain shimmers in eighth notes on the chord while it burns (its voice's spark), and a whistle sings a note
+      // of the chord, rising a fourth.
+      const sv = this.who && dur > 0.8 && voiceOf(this.who.type, 'ground');
+      if (sv && sv.spark) this.twinkle(sv, p, this.grid(t), this.STEP * 2, 0.9, Math.min(24, Math.floor((dur - 0.3) / (this.STEP * 2))));
+      if (o.whistle) o.whistle = this.hz(2, t, Math.round(Math.log2(o.whistle / this.hz(2, t))));
       if (o.whistle) {
         const w = c.createOscillator(), wg = c.createGain(), v = c.createOscillator(), vg = c.createGain();
         w.frequency.setValueAtTime(o.whistle, t);
-        w.frequency.linearRampToValueAtTime(o.whistle * 1.3, t + dur);
+        w.frequency.linearRampToValueAtTime(o.whistle * 1.335, t + dur);
         v.frequency.value = 8; vg.gain.value = 70;
         v.connect(vg); vg.connect(w.frequency);
         wg.gain.setValueAtTime(0.0001, t);
@@ -2866,9 +3255,12 @@
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
       n.connect(bp); bp.connect(g); g.connect(this.dest(p)); n.start(t, Math.random() * 1.8, 0.06);
     },
+    // A ground cracker's thud lands on the half-sixteenth grid, pitched to the chord's root (as asked by its voice's
+    // octave), and rings its next note.
     thump(p, opt) {
       if (!this.ready(2)) return;
-      const c = this.ctx, t = c.currentTime, out = this.dest(p), [r, k] = this.vary(opt);
+      const c = this.ctx, t = this.grid(c.currentTime, this.STEP / 2), out = this.dest(p), [r0, k] = this.vary(opt);
+      const v = this.who && voiceOf(this.who.type, 'ground'), r = r0 * this.rootRatio(t) * 2 ** (((v && v.oct) || 0) * 0.25);
       const o = c.createOscillator(), og = c.createGain();
       o.frequency.setValueAtTime(170 * r, t);
       o.frequency.exponentialRampToValueAtTime(55 * r, t + 0.15);
@@ -2882,6 +3274,7 @@
       g.gain.exponentialRampToValueAtTime(0.35 * k, t + 0.004);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
       n.connect(lp); lp.connect(g); g.connect(out); n.start(t, Math.random() * 1.8, 0.2);
+      this.hit(p, t, 0.9);
     },
     snap(p) {
       if (!this.ready()) return;
@@ -2900,7 +3293,9 @@
       if (!this.ready(3)) return;
       const [r, k] = this.vary(opt);
       this.lastBurst = 0;
-      this.burst(2.4, p, 0, { rate: r, gain: k });
+      const v = this.who && voiceOf(this.who.type, 'ground');
+      this.burst(2.4, p, 0, { rate: r, gain: k, tone: v && v.tone });
+      this.hit(p, Math.max(this.lastBurst, this.ctx.currentTime), 1.2, -1);
       this.pri = 3;
       const c = this.ctx, t = c.currentTime + 0.28, len = 1.4 / Math.min(1, r);
       const n = this.noiseSrc(), lp = c.createBiquadFilter(), g = c.createGain();
@@ -2932,6 +3327,19 @@
       n.stop(t + 0.3); lfo.stop(t + 0.3);
       this.spk = null;
     },
+    // The sparkler slash's 'swish': a band of noise sweeping up fast, with a fizz of sparks after it.
+    slash(p) {
+      if (!this.ready()) return;
+      const c = this.ctx, t = c.currentTime;
+      if (t - (this.lastSlash || 0) < 0.1) return;
+      this.lastSlash = t;
+      const out = this.dest(p), n = this.noiseSrc(), bp = c.createBiquadFilter(), g = c.createGain();
+      bp.type = 'bandpass'; bp.Q.value = 1.6;
+      bp.frequency.setValueAtTime(700, t); bp.frequency.exponentialRampToValueAtTime(4200, t + 0.14);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.2);
+      n.connect(bp); bp.connect(g); g.connect(out); n.start(t, Math.random()); n.stop(t + 0.22);
+      if (this.voices.size + 3 <= this.CAP) this.noiseHit(out, t + 0.05, 'highpass', 5500, 0.6, 0.06, 0.25);
+    },
     pop(p, opt) {
       if (!this.ready()) return;
       const c = this.ctx, t = c.currentTime;
@@ -2940,9 +3348,12 @@
       const [r, k] = this.vary(opt);
       const s = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain();
       s.buffer = this.noise;
+      // A cracker's pops are tuned: a narrow band on a note of its motif, so a string of them is a little tune.
+      const v = this.who && voiceOf(this.who.type, 'ground');
       bp.type = 'bandpass'; bp.frequency.value = 900 * r;
+      if (this.MELODY && v && v.motif.length) { const i = this.who.pi = (this.who.pi || 0) + 1; bp.frequency.value = this.hz(v.motif[i % v.motif.length], t, 1 + v.oct); bp.Q.value = 5; }
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.35 * k, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.35 * k * (bp.Q.value > 1 ? 2.2 : 1), t + 0.004);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
       s.connect(bp); bp.connect(g); g.connect(this.dest(p));
       s.start(t, Math.random() * 1.8, 0.16);
@@ -2961,6 +3372,19 @@
       bp.type = 'bandpass'; bp.Q.value = 0.6; bp.frequency.value = lo;
       g.gain.setValueAtTime(0.0001, t0);
       n.connect(bp); bp.connect(g); g.connect(out); n.start(t0, Math.random());
+      // A singing string (its voice has a motif): a marimba roll under the snaps, one note every few snaps, on one oscillator.
+      let roll = null;
+      const rv = this.who && voiceOf(this.who.type, 'ground');
+      if (this.MELODY && rv && rv.motif.length) {
+        const ro = c.createOscillator(), rg = c.createGain();
+        ro.type = 'triangle'; rg.gain.setValueAtTime(0.0001, t0);
+        ro.connect(rg); rg.connect(out); if (this.echo) rg.connect(this.echo); this.outputs.add(rg); ro.start(t0);
+        roll = { ro, rg, v: rv, i: 0, at: 0 };
+      }
+      // The ground under a string rattles: a low knock with each snap (a second looping source, moved with the first).
+      const body = this.noiseSrc(), blp = c.createBiquadFilter(), bg = c.createGain();
+      blp.type = 'lowpass'; blp.frequency.value = 480; bg.gain.setValueAtTime(0.0001, t0);
+      body.connect(blp); blp.connect(bg); bg.connect(out); body.start(t0, Math.random());
       let bed = null;
       if (o.bed) {
         const b = this.noiseSrc(), hp = c.createBiquadFilter(), bg = c.createGain();
@@ -2992,7 +3416,16 @@
           g.gain.setValueAtTime(0.0001, at);
           g.gain.exponentialRampToValueAtTime(Math.max(0.002, rand(ga, gb) * k), at + 0.002);
           g.gain.exponentialRampToValueAtTime(0.001, at + gap - 0.002);
+          bg.gain.setValueAtTime(0.0001, at); bg.gain.exponentialRampToValueAtTime(Math.max(0.002, 0.3 * k), at + 0.003); bg.gain.exponentialRampToValueAtTime(0.0005, at + gap - 0.002);
           if (bed) bed.bg.gain.setTargetAtTime(o.bed, at, 0.05);
+          if (roll && at - roll.at >= this.STEP * 0.99) { // at most a note a sixteenth, on the grid
+            const rt = this.grid(at), f = this.hz(roll.v.motif[roll.i++ % roll.v.motif.length], rt, roll.v.oct);
+            roll.at = rt;
+            roll.ro.frequency.setValueAtTime(f, rt);
+            roll.rg.gain.setValueAtTime(0.0001, rt);
+            roll.rg.gain.exponentialRampToValueAtTime(0.2 * Math.min(1, k), rt + 0.004);
+            roll.rg.gain.exponentialRampToValueAtTime(0.0005, rt + this.STEP - 0.004);
+          }
           arm(at - now);
         },
         stop: () => {
@@ -3003,6 +3436,8 @@
           if (gp.cancelAndHoldAtTime) gp.cancelAndHoldAtTime(now); else { const v = gp.value; gp.cancelScheduledValues(now); gp.setValueAtTime(Math.max(0.0001, v), now); }
           gp.setTargetAtTime(0.0001, now, 0.02);
           try { n.stop(now + 0.1); } catch (e) { /* already ended */ }
+          bg.gain.cancelScheduledValues(now); bg.gain.setTargetAtTime(0.0001, now, 0.02); try { body.stop(now + 0.1); } catch (e) { /* ended */ }
+          if (roll) { roll.rg.gain.cancelScheduledValues(now); roll.rg.gain.setTargetAtTime(0.0001, now, 0.02); try { roll.ro.stop(now + 0.15); } catch (e) { /* ended */ } }
           if (bed) { bed.bg.gain.cancelScheduledValues(now); bed.bg.gain.setTargetAtTime(0.0001, now, 0.05); try { bed.b.stop(now + 0.2); } catch (e) { /* ended */ } }
         },
       };
@@ -3540,6 +3975,9 @@
       return;
     }
     if (kind === 'spark') { sparkDown((e.clientX - arPan.x), (e.clientY - arPan.y)); return; }
+    // Score Challenge's endless round: the finger is a sparkler; a swipe slashes lanterns, a tap (let go where it began)
+    // fires a shell. The classic round (the Daily Sky, older apps' links) keeps the tap as it always was.
+    if (rush.on && rush.kind !== 'duel' && RUSH_DIFF[rush.diff] && RUSH_DIFF[rush.diff].toss) { pointer.kind = 'slash'; pointer.t0 = performance.now(); rushSlash(pointer, pointer.x, pointer.y); return; }
     userLaunch(pointer.x, pointer.y);
   });
   stage.addEventListener('pointermove', (e) => {
@@ -3548,6 +3986,13 @@
     if (pointer.kind === 'spark') {
       const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
       for (const ev of evs.length ? evs : [e]) sparkMove((ev.clientX - arPan.x), (ev.clientY - arPan.y));
+    } else if (pointer.kind === 'slash') {
+      const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+      for (const ev of evs.length ? evs : [e]) {
+        const x = ev.clientX - arPan.x, y = ev.clientY - arPan.y;
+        if (!pointer.moved && Math.hypot(x - pointer.sx, y - pointer.sy) > 12) pointer.moved = true;
+        if (pointer.moved) rushSlash(pointer, x, y);
+      }
     } else if (pointer.kind === 'item') {
       if (!pointer.moved && Math.hypot((e.clientX - arPan.x) - pointer.sx, (e.clientY - arPan.y) - pointer.sy) > 8) pointer.moved = true;
       if (pointer.moved && !pointer.item.armed) moveItem(pointer.item, (e.clientX - arPan.x), (e.clientY - arPan.y) + pointer.oy);
@@ -3560,9 +4005,11 @@
     if (!pointer || e.pointerId !== pointer.id) return;
     shapePinch = null;
     if (pointer.kind === 'spark') sparkUp();
+    else if (pointer.kind === 'slash') { if (!pointer.moved && !pointer.cuts && rush.on) userLaunch(pointer.sx, pointer.sy); else rushSlashEnd(pointer); }
     else if (pointer.kind === 'item' && !pointer.moved && !pointer.fresh) armItem(pointer.item);
     pointer = null;
   };
+  stage.addEventListener('contextmenu', (e) => { if (rush.on) e.preventDefault(); }); // (a long press mid-round is a slash, not a menu)
   stage.addEventListener('pointerup', endPointer);
   stage.addEventListener('pointercancel', endPointer);
 
@@ -3612,7 +4059,7 @@
     lighter.held = fromHolder ? { id: e.pointerId, dx: 0, dy: -56 * LU() } : { id: e.pointerId, dx: lighter.x - x, dy: lighter.y - y };
     if (fromHolder) { lighter.x = x; lighter.y = y - 56 * LU(); }
     lighter.docked = false;
-    lighter.lit = 0; lighter.need = lighter.needTry = null;
+    lighter.lit = 0; lighter.need = null;
     el.hint.classList.add('gone');
     try { (fromHolder ? grip : stage).setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     safeSound(() => Sound.sparklerStart());
@@ -3645,20 +4092,19 @@
   }
   function lightFuse(it) {
     const sky = playMode === 'sky', label = sky ? (TYPES[it.shellId || settings.shell] || {}).label || 'Shell' : ITEMS[it.type].label;
-    const cost = premium.active || chor.on ? 0 : sky ? SHELL_GEM_COST[it.shellId || settings.shell] || 0 : GEM_COST[it.type] || 0;
-    if (cost > gems()) { if (!lighter.need) lighter.need = { cost, label }; return; } // short of gems: the sheet opens on release
-    // A Premium cracker or shell a free player lights uses its free try; with none left it stays unlit and the offer
-    // opens on release.
-    const key = sky ? shellKey(it.shellId || settings.shell) : it.type;
-    if (onTry(key) && !useTry(key)) { if (!lighter.needTry) lighter.needTry = key; return; }
+    // A Premium cracker or shell a free player lights uses its free try while it has one, and costs its gems after.
+    const key = sky ? shellKey(it.shellId || settings.shell) : it.type, free = tryFree(key);
+    const cost = premium.active || chor.on || free ? 0 : sky ? shellGems(it.shellId || settings.shell) : itemGems(it.type);
+    if (cost > gems()) { if (!lighter.need) lighter.need = { cost, label, intent: onTry(key) ? { sivakasi: key } : undefined }; return; } // short of gems: the sheet opens on release
     const shotId = sky ? it.shellId || settings.shell : it.type;
     if (!useShot(sky ? 'sky' : 'ground', shotId)) return; // out of shots: it stays unlit until the tile refills
+    if (free) useTry(key);
     spendGems(cost);
     festLaunched([sky ? it.shellId || settings.shell : it.type]);
     const [fx, fy] = tipPos(it);
     if (sky) {
       it.skyFuse = 0; atDepth(it, () => Sound.hiss(SKY_FUSE + 0.1, 6000, 0.05, pan(it.x), { q: 0.4 }));
-      it.paid = { cost, key: onTry(key) ? key : '', video: onTry(key) && triedVideo, shot: shotId }; // given back if it never flies (unpay)
+      it.paid = { cost, key: free ? key : '', video: free && triedVideo, shot: shotId }; // given back if it never flies (unpay)
     } else lightItem(it);
     it.swept = true;
     lighter.lit++;
@@ -3671,7 +4117,6 @@
     lighter.held = null;
     safeSound(() => Sound.sparklerStop());
     if (lighter.need) { const n = lighter.need; lighter.need = null; openGems(n); }
-    else if (lighter.needTry) { const t = lighter.needTry; lighter.needTry = null; offerTry(t); }
     // Nothing lit: back to the dock (updateLighter glides it there). After a sweep it waits where it was let go, then
     // drifts home too, so it is ready for the next one.
     lighter.back = performance.now() + (lighter.lit ? 500 : 0); lighter.from = [lighter.x, lighter.y];
@@ -4035,8 +4480,8 @@
     setChipArt(b, id, () => shellIcon(id));
     realShellArt(b, id);
     b.lastChild.textContent = id === 'random' ? 'Random' : t.label;
-    gemBadge(b, SHELL_GEM_COST[id]);
-    b.title = id === 'random' ? 'Random shells' : PREMIUM_SHELLS.has(id) ? `${t.label} shell · Premium` : SHELL_GEM_COST[id] ? `${t.label} shell · ${SHELL_GEM_COST[id]} gems` : `${t.label} shell`;
+    gemBadge(b, shellGems(id));
+    b.title = id === 'random' ? 'Random shells' : PREMIUM_SHELLS.has(id) ? `${t.label} shell · ${shellGems(id)} gems or Premium` : SHELL_GEM_COST[id] ? `${t.label} shell · ${SHELL_GEM_COST[id]} gems` : `${t.label} shell`;
     b.classList.toggle('premium-item', PREMIUM_SHELLS.has(id)); // a crown for free players (style.css)
     if (PREMIUM_SHELLS.has(id)) { const e = document.createElement('em'); e.className = 'chip-try'; e.textContent = 'Free try'; b.append(e); } // shown by syncTries
     b.addEventListener('pointerdown', (e) => startChipDrag(e, b, id, true));
@@ -4045,7 +4490,6 @@
   }
   function setShell(id) {
     if (launch.state !== 'READY') return;
-    if (itemLocked(shellKey(id))) { offerTry(shellKey(id)); return; } // a Premium shell with no free light left
     if (shotEmpty('sky', id)) { shotsOut(); return; }
     settings.shell = id;
     saveSettings();
@@ -4093,6 +4537,7 @@
     $('#setSkyline').checked = settings.skyline;
     $('#setSound').checked = settings.sound;
     $('#setVolume').value = settings.volume;
+    if ($('#setBgMusic')) $('#setBgMusic').checked = settings.bgMusic !== false;
     document.body.classList.toggle('muted', !settings.sound);
     themeChips($('#setTheme'), settings.theme, (id) => {
       settings.theme = id;
@@ -4150,6 +4595,7 @@
   bind('#setSkyline', 'change', (t) => { settings.skyline = t.checked; drawCity(); });
   bind('#setSound', 'change', (t) => { settings.sound = t.checked; Sound.resume(); Sound.apply(); });
   bind('#setVolume', 'input', (t) => { settings.volume = +t.value; Sound.apply(); });
+  bind('#setBgMusic', 'change', (t) => { settings.bgMusic = t.checked; Sound.resume(); Sound.apply(); });
   $('#setFull').addEventListener('click', toggleFullscreen);
   $('#btnHide').addEventListener('click', toggleUi);
   $('#setReset').addEventListener('click', () => {
@@ -6664,11 +7110,11 @@
   }
 
   // The card's finale: your showpiece shell from the fireworks game closes the show (and the name). The occasion's own
-  // is free; a gem shell is yours for cards once, for its price ×5; a Premium shell comes with Premium. Receivers see it free.
+  // is free; a gem shell is yours for cards once, for its price ×5; a Premium shell too (or comes with Premium). Receivers see it free.
   const FINALES = ['', 'kamuro', 'brocade', 'senrin', 'heart', 'spider', 'colorchange', 'kingwillow', 'peacock', 'multibreak', 'ghost', 'shellofshells'];
   const FINALE_KEY = 'luts:finales';
-  const finaleOwned = (id) => { if (!id) return true; if (PREMIUM_SHELLS.has(id)) return premium.active; try { return !!JSON.parse(localStorage.getItem(FINALE_KEY) || '{}')[id]; } catch (e) { return false; } };
-  const finalePrice = (id) => (SHELL_GEM_COST[id] || 2) * 5;
+  const finaleOwned = (id) => { if (!id || (PREMIUM_SHELLS.has(id) && premium.active)) return true; try { return !!JSON.parse(localStorage.getItem(FINALE_KEY) || '{}')[id]; } catch (e) { return false; } };
+  const finalePrice = (id) => (shellGems(id) || 2) * 5;
   let finaleAsk = null;
   function renderFinales() {
     const box = $('#cFinale');
@@ -6679,19 +7125,18 @@
       b.type = 'button';
       b.className = 'chip' + ((card.s || '') === id ? ' active' : '') + (own ? '' : ' locked');
       if (!id) b.textContent = '✨ Occasion’s own';
-      else { const l = document.createElement('span'); l.textContent = TYPES[id].label; b.append(`${id === 'brocade' ? '🎇' : TYPES[id].icon} `, l, own ? '' : PREMIUM_SHELLS.has(id) ? ' 👑' : ` 💎${finalePrice(id)}`); } // Brocade's own 👑 would read as Premium here
+      else { const l = document.createElement('span'); l.textContent = TYPES[id].label; b.append(`${id === 'brocade' ? '🎇' : TYPES[id].icon} `, l, own ? '' : PREMIUM_SHELLS.has(id) ? ` 💎${finalePrice(id)} · 👑` : ` 💎${finalePrice(id)}`); } // Brocade's own 👑 would read as Premium here
       b.addEventListener('click', () => pickFinale(id));
       box.append(b);
     }
   }
   function pickFinale(id) {
     if (!finaleOwned(id)) {
-      if (PREMIUM_SHELLS.has(id)) { openPremium({}); return; }
       const n = finalePrice(id);
       // the first tap says the price, a second within six seconds buys it (no gems spent by surprise)
       if (!finaleAsk || finaleAsk.id !== id || Date.now() - finaleAsk.at > 6000) { finaleAsk = { id, at: Date.now() }; toast(`Make ${TYPES[id].label} your card finale for 💎${n}? Tap again`, 3600); return; }
       finaleAsk = null;
-      if (!spendGems(n, 'card_finale')) { openGems(n); return; }
+      if (!spendGems(n, 'card_finale')) { openGems({ cost: n, label: shellLabel(id) }); return; }
       let own = {}; try { own = JSON.parse(localStorage.getItem(FINALE_KEY) || '{}'); } catch (e) { own = {}; }
       own[id] = 1; try { localStorage.setItem(FINALE_KEY, JSON.stringify(own)); } catch (e) { /* ignore */ }
     }
@@ -6914,6 +7359,7 @@
   }
   function playMusic(from, fadeIn = 0.6) {
     if (!music.url || !musicNodes()) return;
+    Sound.vibeHeld = true; Sound.vibeTick(); // the card's own song plays alone
     const t = Sound.ctx.currentTime, g = music.fade.gain;
     clearTimeout(music.stopTimer);
     music.held = false;
@@ -6924,6 +7370,7 @@
   }
   function stopMusic(fade = 1) {
     music.preview = false; music.held = false;
+    Sound.vibeHeld = false; setTimeout(() => Sound.vibeTick(), fade * 1000);
     if (music.fade && !music.el.paused) {
       const t = Sound.ctx.currentTime, g = music.fade.gain;
       g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + fade);
@@ -6934,6 +7381,7 @@
   }
   // Pausing the show pauses its song too.
   function holdMusic(on) {
+    setTimeout(() => Sound.vibeTick(), 0); // the background groove rests and returns with the show
     if (!music.el) return;
     if (on && !music.el.paused) { music.held = true; music.el.pause(); }
     else if (!on && music.held) { music.held = false; const p = music.el.play(); if (p && p.catch) p.catch(() => {}); }
@@ -7309,6 +7757,7 @@
     if (window.DiyaPath && window.DiyaPath.back()) return true;
     if (window.RocketRush && window.RocketRush.back()) return true;
     if (window.SkyGears && window.SkyGears.back()) return true;
+    if (window.GiftGlow && window.GiftGlow.back()) return true;
     if (window.PassLight && window.PassLight.back()) return true;
     if (!$('#rewardsPanel').hidden) { closeRewards(); return true; }
     if (!$('#crackerTrial').hidden) { $('#crackerTrial').hidden = true; return true; }
@@ -8220,7 +8669,7 @@
   // link_open and counts link_open, link_open_<kind>. A countdown opened in the minutes
   // around its midnight (the calendar's 11:58 alert, or just in time) counts as one at midnight too.
   function linkOpened() {
-    const h = location.hash, c = /card=/.test(h) ? readHash() : null, key = h.match(/^#(vs|duel|rrvs|dpvs|plf|plvs|heist|room|grat|wish)=/);
+    const h = location.hash, c = /card=/.test(h) ? readHash() : null, key = h.match(/^#(vs|lrvs|duel|rrvs|dpvs|plf|plvs|ggvs|heist|room|grat|wish)=/);
     // (the website's own address from a caption opens nothing: it is counted by the word it was shared under, homeLink)
     const home = !window.LUTSNative && h.length < 2 && LINK_CAMPAIGNS.has(incomingTag.campaign) ? incomingTag.campaign : '';
     const kind = c ? (c.lit ? 'dedication' : cdOf(c) ? 'countdown' : 'card') : /^#daily\b/.test(h) ? 'daily' : key ? LINK_KINDS[key[1]] : /^#live=nysky\b/.test(h) ? 'nysky' : home;
@@ -8299,8 +8748,8 @@
   const LAND_FIT = 800, LAND_MAX = 2000;
   // A challenge link's kind for its utm tags, by its key: #vs= is a Lantern Rush challenge, #rrvs= Rocket Rush, and so on
   // (#grat= a Gratitude Challenge team's link, #wish= a Public Wish's).
-  const LINK_KINDS = { vs: 'challenge', duel: 'duel', rrvs: 'rocket', dpvs: 'diya', plf: 'light', plvs: 'light', heist: 'heist', room: 'room', grat: 'gratitude', wish: 'wish' };
-  const LAND_RE = /^(card|vs|duel|rrvs|dpvs|plf|plvs|heist|room|daily|grat|wish|re)(=[A-Za-z0-9_=&%.-]*)?$/;
+  const LINK_KINDS = { vs: 'challenge', lrvs: 'challenge', duel: 'duel', rrvs: 'rocket', dpvs: 'diya', plf: 'light', plvs: 'light', ggvs: 'gift', heist: 'heist', room: 'room', grat: 'gratitude', wish: 'wish' };
+  const LAND_RE = /^(card|vs|lrvs|duel|rrvs|dpvs|plf|plvs|ggvs|heist|room|daily|grat|wish|re)(=[A-Za-z0-9_=&%.-]*)?$/;
   const WISH_ID = /^[A-Za-z0-9]{6,40}_\d{8}(?:_\d{1,2})?$/;
   // base64url JSON, as every link's payload is written (encodeCard); null for anything else. Never trusted for more.
   const linkJson = (b64) => {
@@ -8328,7 +8777,7 @@
       if (key === 'room') return /^[A-Za-z0-9]{4}$/.test(rest) ? { kind: 'room' } : null;
       if (key === 'wish') return WISH_ID.test(rest) ? { kind: 'wish' } : null;
       if (key === 'grat') return rest && rest === b64 && clean(decodeURIComponent(rest), 30) ? { kind: 'gratitude' } : null;
-      const v = rest === b64 ? linkJson(b64) : null; // vs, duel, rrvs, dpvs, plf, plvs, heist: one payload, nothing after it
+      const v = rest === b64 ? linkJson(b64) : null; // vs, duel, rrvs, dpvs, plf, plvs, ggvs, heist: one payload, nothing after it
       if (!v || (key === 'duel' && !(Array.isArray(v.l) && Array.isArray(v.t)))) return null;
       return { kind: LINK_KINDS[key] };
     } catch (e) { return null; } // (a card that doesn't decode, a broken escape)
@@ -8895,9 +9344,9 @@
     // page had been opened with it; later it is set as a link opening in the running app is (hashchange).
     if (landing.started) { location.hash = item; return; }
     history.replaceState(null, '', `${location.pathname}${location.search}#${item}`);
-    // Rocket Rush, Diya Path and Pass the Light looked for their link as their own files loaded, before this one: they
+    // Rocket Rush, Diya Path, Pass the Light and Gift Glow looked for their link as their own files loaded, before this one: they
     // hear of it once the game is up, as they hear of a link opening in the running app.
-    if (/^(rrvs|dpvs|plf|plvs)=/.test(item)) { const tell = () => { if (location.hash !== `#${item}`) return; if (window.LUTSGame && window.LUTSDuel) window.dispatchEvent(new Event('hashchange')); else setTimeout(tell, 300); }; setTimeout(tell, 800); }
+    if (/^(rrvs|dpvs|plf|plvs|ggvs)=/.test(item)) { const tell = () => { if (location.hash !== `#${item}`) return; if (window.LUTSGame && window.LUTSDuel) window.dispatchEvent(new Event('hashchange')); else setTimeout(tell, 300); }; setTimeout(tell, 800); }
   }
   // A landing counts once something of it is on screen: its route has opened its card, sheet or game. One whose route
   // opens nothing (a wish taken back since, a challenge its own checks refuse) is not a landing: the link comes off the
@@ -9005,9 +9454,16 @@
   // What a launch costs: one cracker, or every cracker waiting on the street for Burst all. Sparkler writing is free.
   function gemCost(s) {
     if (!s || s.writing || premium.active || chor.on) return 0; // Premium: every cracker is free; Fireworks Street's are found
-    if (s.multi) return waitingItems().slice(0, burstMax()).reduce((sum, it) => sum + (GEM_COST[it.type] || 0), 0);
-    if (s.ground || s.id.startsWith('item:')) return GEM_COST[s.type] || 0;
-    return SHELL_GEM_COST[s.type] || 0;
+    // A Premium cracker on its free try costs nothing (the first one on the street, in a Burst all); after it, its gems.
+    if (s.multi) {
+      const onIts = new Set();
+      return waitingItems().slice(0, burstMax()).reduce((sum, it) => {
+        if (!onIts.has(it.type) && tryFree(it.type)) { onIts.add(it.type); return sum; }
+        return sum + itemGems(it.type);
+      }, 0);
+    }
+    if (s.ground || s.id.startsWith('item:')) return tryFree(s.type) ? 0 : itemGems(s.type);
+    return tryFree(shellKey(s.type)) ? 0 : shellGems(s.type);
   }
   // The daily gift grows with each day in a row: 10, 15, 20 … up to 40 gems.
   // One missed day a week is forgiven, as for the Light someone up diya, so a busy day doesn't reset the gift.
@@ -9263,13 +9719,18 @@
     if (st.status === 'error' && st.message) toast(st.message, 3600);
     renderGemSheet();
     // Back to the launch the player was short for, now that they can afford it.
-    if (st.event === 'purchased' && gemNeed && gems() >= gemNeed.cost) { const s = gemNeed.s; gemNeed = null; closeSheet($('#gemModal')); if (s) setTimeout(() => (s.multi ? $('#btnBurstAll').click() : requestFire()), 400); }
+    if (st.event === 'purchased' && gemNeed && gems() >= gemNeed.cost) {
+      const s = gemNeed.s, u = gemNeed.unlock; gemNeed = null; closeSheet($('#gemModal'));
+      if (s) setTimeout(() => (s.multi ? $('#btnBurstAll').click() : requestFire()), 400);
+      else if (u) setTimeout(() => offerUnlock(u), 400); // what they were opening: its sheet again, to spend with a tap
+    }
   });
   function openGems(need) {
     gemNeed = need || null;
     funnel(need ? 'gems_short' : 'gems_open');
     track('paywall_view', { from: need ? 'gems_short' : 'gems', kind: 'gems' });
     if (nativeGems() && gemStore.status !== 'purchasing') window.LUTSNative.premium('gems');
+    if (need && nativeApp && !premium.active && !premium.plans.length) nativeApp.premium('plans'); // short: Premium's monthly price, first on the sheet
     renderGemSheet(true);
     openSheet($('#gemModal'));
   }
@@ -9421,6 +9882,11 @@
       : gemStore.status === 'unavailable' ? 'Gem packs aren’t available right now. Free gems still arrive every day.'
         : gemStore.status === 'web' ? 'Gem packs are sold in the Android app.' : '';
     $('#btnGemPremium').hidden = premium.active;
+    // Short of gems: Premium comes first (it sits above the packs), with its real monthly price once the store sent it.
+    const gp = $('#btnGemPremium'), monthly = premium.plans.find((x) => x.kind === 'monthly');
+    gp.classList.toggle('first', short > 0);
+    gp.querySelector('b').textContent = short > 0 ? 'Everything free with Premium' : 'Every cracker free with Premium';
+    gp.querySelector('small').textContent = short > 0 && monthly && monthly.price ? `from ${monthly.price} a month` : 'No gems needed for Premium crackers';
     $('#gemVs').parentNode.hidden = premium.active;
     renderVs($('#gemVs'));
   }
@@ -9440,7 +9906,7 @@
   if (nativeGems()) window.LUTSNative.premium('gems'); // prices for the pass card
   syncPassOffer();
   $('#gemBack').addEventListener('click', () => closeSheet($('#gemModal')));
-  $('#btnGemPremium').addEventListener('click', () => { closeSheet($('#gemModal')); openPremium({ gems: true }); });
+  $('#btnGemPremium').addEventListener('click', () => { const it = (gemNeed && gemNeed.intent) || { gems: true }; closeSheet($('#gemModal')); openPremium(it); });
   $('#btnGiftCollect').addEventListener('click', () => collectGift());
   $('#btnRemindYes').addEventListener('click', () => collectGift('yes'));
   $('#btnRemindNo').addEventListener('click', () => collectGift('no'));
@@ -11254,7 +11720,29 @@
   const DAILY_EPOCH = Date.UTC(2026, 9, 13); // Daily Sky #1
   const STARS = [300, 1000, 2000]; // points for one, two and three stars
   const RUSH_WORLDS = WORLDS.filter((w) => w.image && !w.global).map((w) => w.id);
-  const rush = { on: false, kind: 'free', seed: 0, world: '', t: 0, count: 4, plan: [], next: 0, live: [], pops: [], score: 0, combo: 0, best: 0, hits: 0, vs: null, ownWorld: null, last: null };
+  const rush = { on: false, kind: 'free', seed: 0, world: '', t: 0, count: 4, plan: [], next: 0, live: [], pops: [], score: 0, combo: 0, best: 0, hits: 0, vs: null, ownWorld: null, last: null, diff: 'classic' };
+  // Score Challenge is an endless slicing game (arcade): lanterns are tossed up from below the rooftops, and you slash
+  // them with the sparkler (a swipe) before they fall back, or tap one to fire at it. One round, no levels to pick: it
+  // starts gently and keeps getting faster (quicker, bigger volleys, more smoke lanterns) for as long as your three
+  // hearts last (a dropped lantern or a cut smoke lantern costs one). Every 30 seconds a Lantern Frenzy throws a stream
+  // of gold lanterns (double points, none can cost a heart); every 1,500 points gives a heart back. A challenge link
+  // carries the mode (d) and the seed, so a friend gets the very same lanterns.
+  // classic: the floating round as it always was, 30 seconds, tap only (v: rising speed; gap: time between lanterns;
+  // sway: drift), for the Daily Sky (the same sky for everyone, on every version of the app) and links from older apps.
+  // reach: how near a tap or slash must come; gold: gold lanterns (triple); pts: points ×; hearts: hearts to start with.
+  const RUSH_DIFF = {
+    classic: { v: 1, gap: 1, sway: 1, reach: 1, gold: 0.12, smoke: 0, pts: 1 },
+    arcade: { toss: true, reach: 1.05, gold: 0.12, pts: 1, hearts: 3, endless: true },
+  };
+  const ARCADE = { max: 300, ramp: 90, frenzy: [25, 30, 4], heartEvery: 1500, wave: 20, // frenzy: first at, every, lasts
+    // the newcomers, by when they join (wave 2 at 20 s, and so on) and how often: twin lanterns split in two when cut;
+    // armoured ones need two separate cuts; comets fly fast and high for double points; thunder crackers must not be
+    // cut (a heart and 100 points); then wind (gusts) from wave 4 and zigzag lanterns from wave 6
+    joins: [[80, 'thunder', 0.07], [60, 'comet', 0.08], [40, 'armour', 0.13], [20, 'twin', 0.1]], windFrom: 60, zigFrom: 100,
+    news: { 2: 'twin lanterns split in two', 3: 'armoured lanterns: cut twice', 4: 'comets for double, and wind', 5: 'thunder crackers: don\u2019t cut', 6: 'lanterns zigzag' } };
+  const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+  const linkDiff = (d) => (d === undefined || d === 'classic' ? 'classic' : 'arcade'); // a link's (none: an older app's)
+  const inFrenzy = (t) => t >= ARCADE.frenzy[0] && (t - ARCADE.frenzy[0]) % ARCADE.frenzy[1] < ARCADE.frenzy[2];
   const loadRush = () => { try { const v = JSON.parse(localStorage.getItem(RUSH_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
   const saveRush = (v) => { try { localStorage.setItem(RUSH_KEY, JSON.stringify(v)); } catch (e) { /* storage full: the round still counts on screen */ } };
   const fmt = (n) => numFmt(Math.round(n));
@@ -11275,12 +11763,63 @@
     };
   }
   // The round's lanterns, in fractions of the screen and seconds, so every phone gets the same sky.
-  function lanternPlan(seed) {
-    const r = seeded(seed), out = [];
+  // classic: the very same lanterns as before difficulties came (the Daily Sky and older apps' links are unchanged).
+  function lanternPlan(seed, diff = 'classic') {
+    const D = RUSH_DIFF[has(RUSH_DIFF, diff) ? diff : 'classic'], r = seeded(seed), out = [];
+    if (D.toss) return arcadePlan(r);
     for (let t = 0.6; t < RUSH_SECS - 2;) {
       const k = t / RUSH_SECS; // later lanterns come faster and more often
-      out.push({ t, x: 0.12 + r() * 0.76, v: 0.05 + r() * 0.035 + k * 0.05, sway: 0.015 + r() * 0.03, ph: r() * TAU, gold: r() < 0.12 });
-      t += 0.95 - k * 0.45 + r() * 0.3;
+      const l = { t, x: 0.12 + r() * 0.76, v: (0.05 + r() * 0.035 + k * 0.05) * D.v, sway: (0.015 + r() * 0.03) * D.sway, ph: r() * TAU, gold: r() < D.gold };
+      if (D.smoke && r() < D.smoke && !l.gold && t > 2) l.smoke = true;
+      out.push(l);
+      t += (0.95 - k * 0.45 + r() * 0.3) * D.gap;
+    }
+    return out;
+  }
+  // The endless round's lanterns, from its seed (so a friend's link gives the very same ones), for up to five minutes.
+  // Each: when (t), where it starts (x) and would land (to), how high it flies (apex, from the top), its gravity (g, in
+  // screens a second²); gold triple, smoke not to be cut, frenzy (a Lantern Frenzy's gold stream). The pace builds over
+  // the first minute and a half (k), then holds at its fastest.
+  function arcadePlan(r) {
+    const out = [];
+    let side = 0;
+    for (let t = 0.8; t < ARCADE.max;) {
+      const k = Math.min(1, t / ARCADE.ramp);
+      if (inFrenzy(t)) { // a stream of gold from alternating sides, quick and low
+        side = 1 - side;
+        out.push({ t, x: side ? 0.12 + r() * 0.2 : 0.68 + r() * 0.2, to: 0.3 + r() * 0.4, apex: 0.18 + r() * 0.22, ph: r() * TAU, g: 0.95, gold: true, frenzy: true, toss: true });
+        t += 0.2;
+        continue;
+      }
+      const n = Math.min(5, 1 + Math.floor(r() * (1 + k * 2.2)) + (k > 0.6 && r() < k - 0.45 ? 1 : 0));
+      const smokeP = t < 8 ? 0 : 0.05 + 0.17 * k;
+      let smokes = 0;
+      for (let i = 0; i < n; i++) {
+        const l = { t: t + i * 0.09, x: 0.14 + r() * 0.72, to: 0.2 + r() * 0.6, apex: 0.12 + r() * 0.26, ph: r() * TAU, g: 0.8 + 0.4 * k, gold: r() < RUSH_DIFF.arcade.gold, toss: true };
+        if (!l.gold && smokes < Math.ceil(n / 3) && r() < smokeP) { l.smoke = true; smokes++; }
+        // Each wave brings a newcomer (ARCADE.joins), more of them as the round goes on: one roll picks at most one.
+        const roll = r(), weave = r();
+        if (!l.gold && !l.smoke) {
+          let acc = 0;
+          for (const [from, kind, p] of ARCADE.joins) {
+            if (t < from) continue;
+            acc += p * (t >= from + 40 ? 1.4 : 1);
+            if (roll < acc) { l[kind] = true; break; }
+          }
+          if (l.comet) { l.apex = 0.05 + (l.apex - 0.12) * 0.5; l.g = 1.5; l.x = l.x < 0.5 ? 0.08 : 0.92; l.to = 1 - l.x; } // fast and high, across
+          if (l.armour) l.hp = 2;
+        }
+        if (t >= ARCADE.zigFrom && !l.thunder && weave < 0.25) l.zig = true;
+        out.push(l);
+      }
+      const [f0, fe] = ARCADE.frenzy, fs = t < f0 ? f0 : f0 + fe * Math.ceil((t - f0) / fe); // the next Frenzy starts on time
+      t = Math.min(t + 1.55 - 0.8 * k + r() * 0.35, fs);
+    }
+    // Gusts of wind from wave 4: every 9 to 14 seconds one pushes every lantern sideways for a moment (not in a Frenzy).
+    out.gusts = [];
+    for (let t = ARCADE.windFrom; t < ARCADE.max; t += 9 + r() * 5) {
+      const dir = r() < 0.5 ? -1 : 1;
+      if (!inFrenzy(t) && !inFrenzy(t + 1.6)) out.gusts.push({ t, dir, len: 1.6 });
     }
     return out;
   }
@@ -11304,7 +11843,7 @@
     return n;
   }
 
-  function startRush(kind, seed, wid, vs = null) {
+  function startRush(kind, seed, wid, vs = null, diff = 'normal') {
     abortLaunch();
     Sound.resume();
     closeDrawer(); closeCardModal(); closeSheets();
@@ -11317,7 +11856,13 @@
     // A challenge or the Daily Sky may be over a Premium landmark: everyone gets to play it (like a received card).
     if (isWorld(wid) && wid !== now) selectWorld(wid, { silent: true, save: false, force: true });
     if (kind !== 'duel') { const n = kind === 'daily' ? 'daily_sky' : 'score_challenge'; track.enter(n); track.level(n, kind === 'daily' ? 'daily' : vs ? 'vs' : 'solo'); }
-    Object.assign(rush, { on: true, kind, seed, world: wid, t: -3, count: 4, plan: lanternPlan(seed), next: 0, live: [], pops: [], score: 0, combo: 0, best: 0, hits: 0, vs });
+    diff = kind === 'daily' || kind === 'duel' ? 'classic' : vs ? linkDiff(vs.d) : 'arcade';
+    Object.assign(rush, { on: true, kind, seed, world: wid, t: -3, count: 4, plan: lanternPlan(seed, diff), next: 0, live: [], pops: [], score: 0, combo: 0, best: 0, hits: 0, vs, diff,
+      hearts: RUSH_DIFF[diff].hearts || 0, endAt: 0, trail: [], halves: [], slashes: 0, nextHeart: ARCADE.heartEvery, wave: 1, frenzy: false,
+      bestBefore: (loadRush().bests || {})[diff] || 0, beat: false });
+    const timed = !RUSH_DIFF[diff].endless;
+    $('#rushTime').parentElement.hidden = !timed; // the endless round has no clock: its hearts are its time
+    $('#rushWave').hidden = timed; // (and its wave instead: how hard it has got)
     document.body.classList.add('rushing');
     $('#rushHud').hidden = false;
     $('#rushTarget').hidden = !vs;
@@ -11337,43 +11882,89 @@
   function updateRush(dt) {
     if (!rush.on || rush.kind === 'duel') return; // a Sky Duel keeps its own clock (duel.js)
     rush.t += dt;
+    if (rush.trail.length) { const now = performance.now(); while (rush.trail.length && now - rush.trail[0].t > 180) rush.trail.shift(); }
     if (rush.t < 0) {
       const c = Math.ceil(-rush.t);
       if (c !== rush.count) { rush.count = c; showCombo(String(c), rush.vs ? `beat ${fmt(rush.vs.s)}` : 'burst the lanterns'); }
       return;
     }
-    if (rush.count) { rush.count = 0; showCombo('Go!', 'tap the lanterns'); }
-    while (rush.next < rush.plan.length && rush.plan[rush.next].t <= rush.t) {
+    if (rush.count) { rush.count = 0; showCombo('Go!', RUSH_DIFF[rush.diff].toss ? 'slash the lanterns' : 'tap the lanterns'); }
+    while (!rush.endAt && rush.next < rush.plan.length && rush.plan[rush.next].t <= rush.t) {
       const p = rush.plan[rush.next++];
-      rush.live.push({ ...p, x0: p.x * W, x: p.x * W, y: H * 0.72, age: 0 });
+      if (p.toss) { // thrown from below the rooftops to its apex, landing at p.to if nobody cuts it
+        const g = (p.g || 0.9) * H, y0 = H * 0.78, vy = -Math.sqrt(2 * g * (y0 - p.apex * H)), up = -vy / g;
+        rush.live.push({ ...p, x: p.x * W, y: y0, vx: ((p.to - p.x) * W) / (2 * up), vy, g, age: 0 });
+      } else rush.live.push({ ...p, x0: p.x * W, x: p.x * W, y: H * 0.72, age: 0 });
+    }
+    const gust = RUSH_DIFF[rush.diff].endless && (rush.plan.gusts || []).find((q) => rush.t >= q.t && rush.t < q.t + q.len);
+    if (gust && rush.gustAt !== gust.t) { // a gust: a banner and streaks across the sky
+      rush.gustAt = gust.t;
+      rushBanner('Wind!', gust.dir < 0 ? '←' : '→');
+      for (let k = 0; k < 14; k++) spark(gust.dir < 0 ? W : 0, rand(H * 0.1, H * 0.7), gust.dir * rand(500, 900) * U, rand(-20, 20) * U, '#cfe3ff', rand(0.4, 0.8), { drag: 0.4, grav: 0 });
     }
     for (let i = rush.live.length - 1; i >= 0; i--) {
       const l = rush.live[i];
       l.age += dt;
+      if (l.toss) {
+        // a gust's push is its own (gx), easing in while it blows and dying away after; the lantern's own path is kept
+        l.gx = gust ? (l.gx || 0) + (gust.dir * W * 0.45 - (l.gx || 0)) * Math.min(1, dt * 3) : (l.gx || 0) * Math.exp(-dt * 2.5);
+        l.vy += l.g * dt; l.x += (l.vx + l.gx) * dt; l.y += l.vy * dt;
+        if (l.zig) l.x += Math.cos(l.age * 5 + l.ph) * W * 0.55 * dt; // weaving side to side
+        if (l.x < W * 0.04 || l.x > W * 0.96) { // the edge of the sky: it bounces back in, never out of reach
+          l.x = clamp(l.x, W * 0.04, W * 0.96);
+          if (Math.sign(l.vx) === Math.sign(l.x - W / 2)) l.vx = -l.vx * 0.6;
+          if (Math.sign(l.gx || 0) === Math.sign(l.x - W / 2)) l.gx = -(l.gx || 0) * 0.3;
+        }
+        if (l.vy > 0 && l.y > H * 0.8) { rush.live.splice(i, 1); if (!l.smoke && !l.thunder) rushDropped(l); } // fell back uncut
+        continue;
+      }
       l.y -= l.v * H * dt;
       l.x = l.x0 + Math.sin(l.ph + l.age * 1.4) * l.sway * W;
       if (l.y < H * 0.05) rush.live.splice(i, 1); // drifted away
     }
+    if (RUSH_DIFF[rush.diff].endless && rush.t >= ARCADE.max) { endRush(false); return; } // five minutes: the round is won out
+    if (RUSH_DIFF[rush.diff].endless && !rush.endAt) { // the endless round's moments: a Frenzy, a new wave
+      const f = inFrenzy(rush.t);
+      if (f && !rush.frenzy) showCombo('Lantern Frenzy!', 'slash all the gold');
+      rush.frenzy = f;
+      const w = 1 + Math.floor(rush.t / ARCADE.wave);
+      if (w > rush.wave) {
+        rush.wave = w;
+        if (!f) rushBanner(`Wave ${w}`, ARCADE.news[w] || '', !!ARCADE.news[w]);
+        const wv = $('#rushWave'); wv.classList.remove('up'); void wv.offsetWidth; wv.classList.add('up'); // (a pulse on the HUD)
+      }
+    }
     for (let i = rush.pops.length - 1; i >= 0; i--) { rush.pops[i].age += dt; if (rush.pops[i].age > 0.9) rush.pops.splice(i, 1); }
-    if (rush.t >= RUSH_SECS) endRush(false);
+    for (let i = rush.halves.length - 1; i >= 0; i--) {
+      const h = rush.halves[i];
+      h.age += dt; h.vy += 900 * U * dt; h.x += h.vx * dt; h.y += h.vy * dt; h.rot += h.vr * dt;
+      if (h.age > 1.1) rush.halves.splice(i, 1);
+    }
+    const now = performance.now();
+    while (rush.trail.length && now - rush.trail[0].t > 180) rush.trail.shift();
+    const over = RUSH_DIFF[rush.diff].endless ? rush.t >= ARCADE.max : rush.t >= RUSH_SECS;
+    if (over || (rush.endAt && rush.t >= rush.endAt)) endRush(false);
     else renderRushHud();
   }
   let hudText = '';
   function renderRushHud() {
     const left = Math.max(0, Math.ceil(RUSH_SECS - Math.max(0, rush.t)));
-    const key = `${left}|${rush.score}|${rush.combo}`;
+    const key = `${left}|${rush.score}|${rush.combo}|${rush.hearts}|${rush.wave}`;
     if (key === hudText) return;
     hudText = key;
+    const hearts = $('#rushHearts'), max = (RUSH_DIFF[rush.diff] || {}).hearts || 0;
+    if (hearts) { hearts.hidden = !max; hearts.textContent = '♥'.repeat(Math.max(0, rush.hearts)) + '♡'.repeat(Math.max(0, max - rush.hearts)); }
     $('#rushTime').textContent = left;
+    if (RUSH_DIFF[rush.diff].endless) $('#rushWave').textContent = `Wave ${rush.wave}`;
     $('#rushScore').textContent = fmt(rush.score);
     $('#rushCombo').textContent = rush.combo > 1 ? `×${Math.min(rush.combo, 10)}` : '';
-    $('#rushHud').classList.toggle('ending', left <= 5 && rush.t >= 0);
+    $('#rushHud').classList.toggle('ending', !RUSH_DIFF[rush.diff].endless && left <= 5 && rush.t >= 0);
   }
   // How far a tap or a burst reaches a lantern: a fingertip's width round the lantern, on any screen.
-  const rushReach = () => Math.max(68, 96 * U);
+  const rushReach = () => Math.max(68, 96 * U) * RUSH_DIFF[rush.diff || 'classic'].reach;
   // A burst from your tap: every lantern it reaches lights up and scores; reaching none breaks the run.
   function rushBurst(s) {
-    if (rush.t < 0) return;
+    if (rush.t < 0 || rush.endAt) return; // (out of hearts: the round is over)
     const R = rushReach();
     const hits = rush.live.filter((l) => (s.aim && s.aim.includes(l)) || Math.hypot(l.x - s.x, l.y - s.y) < R);
     if (!hits.length) {
@@ -11384,20 +11975,151 @@
       renderRushHud();
       return;
     }
-    for (const l of hits) {
-      rush.live.splice(rush.live.indexOf(l), 1);
-      rush.combo++; rush.hits++;
-      rush.best = Math.max(rush.best, rush.combo);
-      const pts = 10 * Math.min(rush.combo, 10) * (l.gold ? 3 : 1);
-      rush.score += pts;
-      rush.pops.push({ x: l.x, y: l.y, age: 0, txt: `+${pts}`, gold: l.gold });
-      crackleBurst(l.x, l.y);
-    }
-    if ([3, 5, 8, 12, 20].includes(rush.combo)) showCombo(`${rush.combo} in a row!`, `×${Math.min(rush.combo, 10)} points`);
+    for (const l of hits.filter((h) => h.smoke || h.thunder)) rushScore(l, s);
+    for (const l of hits.filter((h) => !h.smoke && !h.thunder)) rushScore(l, s);
+    if ([3, 5, 8, 12, 20].includes(rush.combo)) rushBanner(`${rush.combo} in a row!`, `×${Math.min(rush.combo, 10)} points`);
     renderRushHud();
   }
+  // One lantern burst, by a shell or the sparkler: it scores (gold triple) and raises the run. A smoke lantern costs 50
+  // points and breaks the run instead, and on Expert a heart.
+  // by: the swipe or the shell that cut it (an armoured lantern needs two different ones). Returns false when nothing
+  // happened, 'armour' when the first cut only broke its bands.
+  function rushScore(l, by) {
+    const i = rush.live.indexOf(l);
+    if (i < 0) return false;
+    if (by && l.cutBy === by) return false; // (the swipe or shell that broke an armour's bands can't also burst it)
+    if (l.hp > 1) {
+      l.hp--; l.cutBy = by;
+      for (let k = 0; k < 10; k++) spark(l.x, l.y, rand(-160, 160) * U, rand(-160, 60) * U, '#e9c27a', rand(0.2, 0.45));
+      Sound.burst(0.4, pan(l.x), 0, { tone: 'sharp' });
+      rush.pops.push({ x: l.x, y: l.y, age: 0, txt: '✕2→1', gold: true });
+      return 'armour';
+    }
+    rush.live.splice(i, 1);
+    if (l.thunder) { // a thunder cracker: it goes off in your face
+      rushBanner('Thunder cracker!', rush.combo >= 3 ? `×${Math.min(rush.combo, 10)} lost` : '', true);
+      rush.combo = 0; rush.score = Math.max(0, rush.score - 100);
+      rush.pops.push({ x: l.x, y: l.y, age: 0, txt: '−100', smoke: true });
+      flash(l.x, l.y, '#ff5a3c', 1.3);
+      sphere(cnt(24), (ux, uy) => star(l.x, l.y, ux * 200 * U, uy * 200 * U, pick(['#ff5a3c', '#ffb347', '#fff1c4']), rand(0.4, 0.8), { drag: 2, size: 2 }));
+      Sound.bang(pan(l.x));
+      loseHeart();
+      return true;
+    }
+    if (l.twin) { // two halves fly apart: two more to cut
+      for (const side of [-1, 1]) rush.live.push({ x: l.x, y: l.y, vx: side * W * 0.28, vy: -H * 0.5, g: H * 1.1, age: 0, toss: true, mini: true, ph: l.ph, cutBy: by }); // (not by the same swipe)
+    }
+    if (l.smoke) {
+      showCombo('Smoke lantern', rush.combo >= 3 ? `×${Math.min(rush.combo, 10)} lost` : '');
+      rush.combo = 0; rush.score = Math.max(0, rush.score - 50);
+      rush.pops.push({ x: l.x, y: l.y, age: 0, txt: '−50', smoke: true });
+      loseHeart();
+      return true;
+    }
+    rush.combo++; rush.hits++;
+    rush.best = Math.max(rush.best, rush.combo);
+    const pts = Math.round(10 * Math.min(rush.combo, 10) * (l.gold ? 3 : 1) * (l.frenzy || l.comet ? 2 : 1) * RUSH_DIFF[rush.diff || 'classic'].pts);
+    rush.score += pts;
+    rushMilestones();
+    rush.pops.push({ x: l.x, y: l.y, age: 0, txt: `+${pts}`, gold: l.gold });
+    crackleBurst(l.x, l.y);
+    return true;
+  }
+  // The endless round's rewards as the score climbs: a heart back every 1,500 points (up to three), and the moment you
+  // pass your best.
+  function rushMilestones() {
+    if (!RUSH_DIFF[rush.diff].endless || rush.endAt) return;
+    if (rush.score >= rush.nextHeart) {
+      rush.nextHeart += ARCADE.heartEvery;
+      if (rush.hearts < RUSH_DIFF[rush.diff].hearts) { rush.hearts++; rushBanner('A heart back!', '♥', true); }
+    }
+    if (!rush.beat && rush.bestBefore > 0 && rush.score > rush.bestBefore) { rush.beat = true; rushBanner(`New best: ${fmt(rush.score)}`, '', true); }
+  }
+  // The round's banner: a milestone (a heart back, a new best) holds it a second, so the combo or slash banner of the
+  // same hit doesn't replace it before it is seen.
+  let bannerHold = 0;
+  function rushBanner(text, sub, hold) {
+    const now = performance.now();
+    if (!hold && now < bannerHold) return;
+    if (hold) bannerHold = now + 1100;
+    showCombo(text, sub);
+  }
+  function loseHeart() {
+    if (!rush.hearts) return;
+    rush.hearts--;
+    if (!rush.hearts && !rush.endAt) { rush.endAt = rush.t + 1; showCombo('Out of hearts', fmt(rush.score)); } // a breath to see it, then the result
+    renderRushHud();
+  }
+  // A tossed lantern that fell back uncut breaks the run, and on Expert costs a heart.
+  function rushDropped(l) {
+    if (rush.endAt || l.frenzy || inFrenzy(rush.t)) return; // (nothing that falls during a Frenzy costs anything)
+    if (l.comet || l.mini) return; // (a comet or a twin's half is a bonus: missing it costs nothing)
+    if (l.x < 0 || l.x > W) return; // (out of sight, it can't be a fair miss)
+    if (rush.hearts) { showCombo('A lantern got away', ''); rush.combo = 0; loseHeart(); }
+    else if (rush.combo >= 3) { showCombo('Missed', `×${Math.min(rush.combo, 10)} lost`); rush.combo = 0; }
+    else rush.combo = 0;
+    renderRushHud();
+  }
+  // ----- The sparkler slash: swipe across the sky and its glowing trail cuts every lantern it passes. -----
+  // Each move of the finger is a segment; a lantern within reach of it is cut in two (its halves fall apart across the
+  // cut) and scores as a burst. Cutting three or more in one swipe is a multi-slash with a bonus. A swipe that cuts
+  // nothing costs nothing; a plain tap still fires a shell (userLaunch).
+  function rushSlash(p, x, y) {
+    const [dx, dy] = layerShift(VIEW_DEPTH.fx);
+    x -= dx; y -= dy;
+    const ax = p.lx ?? x, ay = p.ly ?? y, now = performance.now(), dt = Math.max(1, now - (p.lt ?? now));
+    p.lx = x; p.ly = y; p.lt = now;
+    if (rush.t < 0 || rush.endAt) return;
+    rush.trail.push({ x, y, t: now, by: p }); // (by: its swipe; two swipes are never drawn joined)
+    if (ax === x && ay === y) return;
+    const len = Math.hypot(x - ax, y - ay);
+    // It cuts wherever the finger drags, for as long as it drags, however long it rested first: only a finger that has
+    // all but stopped cuts nothing. Blind scribbling is its own cost: smoke lanterns and hearts.
+    if ((len / dt) * 1000 < Math.min(W, H) * 0.2) return;
+    if (len > 6 && !p.swished) { p.swished = true; Sound.slash(pan(x)); }
+    for (let i = 0; i < Math.min(3, 1 + len / 18); i++) { // sparks thrown off the sparkler's trail
+      const k = Math.random();
+      spark(ax + (x - ax) * k, ay + (y - ay) * k, rand(-70, 70) * U, rand(-50, 70) * U, pick(['#fff3c4', '#ffd36b', '#ffb347', '#ffffff']), rand(0.2, 0.5), GLIT);
+    }
+    const R = rushReach() * 0.72, ang = Math.atan2(y - ay, x - ax); // (generous: a finger is wide)
+    for (const l of [...rush.live]) {
+      if (segDist(l.x, l.y, ax, ay, x, y) > R) continue;
+      const gold = l.gold, smoke = l.smoke || l.thunder, res = rushScore(l, p);
+      if (!res || res === 'armour') continue;
+      if (!smoke) { // a multi-slash counts the cuts of one sweep: a cut 0.6 s after the last starts a new count
+        if (p.cuts && now - (p.lastCut || 0) > 600) rushSlashEnd(p);
+        p.cuts = (p.cuts || 0) + 1; p.lastCut = now;
+      }
+      rushHalves(l, ang);
+      if (l.thunder) { /* (its own bang, in rushScore) */ } else if (!smoke) {
+        const col = gold ? '#ffe27a' : pick(['#ffb05a', '#ff8a3d', '#ffd36b']);
+        sphere(cnt(14), (ux, uy) => star(l.x, l.y, ux * 120 * U, uy * 120 * U, col, rand(0.5, 0.8), { drag: 2.2, size: 1.8 }));
+        flash(l.x, l.y, col, 0.35);
+        Sound.burst(gold ? 0.8 : 0.55, pan(l.x), 0, { tone: 'pop' });
+      } else Sound.burst(0.5, pan(l.x), 0, { tone: 'fizz' });
+      if ([3, 5, 8, 12, 20].includes(rush.combo)) rushBanner(`${rush.combo} in a row!`, `×${Math.min(rush.combo, 10)} points`);
+    }
+    renderRushHud();
+  }
+  // The end of a swipe: three or more cut in it is a multi-slash, with a bonus of 20 a lantern (×difficulty).
+  function rushSlashEnd(p) {
+    const n = p.cuts || 0;
+    p.cuts = 0;
+    if (n < 3 || !rush.on) return;
+    const bonus = Math.round(20 * n * RUSH_DIFF[rush.diff || 'classic'].pts);
+    rush.score += bonus; rush.slashes++;
+    rushMilestones();
+    rushBanner(`${n}-lantern slash!`, `+${bonus}`);
+    rush.pops.push({ x: p.lx, y: p.ly, age: 0, txt: `+${bonus}`, gold: true });
+    renderRushHud();
+  }
+  function rushHalves(l, ang) {
+    const nx = -Math.sin(ang), ny = Math.cos(ang), v = 140 * U;
+    for (const side of [-1, 1]) rush.halves.push({ x: l.x, y: l.y, vx: (l.vx || 0) * 0.4 + nx * v * side, vy: Math.min(0, l.vy || 0) * 0.3 + ny * v * side - 60 * U, rot: 0, vr: side * rand(2, 4), ang, side, gold: l.gold, smoke: l.smoke, kind: lanternKind(l), age: 0 });
+  }
   // A paper sky lantern: a warm glowing shade with a flame inside (gold ones score triple).
-  function drawLantern(g, x, y, s, gold, age) {
+  function drawLantern(g, x, y, s, gold, age, smoke) {
+    if (smoke) return drawSmokeLantern(g, x, y, s, age);
     const w = 26 * s, h = 34 * s, flick = 0.85 + Math.sin(age * 9 + x) * 0.15;
     const glow = g.createRadialGradient(x, y + h * 0.1, 2, x, y, h * 1.9);
     glow.addColorStop(0, gold ? `rgba(255,236,150,${0.75 * flick})` : `rgba(255,180,90,${0.65 * flick})`);
@@ -11422,17 +12144,111 @@
     g.fillStyle = '#fff7d6';
     g.beginPath(); g.ellipse(x, y + h * 0.34, 3 * s, 4.6 * s * flick, 0, 0, TAU); g.fill();
   }
+  // The endless round's newcomers, each its own look (lanternKind: what to draw for a lantern or a cut half).
+  const lanternKind = (l) => (l.thunder ? 'thunder' : l.comet ? 'comet' : l.twin ? 'twin' : l.mini ? 'mini' : l.armour ? (l.hp > 1 ? 'armour' : 'cracked') : '');
+  function drawAnyLantern(g, x, y, s, l, age, kind = lanternKind(l)) {
+    if (kind === 'thunder') return drawThunder(g, x, y, s, age);
+    if (kind === 'comet') return drawComet(g, x, y, s, age, l);
+    if (kind === 'mini') return drawLantern(g, x, y, s * 0.62, false, age);
+    if (kind === 'twin') { // two small lanterns tied by a string
+      g.strokeStyle = 'rgba(255,230,180,0.8)'; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(x - 9 * s, y - 10 * s); g.quadraticCurveTo(x, y - 20 * s, x + 9 * s, y - 12 * s); g.stroke();
+      drawLantern(g, x - 9 * s, y + 2 * s, s * 0.7, l.gold, age); drawLantern(g, x + 9 * s, y - 2 * s, s * 0.7, l.gold, age + 1.3);
+      return;
+    }
+    drawLantern(g, x, y, s, l.gold, age, l.smoke);
+    if (kind === 'armour' || kind === 'cracked') { // brass bands with rivets (one cut breaks them)
+      const w = 26 * s, h = 34 * s;
+      g.strokeStyle = '#8a5a22'; g.lineWidth = 3.2 * s;
+      for (const [k, fy] of [[0, -0.16], [1, 0.2]]) {
+        if (kind === 'cracked' && k === 0) continue;
+        g.beginPath();
+        if (kind === 'cracked') { g.moveTo(x - w * 0.5, y + h * fy); g.lineTo(x - w * 0.08, y + h * fy + 2 * s); g.moveTo(x + w * 0.1, y + h * fy - 2 * s); g.lineTo(x + w * 0.5, y + h * fy); }
+        else { g.moveTo(x - w * 0.52, y + h * fy); g.lineTo(x + w * 0.52, y + h * fy); }
+        g.stroke();
+        g.fillStyle = '#ffd88a';
+        for (const rx of [-0.36, 0, 0.36]) { if (kind === 'cracked' && rx === 0) continue; g.beginPath(); g.arc(x + w * rx, y + h * fy, 1.3 * s, 0, TAU); g.fill(); }
+      }
+    }
+  }
+  // A comet: a small white-hot lantern with a tail behind it.
+  function drawComet(g, x, y, s, age, l) {
+    const vx = l.vx || 0, vy = l.vy || -1, m = Math.hypot(vx, vy) || 1, tx = -vx / m, ty = -vy / m, len = 46 * s;
+    const tail = g.createLinearGradient(x, y, x + tx * len, y + ty * len);
+    tail.addColorStop(0, 'rgba(200,230,255,0.85)'); tail.addColorStop(1, 'rgba(120,170,255,0)');
+    g.strokeStyle = tail; g.lineWidth = 7 * s; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + tx * len, y + ty * len); g.stroke();
+    const glow = g.createRadialGradient(x, y, 1, x, y, 16 * s);
+    glow.addColorStop(0, 'rgba(255,255,255,1)'); glow.addColorStop(0.4, 'rgba(170,215,255,0.8)'); glow.addColorStop(1, 'rgba(120,170,255,0)');
+    g.fillStyle = glow; g.beginPath(); g.arc(x, y, 16 * s, 0, TAU); g.fill();
+  }
+  // A thunder cracker: a red cracker with a gold band and a sputtering fuse. Don't cut it.
+  function drawThunder(g, x, y, s, age) {
+    const w = 15 * s, h = 34 * s, tilt = Math.sin(age * 3) * 0.25;
+    g.save(); g.translate(x, y); g.rotate(tilt);
+    const halo = g.createRadialGradient(0, 0, 2, 0, 0, h * 1.3);
+    halo.addColorStop(0, 'rgba(255,70,50,0.35)'); halo.addColorStop(1, 'rgba(255,70,50,0)');
+    g.fillStyle = halo; g.beginPath(); g.arc(0, 0, h * 1.3, 0, TAU); g.fill();
+    const body = g.createLinearGradient(-w / 2, 0, w / 2, 0);
+    body.addColorStop(0, '#8f1010'); body.addColorStop(0.5, '#e8382c'); body.addColorStop(1, '#7a0c0c');
+    g.fillStyle = body; g.fillRect(-w / 2, -h / 2, w, h);
+    g.fillStyle = '#ffcf5a'; g.fillRect(-w / 2, -h * 0.08, w, h * 0.16);
+    g.strokeStyle = '#d9c39a'; g.lineWidth = 1.6 * s;
+    g.beginPath(); g.moveTo(0, -h / 2); g.quadraticCurveTo(5 * s, -h * 0.68, 2 * s, -h * 0.8); g.stroke();
+    if (Math.sin(age * 40) > -0.3) { g.fillStyle = '#fff3c4'; g.beginPath(); g.arc(2 * s, -h * 0.8, (2 + Math.random() * 2) * s, 0, TAU); g.fill(); }
+    g.restore();
+  }
+  // A smoke lantern (Expert): a dark, sooty shade with no flame and a grey haze trailing up from it.
+  function drawSmokeLantern(g, x, y, s, age) {
+    const w = 26 * s, h = 34 * s;
+    for (let i = 0; i < 3; i++) {
+      const k = ((age * 0.6 + i / 3) % 1), r = (8 + k * 16) * s;
+      g.fillStyle = `rgba(150,150,160,${0.28 * (1 - k)})`;
+      g.beginPath(); g.arc(x + Math.sin(age * 2 + i) * 5 * s, y - h / 2 - k * 34 * s, r, 0, TAU); g.fill();
+    }
+    const body = g.createLinearGradient(x, y - h / 2, x, y + h / 2);
+    body.addColorStop(0, '#5b5d66'); body.addColorStop(1, '#2a2b31');
+    g.fillStyle = body;
+    g.beginPath();
+    g.moveTo(x - w * 0.42, y - h / 2); g.lineTo(x + w * 0.42, y - h / 2);
+    g.quadraticCurveTo(x + w * 0.62, y, x + w * 0.36, y + h / 2); g.lineTo(x - w * 0.36, y + h / 2);
+    g.quadraticCurveTo(x - w * 0.62, y, x - w * 0.42, y - h / 2);
+    g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(255,120,110,0.85)'; g.lineWidth = 1.8; g.stroke(); // a red rim: not this one
+  }
   function drawRush() {
-    if (!rush.on || (!rush.live.length && !rush.pops.length)) return;
+    if (!rush.on || (!rush.live.length && !rush.pops.length && !rush.halves.length && !rush.trail.length)) return;
     const g = ictx, s = Math.max(1.25, U * 1.7);
     g.save();
-    for (const l of rush.live) drawLantern(g, l.x, l.y, s, l.gold, l.age);
+    for (const h of rush.halves) { // the two halves of a cut lantern, falling apart across the cut
+      g.save();
+      g.globalAlpha = Math.max(0, 1 - h.age / 1.1);
+      g.translate(h.x, h.y); g.rotate(h.rot + h.ang);
+      g.beginPath(); g.rect(-80 * s, h.side < 0 ? -80 * s : 0, 160 * s, 80 * s); g.clip();
+      g.rotate(-h.ang);
+      drawAnyLantern(g, 0, 0, s, h, h.age, h.kind);
+      g.restore();
+    }
+    for (const l of rush.live) drawAnyLantern(g, l.x, l.y, s, l, l.age);
+    if (rush.trail.length > 1) { // the sparkler's trail: a white-hot core in a gold glow, thinning to its tail
+      const now = performance.now(), tr = rush.trail;
+      g.globalCompositeOperation = 'lighter'; g.lineCap = 'round'; g.lineJoin = 'round';
+      for (const [w, col] of [[14, 'rgba(255,190,80,0.35)'], [7, 'rgba(255,226,150,0.7)'], [2.6, 'rgba(255,255,240,0.95)']]) {
+        for (let i = 1; i < tr.length; i++) {
+          if (tr[i].by !== tr[i - 1].by) continue;
+          const k = Math.max(0, 1 - (now - tr[i].t) / 180);
+          g.strokeStyle = col; g.lineWidth = w * s * 0.6 * (0.25 + 0.75 * k);
+          g.beginPath(); g.moveTo(tr[i - 1].x, tr[i - 1].y); g.lineTo(tr[i].x, tr[i].y); g.stroke();
+        }
+      }
+      g.globalCompositeOperation = 'source-over';
+    }
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = `800 ${Math.round(20 * s)}px Outfit, sans-serif`;
     g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 6;
     for (const p of rush.pops) {
       g.globalAlpha = Math.max(0, 1 - p.age / 0.9);
-      g.fillStyle = p.gold ? '#ffe27a' : '#fff4e0';
+      g.fillStyle = p.smoke ? '#ff8a80' : p.gold ? '#ffe27a' : '#fff4e0';
       g.fillText(p.txt, p.x, p.y - p.age * 46 * s);
     }
     g.restore();
@@ -11448,13 +12264,17 @@
     }
     document.body.classList.remove('rushing');
     $('#rushHud').hidden = true;
-    rush.live = []; rush.pops = [];
+    rush.live = []; rush.pops = []; rush.halves = []; rush.trail = [];
     { const n = rush.kind === 'daily' ? 'daily_sky' : 'score_challenge', won = rush.vs ? rush.score > rush.vs.s : rush.score > 0;
       track.levelEnd(n, quit ? 'quit' : won ? 'win' : 'lose'); track.home(); }
     if (quit) return;
-    const r = { kind: rush.kind, seed: rush.seed, world: rush.world, score: rush.score, best: rush.best, hits: rush.hits, total: rush.plan.length, vs: rush.vs };
+    const r = { kind: rush.kind, seed: rush.seed, world: rush.world, score: rush.score, best: rush.best, hits: rush.hits, total: rush.plan.filter((l) => !l.smoke).length, vs: rush.vs, diff: rush.diff, wave: rush.wave };
     const st = loadRush();
-    r.newBest = r.score > (st.best || 0) && r.score > 0;
+    // Bests are kept per difficulty (st.bests); st.best stays the best of all (the Home tile).
+    st.bests = st.bests || { classic: st.best || 0 }; // (before difficulties every round was the classic one)
+    const had = st.bests[r.diff] || 0;
+    r.newBest = r.score > had && r.score > 0;
+    st.bests[r.diff] = Math.max(had, r.score);
     st.best = Math.max(st.best || 0, r.score);
     st.rounds = (st.rounds || 0) + 1;
     if (r.kind === 'daily') {
@@ -11494,20 +12314,22 @@
       line('rush-meta', today !== undefined ? `Today’s best · 🔥 ${streak}-day streak` : streak ? `🔥 ${streak}-day streak · keep it going` : 'Play every day to build a streak');
       go = today !== undefined ? 'Play again' : 'Play today’s sky';
     } else if (state === 'free') {
-      rushPlan = { kind: 'free', seed: newSeed(), world: rush.ownWorld ?? (world.pending || world.id) };
-      sub = 'Burst the lanterns, then dare a friend to beat your score on the very same sky.';
-      line('rush-meta', st.best ? `Your best: ${fmt(st.best)} points` : 'Your first round');
+      rushPlan = { kind: 'free', seed: newSeed(), world: rush.ownWorld ?? (world.pending || world.id), diff: 'arcade' };
+      sub = 'Slash the lanterns, keep your three hearts, then dare a friend to beat your score on the very same sky.';
+      const b = (st.bests || {}).arcade || 0;
+      if (b) { line('rush-big', fmt(b)); line('rush-meta', `Your best: ${fmt(b)} points`); } else line('rush-meta', 'Your first round');
     } else if (state === 'invite') {
       const vs = rushInvite;
       rushPlan = { kind: 'vs', seed: vs.k, world: vs.w, vs };
       title = `${vs.n || 'A friend'} challenges you!`;
-      sub = `Beat ${fmt(vs.s)} points over ${placeName(vs.w)} in 30 seconds. Same lanterns, same sky.`;
+      rushPlan.diff = linkDiff(vs.d);
+      sub = rushPlan.diff === 'arcade' ? `Beat ${fmt(vs.s)} points over ${placeName(vs.w)}. Same lanterns, same sky.` : `Beat ${fmt(vs.s)} points over ${placeName(vs.w)} in 30 seconds. Same lanterns, same sky.`;
       line('rush-big', fmt(vs.s));
       line('rush-meta', `${vs.n ? `${vs.n}’s` : 'Their'} score · best ${vs.c} in a row`);
       go = 'Accept challenge';
     } else {
       const r = rush.last;
-      rushPlan = { kind: r.kind, seed: r.kind === 'free' ? newSeed() : r.seed, world: r.world, vs: r.vs };
+      rushPlan = { kind: r.kind, seed: r.kind === 'free' ? newSeed() : r.seed, world: r.world, vs: r.vs, diff: r.diff };
       if (r.vs) {
         title = r.score > r.vs.s ? 'You won! 🥇' : r.score === r.vs.s ? 'A perfect tie!' : 'So close!';
         sub = `You ${fmt(r.score)} · ${r.vs.n || 'Your friend'} ${fmt(r.vs.s)}`;
@@ -11523,10 +12345,16 @@
       }
       line('rush-big', fmt(r.score));
       line('rush-stars', starText(starsFor(r.score)));
-      line('rush-meta', `${r.hits}/${r.total} lanterns · best ${r.best} in a row`);
+      line('rush-meta', r.diff === 'arcade' ? `${r.hits} lanterns · best ${r.best} in a row · Wave ${r.wave}` : `${r.hits}/${r.total} lanterns · best ${r.best} in a row`);
     }
     $('#rushTitle').textContent = title;
     $('#rushSub').textContent = sub;
+    // The rules: the endless slicing round's for Score Challenge; the classic round's for the Daily Sky and older apps' links.
+    { const arcade = !!rushPlan && rushPlan.diff === 'arcade', lis = [...$('#rushRules').children];
+      const say = (li, t) => li && li.lastChild.replaceWith(document.createTextNode(t));
+      say(lis[0], arcade ? 'Swipe the sparkler through the lanterns, or tap one to fire at it' : 'Tap the sky lanterns to burst them with fireworks');
+      say(lis[2], arcade ? 'Three hearts: a dropped lantern, or a cut smoke lantern or thunder cracker, costs one' : 'Gold lanterns are worth triple. You have 30 seconds');
+      if (lis[3]) lis[3].hidden = !arcade; }
     $('#rushRules').hidden = state === 'result';
     $('#rushNameField').hidden = !chal;
     if (chal) $('#rushName').value = savedName();
@@ -11538,7 +12366,7 @@
   }
   sheets.push($('#rushModal'));
   $('#rushModal').addEventListener('pointerdown', (e) => { if (e.target === $('#rushModal')) closeSheet($('#rushModal')); });
-  $('#btnRushGo').addEventListener('click', () => { if (rushPlan) startRush(rushPlan.kind, rushPlan.seed, rushPlan.world, rushPlan.vs || null); });
+  $('#btnRushGo').addEventListener('click', () => { if (rushPlan) startRush(rushPlan.kind, rushPlan.seed, rushPlan.world, rushPlan.vs || null, rushPlan.diff); });
   $('#btnRushHome').addEventListener('click', () => {
     closeSheet($('#rushModal'));
     if (mode !== 'intro') $('#btnHome').click();
@@ -11624,26 +12452,31 @@
     if (!r) return;
     const name = clean($('#rushName').value, 20);
     if (name) { try { localStorage.setItem('luts:from', name); } catch (e) { /* ignore */ } }
-    const link = rushLink(`vs=${encodeCard({ n: name, s: r.score, c: r.best, k: r.seed, w: r.world })}`);
+    const arcade = r.diff === 'arcade';
+    const link = rushLink(`${arcade ? 'lrvs' : 'vs'}=${encodeCard({ n: name, s: r.score, c: r.best, k: r.seed, w: r.world })}`);
     const who = name || 'I';
     const text = r.vs && r.score > r.vs.s
       ? `🥇 ${who} beat ${r.vs.n || 'your'}${r.vs.n ? '’s' : ''} ${fmt(r.vs.s)} with ${fmt(r.score)} points of lanterns! Your turn, same sky:`
-      : `🏮 ${who} burst ${fmt(r.score)} points of lanterns over ${placeName(r.world)}. Can you beat it? Same sky, 30 seconds:`;
+      : arcade ? `🏮 ${who} slashed ${fmt(r.score)} points of lanterns over ${placeName(r.world)}. Can you beat it? Same lanterns, three hearts:`
+        : `🏮 ${who} burst ${fmt(r.score)} points of lanterns over ${placeName(r.world)}. Can you beat it? Same sky, 30 seconds:`;
     const won = r.vs && r.score > r.vs.s;
-    const blob = shareCard({ art: 'assets/menu/challenge.webp', kicker: won ? `${who} won the challenge` : `${name || 'A friend'} challenges you`, title: 'Can you beat it?', big: fmt(r.score), line: `Same lanterns over ${placeName(r.world)} · 30 seconds` });
+    const blob = shareCard({ art: 'assets/menu/challenge.webp', kicker: won ? `${who} won the challenge` : `${name || 'A friend'} challenges you`, title: 'Can you beat it?', big: fmt(r.score), line: arcade ? `Same lanterns over ${placeName(r.world)}` : `Same lanterns over ${placeName(r.world)} · 30 seconds` });
     shareThing({ title: 'Lantern Rush challenge', text, url: link, blob, name: 'lantern-rush-challenge.png', src: 'challenge' });
   });
   // A challenge or the Daily Sky, opened from a link: #vs=<b64 JSON> or #daily.
   function readRushHash() {
     if (/^#daily\b/.test(location.hash)) return { daily: true };
-    const m = location.hash.match(/(?:^#|&)vs=([A-Za-z0-9_-]+)/); // (its own key: #rrvs= and #dpvs= are Rocket Rush's and Diya Path's)
+    // #vs= is a classic round's challenge (as every app has sent it); #lrvs= the endless round's, its own key so that an
+    // app from before it opens Home rather than a 30-second round its score could never be beaten in. (#rrvs= and #dpvs=
+    // are Rocket Rush's and Diya Path's.)
+    const m = location.hash.match(/(?:^#|&)(lr)?vs=([A-Za-z0-9_-]+)/);
     if (!m) return null;
     try {
-      let b = m[1].replace(/-/g, '+').replace(/_/g, '/');
+      let b = m[2].replace(/-/g, '+').replace(/_/g, '/');
       while (b.length % 4) b += '=';
       const raw = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b), (ch) => ch.charCodeAt(0))));
       const num = (v, max) => (Number.isFinite(+v) ? clamp(Math.round(+v), 0, max) : 0);
-      return { vs: { n: clean(raw.n, 20), s: num(raw.s, 999999), c: num(raw.c, 999), k: num(raw.k, 2147483647), w: isWorld(raw.w) ? raw.w : 'taj-mahal' } };
+      return { vs: { n: clean(raw.n, 20), s: num(raw.s, 999999), c: num(raw.c, 999), k: num(raw.k, 2147483647), w: isWorld(raw.w) ? raw.w : 'taj-mahal', d: m[1] ? 'arcade' : linkDiff(raw.d) } };
     } catch (e) { return null; }
   }
   function openRushFromHash() {
@@ -11653,6 +12486,22 @@
     return true;
   }
   window.addEventListener('hashchange', () => { if (!rush.on) openRushFromHash(); });
+  // For the browser tests: a round's lanterns at a difficulty, the round now, and ending it at once.
+  window.LUTSRush = {
+    plan: (seed, d) => lanternPlan(seed, d),
+    state: () => ({ on: rush.on, kind: rush.kind, diff: rush.diff, seed: rush.seed, lanterns: rush.plan.length, smoke: rush.plan.filter((l) => l.smoke).length, reach: rushReach(), score: rush.score, hits: rush.hits, hearts: rush.hearts, t: rush.t, slashes: rush.slashes, wave: rush.wave, frenzy: rush.frenzy, shift: layerShift(VIEW_DEPTH.fx) }),
+    // (for the tests: move the endless round's clock on, as if that long had passed)
+    skip: (secs) => { if (rush.on) { rush.t += secs; while (rush.next < rush.plan.length && rush.plan[rush.next].t <= rush.t) rush.next++; } },
+    give: (pts) => { if (rush.on) { rush.score += pts; rushMilestones(); renderRushHud(); } },
+    // (for the tests: put a lantern of a kind in the sky, and cut the first of a kind with a given swipe or shell)
+    put: (o) => { if (rush.on) rush.live.push({ x: W / 2, y: H * 0.4, vx: 0, vy: -H * 0.2, g: H * 0.1, age: 0, toss: true, ph: 0, ...o }); },
+    cut: (kind, by) => { const l = rush.live.find((q) => lanternKind(q) === kind); return l ? rushScore(l, by || {}) : null; },
+    cutSame: (kind) => { const l = rush.live.find((q) => lanternKind(q) === kind), by = {}; return l ? [rushScore(l, by), rushScore(l, by)] : null; },
+    kinds: () => rush.live.map(lanternKind),
+    live: () => rush.live.map((l) => ({ x: l.x, y: l.y, smoke: !!l.smoke, toss: !!l.toss })),
+    end: () => { if (rush.on) endRush(false); },
+    last: () => rush.last && { ...rush.last },
+  };
 
   // One branded picture for every share (results, challenges, badges, cards, invites): the moment's art, its headline
   // and score, and the app's icon and name with Gem Creators at the bottom, sized for WhatsApp status and the like.
@@ -12180,7 +13029,7 @@
     live.tick = setInterval(liveTick, 1000);
     track.enter('live_sky');
     document.body.classList.add('live-sky'); stripRect = null;
-    live.tapped = false; syncLiveTabs();
+    live.tapped = false; live.tapPaywall = false; live.tapPause = false; live.tapSaid = 0; syncLiveTabs();
     // Once per install: what a tap does here (the tabs under the show say the rest). The season's show (SEASON_SHOWS)
     // says it once its opening caption has gone (liveDirector), never over it.
     live.tapTip = false;
@@ -12393,6 +13242,7 @@
     document.body.classList.toggle('live-tapping', on);
     document.body.classList.toggle('live-firing', on && liveTap !== 'auto');
     liveTabs.querySelectorAll('[data-tap]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tap === liveTap)));
+    syncLiveCount();
   }
   liveTabs.addEventListener('click', (e) => {
     const b = e.target.closest('[data-tap]');
@@ -12406,11 +13256,67 @@
   const liveTapCap = () => (Q().maxStars < 300 ? 3 : 6);
   // The stage's pointerdown, first thing in Live Sky: true when the tap was the player's (fired or lit).
   function liveTapDown(e) {
-    if (!liveTapShown() || liveTap === 'auto' || !$('#liveGate').hidden || !$('#liveEnd').hidden) return false;
+    if (!liveTapShown() || !$('#liveGate').hidden || !$('#liveEnd').hidden) return false;
+    if (liveTapOver()) { liveTapPremium(); return true; } // (on every tab, Auto too: any tap on the show)
+    if (liveTap === 'auto') return false;
     const x = e.clientX - arPan.x, y = e.clientY - arPan.y;
     if (liveTap === 'ground') liveGroundTap(x, y);
     else liveSkyTap(x, y);
     return true;
+  }
+  // A free player fires with the show for its first 10 seconds (CFG.liveTapFreeSecs; the owner, 9 Dec 2026: "in all live
+  // sky screen after 10 seconds show premium screen to purchase if we tap after 10 seconds"; it was 20 fireworks for a
+  // while that day), counted down in a pill over the tabs. The seconds are the show's own (live.watched: not while paused or
+  // hidden), from the start of every show however it was opened (startLive: Tonight's show, the list, Home, a #live= link,
+  // Watch again). After them a tap anywhere on the show, on any tab, opens Premium instead, once a show, with the show
+  // paused under it as the gate pauses it, and it goes on when the page is closed. Later taps in that show fire nothing and
+  // say why now and then. Premium is unaffected, and a TV (no taps). Install day too has the 10 seconds (the owner, 9 Dec
+  // 2026: "show it always"), the one sale screen that day: it comes only from the player's own tap after the countdown.
+  const LIVE_TAP_LOCKED = 'Buy Premium to enjoy unlimited fireworks';
+  const liveTapLimited = () => !premium.active && CFG.liveTapFreeSecs > 0;
+  const liveTapLeft = () => Math.max(0, CFG.liveTapFreeSecs - (live.watched || 0)); // seconds
+  const liveTapOver = () => liveTapLimited() && liveTapLeft() <= 0;
+  // Once the free seconds are over it is a big gold button: a tap opens Premium (the show waits under the page), as often
+  // as the player likes (the owner, 9 Dec 2026: "make it big Premium: unlimited fireworks ... and allow user tap to
+  // navigate purchase screen"). While it counts down it stays a small pill that taps pass through.
+  const liveCount = document.createElement('button');
+  liveCount.type = 'button'; liveCount.className = 'live-count'; liveCount.id = 'liveCount'; liveCount.hidden = true; liveCount.setAttribute('aria-live', 'polite');
+  liveCount.addEventListener('click', (e) => {
+    if (!liveCount.classList.contains('out') || !live.on) return;
+    e.stopPropagation();
+    track('live_tap_pill', { show: live.show ? live.show.id : '', secs: live.watched || 0 });
+    offerSeen('live_tap'); offerTap('live_tap');
+    if (!paused) { togglePause(true); live.tapPause = true; }
+    openPremium({ liveTap: (live.show && live.show.id) || true, live: (live.show && live.show.id) || true });
+  });
+  document.body.append(liveCount);
+  function syncLiveCount() {
+    const on = liveTapShown() && liveTapLimited();
+    liveCount.hidden = !on;
+    document.body.classList.toggle('live-counting', on);
+    if (!on) return;
+    const n = liveTapLeft();
+    liveCount.classList.toggle('out', n <= 0);
+    liveCount.tabIndex = n <= 0 ? 0 : -1;
+    liveCount.textContent = n <= 0 ? `👑 ${inLang('Premium: unlimited fireworks')}` : `🎆 ${inLang('Free fireworks: {0} s').replace('{0}', n)}`;
+  }
+  window.addEventListener('luts:premium-changed', () => syncLiveCount());
+  function liveTapPremium() {
+    if (!live.tapPaywall) {
+      live.tapPaywall = true;
+      track('live_tap_paywall', { show: live.show ? live.show.id : '', secs: live.watched || 0 });
+      offerSeen('live_tap'); offerTap('live_tap'); // (the page opens from the player's own tap: seen and tapped as one)
+      if (!paused) { togglePause(true); live.tapPause = true; } // the show waits under the page, as at the gate
+      openPremium({ liveTap: (live.show && live.show.id) || true, live: (live.show && live.show.id) || true });
+      return;
+    }
+    if (Date.now() - (live.tapSaid || 0) > 4000) { live.tapSaid = Date.now(); toast(`👑 ${inLang(LIVE_TAP_LOCKED)}`, 2600); }
+  }
+  // The page closed (or Premium bought) over a show it paused: the show goes on.
+  function liveTapResume() {
+    if (!live.tapPause) return;
+    live.tapPause = false;
+    if (live.on && paused && $('#liveGate').hidden && $('#liveEnd').hidden) togglePause(false);
   }
   function liveTapCounted(type) {
     festLaunched([type]);
@@ -12442,11 +13348,22 @@
     return (live.lastGround = type);
   };
   // Every tap fires (seen on a phone, 5 Dec 2026: two pots burning and every tap after them did nothing for six seconds,
-  // and each one sat on its fuse for a second or two before it showed). Now it catches at once, and at the cap the
-  // oldest still burning finishes early to make room, so the newest is always the player's latest tap.
+  // and each one sat on its fuse for a second or two before it showed). Now it catches at once, and at the cap one that
+  // has burned a while plays a short finale to make room (it.dur shortened: its sparks taper as at its own end).
+  // Never one still on its fuse or just lit: stopping those (done at once, as before 9 Dec 2026) left crackers standing
+  // dark that never fired, seen with more than three on the ground on a phone that keeps three. With none that has
+  // burned long enough, the new one burns beside them for a moment (the spark budget, ownShare, keeps a slow phone up);
+  // only at twice the cap does the longest lit one end early, and only once it has fired for a moment.
+  const LIVE_FINALE = 0.7;
+  function liveGroundRoom() {
+    const cap = liveTapCap(), burning = groundItems.filter((it) => it.armed && !it.done && it.liveTap);
+    if (burning.length < cap) return;
+    const lit = burning.filter((it) => it.lit && !it.hurried && it.dur - it.t > LIVE_FINALE).sort((a, b) => b.t / b.dur - a.t / a.dur);
+    const end = lit.find((it) => it.t >= Math.min(1.2, it.dur * 0.4)) || (burning.length >= cap * 2 ? lit.find((it) => it.t >= 0.4) : null);
+    if (end) { end.hurried = true; end.dur = end.t + LIVE_FINALE; }
+  }
   function liveGroundTap(x, y) {
-    const burning = groundItems.filter((it) => it.armed && !it.done && it.liveTap);
-    if (burning.length >= liveTapCap()) burning.sort((a, b) => (b.lit - a.lit) || (a.born - b.born))[0].done = true; // the longest burning first
+    liveGroundRoom();
     const type = liveGroundType();
     const it = placeItem(type, x, y);
     if (!it) return;
@@ -12467,10 +13384,11 @@
   $('#btnLiveMore').addEventListener('click', () => { liveEnd(false); togglePause(false); stopLive(); $('#btnHome').click(); openLiveShows(); });
   // A second of show watched (not while paused, hidden or at the gate); at the free minute's end the gate opens.
   // What Live Sky is doing, for checking on a phone over the WebView inspector.
-  window.LUTSLive = { names: () => liveNames.slice(), piece: (name) => liveDirector(0, { one: name }), shot: (g, w, h) => { composite(g, w, h); drawBrandMark(g, w / W); }, sound: Sound, state: () => ({ drones: drones ? { god: drones.id, age: drones.age, n: drones.count } : null, lasers: lasers ? { t: lasers.time, lite: lasers.lite, cues: lasers.cues.map((c) => `${c.kind}:${c.shape || c.mode}`) } : null, on: live.on, show: live.show && live.show.id, seen: live.seen, allowed: live.allowed, paused, premium: premium.active, gate: !$('#liveGate').hidden, tap: { sky: (live.skyLog || []).slice(), made: ownStat.made, drop: ownStat.drop, max: Q().maxStars, tab: liveTap, shown: !liveTabs.hidden, shells: shells.filter((x) => x.user).length, ground: groundItems.filter((x) => x.armed && !x.done).length, items: groundItems.filter((x) => x.liveTap).map((x) => ({ type: x.type, lit: x.lit, done: x.done, y: Math.round(x.y) })) }, tier: measuredTier, stars: stars.length, shells: shells.length, frameMs: Math.round(frameMean) }) };
+  window.LUTSLive = { names: () => liveNames.slice(), piece: (name) => liveDirector(0, { one: name }), shot: (g, w, h) => { composite(g, w, h); drawBrandMark(g, w / W); }, sound: Sound, state: () => ({ drones: drones ? { god: drones.id, age: drones.age, n: drones.count } : null, lasers: lasers ? { t: lasers.time, lite: lasers.lite, cues: lasers.cues.map((c) => `${c.kind}:${c.shape || c.mode}`) } : null, on: live.on, show: live.show && live.show.id, seen: live.seen, allowed: live.allowed, paused, premium: premium.active, gate: !$('#liveGate').hidden, tap: { sky: (live.skyLog || []).slice(), made: ownStat.made, drop: ownStat.drop, max: Q().maxStars, tab: liveTap, shown: !liveTabs.hidden, watched: live.watched || 0, left: liveTapLimited() ? liveTapLeft() : null, count: liveCount.hidden ? '' : liveCount.textContent, over: liveTapOver(), paywall: !!live.tapPaywall, shells: shells.filter((x) => x.user).length, ground: groundItems.filter((x) => x.armed && !x.done).length, items: groundItems.filter((x) => x.liveTap).map((x) => ({ type: x.type, lit: x.lit, done: x.done, y: Math.round(x.y), t: +x.t.toFixed(2), dur: +x.dur.toFixed(2), born: x.born })) }, tier: measuredTier, stars: stars.length, shells: shells.length, frameMs: Math.round(frameMean) }) };
   function liveTick() {
     if (!live.on || paused || document.hidden || !$('#liveGate').hidden) return;
     live.watched = (live.watched || 0) + 1; // (unpaused seconds of this show, for everyone: the coach waits 12)
+    syncLiveCount(); // (a free player's seconds of tapping, counted down)
     // A first-time watcher (the coach's live step not done yet) is invited in after 12 seconds: Light this sky yourself
     // appears and stays for the rest of this show, so the tap the coach asks for always has its button.
     // (Not once they have fired into the show from the tabs under it: they have found their way in, and the button would
@@ -15223,8 +16141,9 @@
   const crackerName = (type) => (isShellKey(type) ? TYPES[type.slice(6)] && shellLabel(type.slice(6)) : ITEMS[type] && ITEMS[type].label);
   const videoLight = (type) => tries.vday === dayKey() && tries.vfor === type;
   const tryLeft = (type) => !tries.used[type] || videoLight(type);
-  // Premium-only with nothing left to light it: tapping it offers the video light or Premium (offerTry).
-  const itemLocked = (type) => onTry(type) && !tryLeft(type);
+  // Lit free on its try (while one is left); after it, a Premium cracker costs its gems (itemGems, shellGems) and is
+  // never locked: short of gems, the gem sheet opens with Premium first.
+  const tryFree = (type) => onTry(type) && tryLeft(type);
   let triedNow = null, triedVideo = false; // the Premium cracker a try was just used on, and whether it was the video light
   function useTry(type) {
     if (!onTry(type)) return true;
@@ -15234,8 +16153,7 @@
     saveTries(); triedNow = type; syncTries();
     return true;
   }
-  if (itemLocked(settings.item)) settings.item = 'flowerpot';
-  if (settings.shell !== 'random' && (!TYPES[settings.shell] || itemLocked(shellKey(settings.shell)))) settings.shell = 'random';
+  if (settings.shell !== 'random' && !TYPES[settings.shell]) settings.shell = 'random';
   // A burst that would leave the screen: the street pulls back to show it (fit, below). With reduced motion, in 3D (its
   // own camera) and in AR nothing zooms; the shots burst lower and nearer the middle instead.
   const fitByZoom = () => !reduceMotion() && !w3dShown() && !arOn;
@@ -15773,6 +16691,27 @@
   window.LUTSSound = {
     state: () => ({ voices: Sound.voices ? Sound.voices.size : 0, cap: Sound.CAP, rapids: Sound.rapids.size, running: !!(Sound.ctx && Sound.ctx.state === 'running') }),
     bang: () => { const was = Sound.voices ? Sound.voices.size : 0; Sound.bang(0); return (Sound.voices ? Sound.voices.size : 0) > was; },
+    // Every sky shell's and ground cracker's voice (its recipe, see SKY_VOICE), with the type lists they cover.
+    voices: () => {
+      const read = (keys, where) => Object.fromEntries(keys.map((k) => [k, voiceOf(k, where) && voiceOf(k, where).sig]));
+      return { sky: read([...Object.keys(TYPES), 'text', 'photo', 'drawing'], 'sky'), ground: read(Object.keys(ITEMS), 'ground'), insts: Object.keys(Sound.INSTS), tones: Object.keys(Sound.TONES) };
+    },
+    mix: () => Sound.ctx ? { comp: [Sound.comp.threshold.value, Sound.comp.ratio.value, Sound.comp.knee.value], limit: [Sound.bus.threshold.value, Sound.bus.ratio.value], out: Sound.out.gain.value, key: Sound.key } : null,
+    // The mix as a stream (what a saved video hears), for the sound check's recordings.
+    tap: () => { Sound.resume(); if (!Sound.recDest) { Sound.recDest = Sound.ctx.createMediaStreamDestination(); Sound.bus.connect(Sound.recDest); } return Sound.recDest.stream; },
+    // Whether the background groove is playing (and why not), for the tests.
+    music: () => ({ on: !!Sound.vibe, wanted: Sound.ctx ? Sound.vibeWanted() : false, setting: settings.bgMusic }),
+    // The crowd's 'ooh … aah' and the lighter's click, for the tests and the sound check.
+    cheer: () => { Sound.resume(); const was = Sound.voices ? Sound.voices.size : 0; Sound.lastCheer = -99; Sound.crowd(Sound.ctx.currentTime + 0.05); return Sound.voices.size > was; },
+    lighter: () => { Sound.resume(); const was = Sound.voices ? Sound.voices.size : 0; Sound.lastLighter = 0; Sound.lighter(0); return Sound.voices.size > was; },
+    // Plays one voice now (where 'sky' or 'ground'), for the tests and the sound check.
+    play: (kind, where = 'sky') => {
+      Sound.resume();
+      if (where === 'sky') { Sound.lastBurst = 0; Sound.burst(1, 0, 0, { kind }); return; }
+      const it = { type: kind, mi: 0 }, was = Sound.who;
+      Sound.who = it;
+      try { Sound.thump(0); Sound.pop(0); Sound.hiss(1.5, 3000, 0.1, 0); } finally { Sound.who = was; }
+    },
   };
   // For the browser tests: fire a sky shell and read the realism engine (lift, apex beat, hang, colour change, smoke).
   window.LUTSPyro = {
@@ -15869,7 +16808,8 @@
     const was = curAnchor;
     // a short wide screen (a TV): fountains stay under its top
     curLayer = 1; curScale = clamp(it.s, 0.6, 1.15) * (W > H ? clamp(H / 900, 0.5, 1) : 1); curDim = 0.6 + 0.4 * z; Sound.dist = 0.4 + 0.6 * z; curAnchor = it.an || null;
-    try { fn(); } finally { curLayer = 0; curScale = 1; curDim = 1; Sound.dist = 1; curAnchor = was; }
+    const singer = Sound.who; Sound.who = it; // its sounds sing in its own voice (voiceOf)
+    try { fn(); } finally { curLayer = 0; curScale = 1; curDim = 1; Sound.dist = 1; curAnchor = was; Sound.who = singer; }
   }
   function tipPos(it) {
     const def = ITEMS[it.type], S = it.s * U * IS;
@@ -15976,7 +16916,7 @@
     it.armed = true;
     it.t = 0;
     queueBurstSync(); // one fewer waiting: Fire's label and Burst all's count follow
-    atDepth(it, () => Sound.hiss(ITEMS[it.type].fuse + 0.1, 6000, 0.05, pan(it.x), { q: 0.4 }));
+    atDepth(it, () => { Sound.lighter(pan(it.x)); Sound.hiss(ITEMS[it.type].fuse + 0.1, 6000, 0.05, pan(it.x), { q: 0.4 }); });
     if (window.LUTSGoals) LUTSGoals.tick('launch'); achieve('first');
     // On a Fireworks Street street in a Mela Night race: the others (and anyone watching) see it go off too (rooms.js)
     if (chor.on && it.an && window.PatakaChor && PatakaChor.onBang && !PatakaChor.quiet) PatakaChor.onBang(it.shellId ? `sky:${it.shellId}` : it.type, it.an.wx, it.an.wz);
@@ -15993,7 +16933,12 @@
   }
   // The Burst all count follows the street; deferred a frame so it is safe to call from anywhere, even during boot.
   let burstSyncRaf = 0;
-  function queueBurstSync() { if (!burstSyncRaf) burstSyncRaf = requestAnimationFrame(() => { burstSyncRaf = 0; syncBurstAll(); syncFireAll(); }); }
+  // The crackers' counts follow at once (a cracker put down shows its shot taken before the next frame, which on a busy
+  // phone can come late); queueBurstSync.shots is set once the bar's counts exist, as this may be called during boot.
+  function queueBurstSync() {
+    if (queueBurstSync.shots) syncShots();
+    if (!burstSyncRaf) burstSyncRaf = requestAnimationFrame(() => { burstSyncRaf = 0; syncBurstAll(); syncFireAll(); });
+  }
   // Fire's label follows the street too ("Fire all 3"), however the crackers got there.
   function syncFireAll() { const fire = $('#btnFire'); if (fire && launch.state === 'READY' && playMode === 'ground' && mode === 'play') syncLaunchUi(); }
 
@@ -16900,7 +17845,7 @@
   function fillStreet() {
     if (!megaBurst()) { openPremium(); return; }
     if (launch.state !== 'READY' || mode !== 'play' || playMode !== 'ground' || rush.on || chor.on) return;
-    const mix = FILL_MIX.filter((t) => ITEMS[t] && !itemLocked(t) && !GEM_COST[t]);
+    const mix = FILL_MIX.filter((t) => ITEMS[t] && !itemGems(t));
     if (!mix.length) return;
     const was = settings.item;
     for (let i = 0, n = waitingItems().length; n < burstMax(); i++, n++) { settings.item = mix[i % mix.length]; addSelectedCracker(); }
@@ -16962,7 +17907,7 @@
   // free players move their one cracker to the drop spot. A short tap still works as before.
   // In Sky mode a shell chip dragged onto the ground stands another tube there, for the sparkler to light.
   function startChipDrag(e, chip, id, sky) {
-    if (launch.state !== 'READY' || mode !== 'play' || playMode !== (sky ? 'sky' : 'ground') || rush.on || itemLocked(sky ? shellKey(id) : id) || shotEmpty(sky ? 'sky' : 'ground', id)) return;
+    if (launch.state !== 'READY' || mode !== 'play' || playMode !== (sky ? 'sky' : 'ground') || rush.on || shotEmpty(sky ? 'sky' : 'ground', id)) return;
     const sx = e.clientX, sy = e.clientY, pid = e.pointerId;
     let dragging = false;
     const move = (ev) => {
@@ -17004,8 +17949,8 @@
     window.addEventListener('pointermove', move, { passive: false });
     window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   }
-  // Tap sky: every tap fires a fast shell that bursts where you touched, for a relaxed show. Free for everyone, and on
-  // until the player switches it off (luts:tapsky '0'). A tap spends nothing and uses no shot and no free try, and it
+  // Tap sky: every tap fires a fast shell that bursts where you touched, for a relaxed show. On until the player
+  // switches it off (luts:tapsky '0'); free players have a daily allowance (TAP_FREE, then gems or Premium, see tapFire). A tap spends nothing and uses no shot and no free try, and it
   // earns no launch points (those come from Fire). It does count as a cracker lit, as one from Fire or the sparkler
   // does: toward the day's goal and festival challenge, the First spark badge and the combo. Shells in flight are capped
   // (fewer on the low tier) so a weak phone never floods with particles. Not in a Rush (its own taps) or in Live Sky (a
@@ -17016,9 +17961,32 @@
   // shot, and never opens a shop, whatever is chosen and whatever the balance: the special shells are lit on purpose,
   // with Fire or the sparkler, at their price.
   const tapShell = () => (!premium.active && (PREMIUM_SHELLS.has(settings.shell) || SHELL_GEM_COST[settings.shell]) ? 'random' : settings.shell);
+  // Tap sky's daily allowance (gems or Premium): a free player has TAP_FREE taps a day; after that the gems-or-Premium
+  // sheet offers TAP_MORE more for TAP_GEMS until midnight, or Premium, which has no limit. A tap over the shells cap
+  // fires nothing and counts nothing. luts:taps = { day, used, extra } (this phone only; a new day starts afresh).
+  const TAP_FREE = 30, TAP_MORE = 50, TAP_GEMS = 5, TAPS_KEY = 'luts:taps';
+  let taps = (() => { try { return JSON.parse(localStorage.getItem(TAPS_KEY) || 'null'); } catch (e) { return null; } })();
+  const tapDay = () => { if (!taps || taps.day !== dayKey()) taps = { day: dayKey(), used: 0, extra: 0 }; return taps; };
+  const tapsLeft = () => (premium.active ? Infinity : Math.max(0, TAP_FREE + tapDay().extra - tapDay().used));
+  const saveTaps = () => { try { localStorage.setItem(TAPS_KEY, JSON.stringify(taps)); } catch (e) { /* this visit only */ } };
+  let tapSheetAt = 0;
+  function moreTaps() {
+    if (Date.now() - tapSheetAt < 1500) return; // (a finger still tapping does not stack sheets)
+    tapSheetAt = Date.now();
+    offerUnlock({ cost: TAP_GEMS, item: 'tap_sky', intent: { tapSky: true }, art: 'assets/premium/hero-finale',
+      label: `${TAP_MORE} more sky taps today`,
+      line: 'Tap anywhere in the sky to fire until midnight. Unlimited every day with Premium.',
+      done: () => { if (!premium.active) { tapDay().extra += TAP_MORE; saveTaps(); } toast('Tap anywhere in the sky to fire'); } });
+  }
   function tapFire(x, y) {
     tapAt = performance.now(); // (a tap over the cap fires nothing, but the finger is on the sky all the same: skyBusy)
     if (shells.length >= (Q().maxStars < 300 ? 3 : 6)) return;
+    if (!premium.active) {
+      if (tapsLeft() <= 0) { moreTaps(); return; }
+      tapDay().used++; saveTaps();
+      const left = tapsLeft();
+      if (left === 5) toast(`${left} free sky taps left today`);
+    }
     const pick = tapShell();
     tapSpell++;
     festLaunched([pick]);
@@ -17055,7 +18023,7 @@
     burstAllBtn.classList.toggle('locked', !paid);
     $('#burstAllLabel').textContent = paid && n > 1 ? `Burst all · ${n}` : 'Burst all';
     burstAllBtn.disabled = busy || (paid && n < 2);
-    $('#btnAR').classList.toggle('locked', !premium.active); // AR is Premium
+    $('#btnAR').classList.toggle('locked', !premium.active && !viewPass('ar')); // AR is Premium's, or a day's for gems
     tapSkyBtn.setAttribute('aria-pressed', String(tapSky));
     $('#tapSkyLabel').textContent = tapSky ? 'Tap sky: on' : 'Tap sky';
     tapSkyBtn.hidden = mode !== 'play' || rush.on || playMode !== 'sky';
@@ -17079,13 +18047,11 @@
     // Fireworks Street: Fire lights the crackers you found and put down; with none on the street there is nothing to light.
     if (chor.on && s.id && s.id.startsWith('item:') && !waitingItems().length) { toast('Find a cracker first, then put it down'); return false; }
     // Premium crackers and shells a free player lights here use their free tries (once the launch starts); one with
-    // none left opens the offer instead.
-    const items = s.id && s.id.startsWith('item:') ? (s.multi ? [...new Set(waitingItems().slice(0, burstMax()).map((it) => it.type))] : [s.type])
-      : s.id && s.id.startsWith('shell:') ? [s.id] : [];
-    const out = items.find((t) => onTry(t) && !tryLeft(t));
-    if (out) { offerTry(out); return false; }
-    const cost = gemCost(s);
-    if (cost > gems()) { openGems({ cost, label: s.label, s }); return false; }
+    // none left costs its gems (gemCost), and short of them the gem sheet opens with Premium first.
+    const items = (s.id && s.id.startsWith('item:') ? (s.multi ? [...new Set(waitingItems().slice(0, burstMax()).map((it) => it.type))] : [s.type])
+      : s.id && s.id.startsWith('shell:') ? [s.id] : []).filter(tryFree);
+    const cost = gemCost(s), key = s.id && s.id.startsWith('shell:') ? s.id : s.type;
+    if (cost > gems()) { openGems({ cost, label: s.label, s, intent: !s.multi && onTry(key) ? { sivakasi: key } : undefined }); return false; }
     // One shot for each cracker this launch lights (a Burst all takes what is left of each).
     const shot = s.writing ? [] : s.multi ? waitingItems().slice(0, burstMax()).map((it) => ['ground', it.type]) : s.id && s.id.startsWith('shell:') ? [['sky', s.id.slice(6)]] : s.id && s.id.startsWith('item:') ? [['ground', s.type]] : [];
     if (!s.multi && shot.length && !useShot(...shot[0])) return false;
@@ -17103,16 +18069,15 @@
     b.dataset.sprite = itemIcon(id); // the drawn cracker, also used while dragging it onto the street
     realGroundArt(b, id, () => b.dataset.sprite);
     b.lastChild.textContent = ITEMS[id].label;
-    b.title = PREMIUM_ITEMS.has(id) ? `${ITEMS[id].label} · Premium` : GEM_COST[id] ? `${ITEMS[id].label} · ${GEM_COST[id]} gems` : `${ITEMS[id].label} · free`;
+    b.title = PREMIUM_ITEMS.has(id) ? `${ITEMS[id].label} · ${itemGems(id)} gems or Premium` : GEM_COST[id] ? `${ITEMS[id].label} · ${GEM_COST[id]} gems` : `${ITEMS[id].label} · free`;
     b.classList.toggle('premium-item', PREMIUM_ITEMS.has(id)); // a crown for free players (style.css)
-    gemBadge(b, GEM_COST[id]);
+    gemBadge(b, itemGems(id));
     if (PREMIUM_ITEMS.has(id)) { const e = document.createElement('em'); e.className = 'chip-try'; e.textContent = 'Free try'; b.append(e); }
     if ((id === 'hazaar' && dayKey() <= '2026-11-15') || (id === 'luckystar' && dayKey() <= '2026-11-22')) { const e = document.createElement('em'); e.className = 'chip-new'; e.textContent = 'New'; b.append(e); }
     b.addEventListener('pointerdown', (e) => startChipDrag(e, b, id));
     b.addEventListener('click', () => {
       if (b.dataset.dragged) { delete b.dataset.dragged; return; } // a drag already placed it
       if (launch.state !== 'READY') return;
-      if (itemLocked(id)) { offerTry(id); return; }
       if (shotEmpty('ground', id)) { shotsOut(); return; }
       pickItem(id);
     });
@@ -17137,21 +18102,32 @@
     for (const e of shellList.querySelectorAll('.chip-try')) e.hidden = !tryLeft(shellKey(e.parentElement.dataset.shell));
   }
   syncTries();
-  // A Premium cracker with no free light left: offer gem packs or Premium.
-  let tryFor = null;
-  function offerTry(type) {
-    tryFor = type;
-    $('#tryLine').textContent = `You have used the free ${crackerName(type)} try. Buy gems for special launches or unlock every cracker with Premium.`;
-    const art = type.startsWith('shell:') ? 'assets/premium/hero-finale' : 'assets/premium/hero-hazaar';
+  // ---------- Gems or Premium: one sheet for what a free player opens once with gems ----------
+  // A puzzle chapter for good, a past day's puzzle, 3D or AR for the day: "Use 💎 N" or "Free with Premium". Short of
+  // gems, the gem sheet opens instead, with Premium first and the packs below; once a pack covers it, this sheet comes
+  // back (gems are never spent without a tap). Premium: it simply opens.
+  // o = { cost, label (the title), line, item (analytics), intent (the Premium page's), art, done() }
+  let unlockFor = null;
+  function offerUnlock(o) {
+    if (premium.active) { o.done(); return; }
+    if (gems() < o.cost) { openGems({ cost: o.cost, label: o.label, unlock: o, intent: o.intent }); return; }
+    unlockFor = o;
+    $('#tryTitle').textContent = o.label;
+    $('#tryLine').textContent = o.line || '';
+    const art = o.art || 'assets/premium/hero-finale';
     $('#tryModal .try-art source').srcset = `${art}.webp`; $('#tryModal .try-art img').src = `${art}.webp`;
+    $('#tryGemsLabel').textContent = `Use 💎 ${fmtGems(o.cost)}`;
     openSheet($('#tryModal'));
   }
   $('#btnTryGems').addEventListener('click', () => {
-    const type = tryFor, shell = type && type.startsWith('shell:') ? type.slice(6) : '';
+    const o = unlockFor;
     closeSheet($('#tryModal'));
-    openGems({ cost: GEM_COST[type] || SHELL_GEM_COST[shell] || 10, label: crackerName(type) });
+    if (!o) return;
+    unlockFor = null;
+    if (!spendGems(o.cost, o.item || 'unlock')) { openGems({ cost: o.cost, label: o.label, unlock: o, intent: o.intent }); return; }
+    o.done();
   });
-  $('#btnTryPremium').addEventListener('click', () => { closeSheet($('#tryModal')); openPremium({ sivakasi: tryFor }); });
+  $('#btnTryPremium').addEventListener('click', () => { const o = unlockFor; unlockFor = null; closeSheet($('#tryModal')); openPremium((o && o.intent) || {}); });
   $('#tryBack').addEventListener('click', () => closeSheet($('#tryModal')));
   $('#btnClearStreet').addEventListener('click', () => { clearStreet(); clearWriting(); });
   // A Sivakasi cracker set down: how to light it (a TV's remote has Fire, not the sparkler).
@@ -17175,6 +18151,7 @@
   const RACK_ORDER = { sky: DOCK_ORDER, ground: ITEM_ORDER };
   // A new player's bar: crackers that are free to light, every one, so nothing in the first bar asks for gems.
   const RACK_STARTER = { sky: ['random', 'peony', 'chrysanthemum', 'ring', 'strobe'], ground: ['flowerpot', 'anar', 'notes', 'pencil', 'bijili', 'kuruvi'] };
+  const RACK_SHOWCASE = ['hazaar', 'sevenshot']; // the Premium crackers a free player's Ground bar ends with (showcase)
   const SIDES = ['sky', 'ground'];
   rack = (() => {
     let r = null;
@@ -17201,13 +18178,32 @@
       }
     }
     if (!kept || !premium.active) r.topped = true;
+    // Once (showcase), for a free player with an 8-slot bar: the Ground bar's last slots hold two Premium crackers (each
+    // with its free try), so what Premium lights is always in sight (the owner, 9 Dec 2026: "the last 2 to 3 ... should
+    // be the premium or gems crackers"). Only up to two that aren't free already; on a full bar the last free ones rest
+    // past the 8th slot, still loaded, as Premium's do when it lapses. A player who takes them out keeps them out.
+    if (!r.classic && !r.showcase && !premium.active) {
+      const paid = (id) => PREMIUM_ITEMS.has(id) || !!GEM_COST[id];
+      const head = r.ground.slice(0, MAX_SLOTS), need = Math.max(0, 2 - head.filter(paid).length);
+      const add = RACK_SHOWCASE.filter((id) => !head.includes(id)).slice(0, need);
+      const rest = [];
+      for (let over = head.length + add.length - MAX_SLOTS; over > 0; over--) { const i = head.map(paid).lastIndexOf(false); if (i < 0) break; rest.unshift(...head.splice(i, 1)); }
+      r.ground = [...head, ...add, ...rest, ...r.ground.slice(MAX_SLOTS).filter((id) => !add.includes(id))];
+      r.showcase = true;
+    }
     return r;
   })();
   // (full: the lists aren't kept, so a build's new crackers join a whole bar.)
   const saveRack = () => { try { localStorage.setItem(RACK_KEY, JSON.stringify(rack.full ? { classic: true, full: true, topped: true, bought: rack.bought, crowned: rack.crowned } : rack)); } catch (e) { /* storage unavailable */ } };
   saveRack(); // written now, so the next launch knows this player's rack from one from before the loader
   const rackOpen = (side) => (rack.classic || premium.active ? Infinity : MAX_SLOTS);
-  const rackShown = (side) => rack[side].slice(0, rackOpen(side));
+  // A free player's bar: the free crackers first, then the gem ones, then Premium's at the end (the order loaded, within
+  // each). Premium's bar is as loaded.
+  const rackRank = (side, id) => ((side === 'sky' ? PREMIUM_SHELLS : PREMIUM_ITEMS).has(id) ? 2 : (side === 'sky' ? SHELL_GEM_COST : GEM_COST)[id] ? 1 : 0);
+  const rackShown = (side) => {
+    const l = rack[side].slice(0, rackOpen(side));
+    return premium.active ? l : l.map((id, i) => [id, i]).sort((a, b) => rackRank(side, a[0]) - rackRank(side, b[0]) || a[1] - b[1]).map((x) => x[0]);
+  };
   const barShells = () => rackShown('sky');
   const rackActive = (side) => (side === 'sky' ? settings.shell : settings.item);
   const rackList = (side) => (side === 'sky' ? shellList : groundList);
@@ -17298,14 +18294,19 @@
   }
   let shotsOutAt = 0;
   function shotsOut() { if (Date.now() - shotsOutAt > 2500) { shotsOutAt = Date.now(); toast('Reloading. Tap the reload button to fill every cracker now'); } }
+  // A ground cracker standing on the street, not lit yet, is shown as a shot already taken, so the count drops the moment
+  // it is put down (the owner, 9 Dec 2026: tapping a flower pot didn't change the count until it was lit) and comes back
+  // if it is taken away unlit. The shot itself is still taken as it is lit (useShot), so nothing is counted twice.
+  const shotsWaiting = (side, id) => (side === 'ground' && shotCounted(side, id) && launch.state === 'READY'
+    ? groundItems.reduce((n, it) => n + (it.type === id && !it.armed && !it.done && !it.shellId && it.skyFuse == null ? 1 : 0), 0) : 0);
   function syncShots() {
     let spent = false;
     for (const side of SIDES) {
       for (const e of rackList(side).querySelectorAll('.chip-shots')) {
-        const chip = e.parentElement, left = SHOTS_FULL - (shotsUsed[side][chip.dataset.shell || chip.dataset.item] || 0);
-        if (left < SHOTS_FULL) spent = true;
+        const chip = e.parentElement, id = chip.dataset.shell || chip.dataset.item, used = shotsUsed[side][id] || 0, left = Math.max(0, SHOTS_FULL - used - shotsWaiting(side, id));
+        if (used > 0) spent = true; // (the reload button: only once a shot has been lit)
         e.textContent = left; e.setAttribute('aria-label', `${left} shots left`);
-        chip.classList.toggle('shots-empty', left <= 0);
+        chip.classList.toggle('shots-empty', used >= SHOTS_FULL); // (refilling: only once every shot has been lit)
       }
     }
     document.body.classList.toggle('shots-spent', spent);
@@ -17331,7 +18332,7 @@
     img.addEventListener('error', () => { img.src = drawn(); }, { once: true });
     img.src = chip.querySelector('img').src || drawn();
   };
-  let loadBack = false; // the screen waits under the free-try sheet it opened
+  let loadBack = false; // the screen waits under a sheet it opened
   let loadPicked = {}; // the last cracker loaded on this visit, by bar (it's the one chosen on the way out)
   let loadDropped = new Set();
   function openLoader(side) {
@@ -17379,10 +18380,11 @@
       const side = sec.dataset.side, loaded = new Set(rackShown(side));
       for (const b of sec.querySelectorAll('.load-tile')) {
         const id = b.dataset.id, on = loaded.has(id), tier = b.dataset.tier, key = rackTryKey(side, id), tag = b.lastChild;
-        const locked = tier === 'premium' && itemLocked(key);
-        b.classList.toggle('on', on); b.classList.toggle('locked', locked); b.setAttribute('aria-pressed', String(on));
+        b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
         tag.className = `load-tag ${tier}`;
-        tag.textContent = prem ? '' : tier === 'gems' ? `💎${(side === 'sky' ? SHELL_GEM_COST : GEM_COST)[id]}` : tier === 'premium' ? (locked ? '🔒' : 'Free try') : 'Free';
+        // A Premium one: its free try while it has one, then its gems a launch or Premium.
+        tag.textContent = prem ? '' : tier === 'gems' ? `💎${(side === 'sky' ? SHELL_GEM_COST : GEM_COST)[id]}`
+          : tier === 'premium' ? (tryLeft(key) ? 'Free try' : `💎${side === 'sky' ? shellGems(id) : itemGems(id)} · 👑`) : 'Free';
       }
     }
     const tray = $('#loadTray'), scrolled = [...tray.querySelectorAll('.load-slots')].map((s) => s.scrollLeft);
@@ -17434,8 +18436,6 @@
   }
   function tapTile(side, id) {
     if (rackShown(side).includes(id)) { dropCracker(side, id); return; }
-    const key = rackTryKey(side, id);
-    if (rackTier(side, id) === 'premium' && itemLocked(key)) { loadBack = true; offerTry(key); return; }
     if (rackShown(side).length >= rackOpen(side)) { showOffer(side); return; }
     insertCracker(side, id);
     saveRack(); syncBar(); showOffer(); paintLoader();
@@ -17482,6 +18482,7 @@
     }
   }
   syncBar();
+  queueBurstSync.shots = true; // (the counts exist now: queueBurstSync keeps them up to date at once)
 
 
   // ---------- Sparkler writing ----------
@@ -18303,12 +19304,25 @@
       $('#btnArSafe').focus();
     });
   }
+  // 3D or AR until midnight for VIEW_GEMS: the gems-or-Premium sheet, then done() once it is open.
+  function buyView(k, done) {
+    const ar = k === 'ar';
+    offerUnlock({ cost: VIEW_GEMS, item: `view_${k}`, intent: ar ? { ar: true } : { view3d: true }, art: 'assets/premium/hero-finale',
+      label: ar ? 'AR fireworks for today' : '3D landmarks for today',
+      line: ar ? 'Light crackers on your own floor and sky until midnight. Free every day with Premium.' : 'Look around India’s landmarks in 3D until midnight. Free every day with Premium.',
+      done: () => {
+        viewDays[k] = viewDay();
+        try { localStorage.setItem(VIEWS_KEY, JSON.stringify(viewDays)); } catch (e) { /* storage unavailable: this visit only */ }
+        syncBurstAll();
+        done();
+      } });
+  }
   const toggleAR = () => {
     if (launch.state !== 'READY') return;
     Sound.resume();
     if (roomAr) return stopRoomAr();
     if (arOn) return stopAR();
-    if (!premium.active) { openPremium({ ar: true }); return; } // AR is Premium
+    if (!premium.active && !viewPass('ar')) { buyView('ar', toggleAR); return; } // AR is Premium's, or 💎20 for the day
     // With ARCore the crackers stand on the real floor (room AR); without it the camera AR opens instead, where they stay
     // put as you turn the phone.
     arSafety().then((ok) => {
@@ -19009,6 +20023,9 @@
       wishFree: PW.FREE_A_DAY || 0, wishMax: PW.PREMIUM_A_DAY || 0, slots: SG.MAX_SLOTS || 0, freeSlots: SG.FREE_SLOTS || 0,
       mega: MEGA, burstFree: BURST_FREE, burstLow: BURST_LOW, rack: MAX_SLOTS, reasons: PAGES_MAX, reasonsFree: PAGES_FREE,
       graceFree: GRACE_FREE, gracePremium: GRACE_PREMIUM,
+      // What a free player pays in gems for what Premium makes free (the puzzles' own prices, from their facts).
+      premiumGemsMin: Math.min(...Object.values(PREMIUM_GEMS)), premiumGemsMax: Math.max(...Object.values(PREMIUM_GEMS)), premiumShellGems: PREMIUM_SHELL_GEMS,
+      chapterGems: dp.chapterGems || 0, dayGems: dp.dayGems || 0, viewGems: VIEW_GEMS,
     };
   }
   // A sentence with a number in it: translated first, then the number written the player's way (numFmt), so the
@@ -19042,6 +20059,7 @@
       : intent.clean ? ['Clean photos and videos', 'Premium saves your photos, videos, cards and wallpapers without our mark, and every cracker is free.']
       : (intent.diwali || (intent.moment && festToday())) && festSeason().id === 'holiday' ? ['Celebrate the holidays with Premium', say('Every cracker free, every Live Sky show and {0} levels in each puzzle game, all through the holidays.', F.levels)]
       : intent.diwali || (intent.moment && festToday()) ? ['Celebrate with Premium', say('Every cracker free and {0} levels in each puzzle game, all through the festival.', F.levels)]
+      : intent.liveTap ? ['Enjoy unlimited fireworks', 'Buy Premium to fire as many of your own fireworks as you like in every Live Sky show, with every cracker free.']
       : intent.live ? ['Every light show, all night', say('All {0} Live Sky shows with no time limit, {1} star-mine crackers free, and no mark on wallpapers.', F.shows, F.liveCrackers)]
       : intent.wishes ? ['Light up more names tonight', say(wishesIndia() ? 'Publish up to {0} wishes a day in Wishes of India, with every cracker free.' : 'Publish up to {0} wishes a day in Wishes of the World, with every cracker free.', F.wishMax)]
       : intent.moment ? ['Loved that show?', 'Premium makes every cracker free and opens every puzzle level with unlimited hints.']
@@ -19152,14 +20170,17 @@
     // (Every number here is read from premiumFacts, and the Premium sky shells are named from their own list.)
     const F = premiumFacts(), shellNames = [...PREMIUM_SHELLS].map((id) => inLang(shellLabel(id))).join(', ');
     const rows = [
-      { id: 'premium5', ico: '🧨', b: say('{0} Premium crackers', F.premiumItems), s: 'The thousand-cracker Hazaar ladi, saravedi, seven shot, double shot and Lakshmi vedi. One free try each.' },
-      { id: 'premiumSky', ico: '🦚', b: say('{0} Premium sky shells', F.premiumShells), s: `${shellNames} · ${inLang('1 free try each')}` },
+      // What Premium adds over gems: everything a free player buys with gems is free, then no mark and the unlimited perks.
+      { id: 'nogems', ico: '👑', b: 'Everything free, no gems', s: say('Every chapter ({0} each without Premium), every past daily ({1} each), and 3D and AR ({2} a day each).', gem(F.chapterGems), gem(F.dayGems), gem(F.viewGems)) },
+      { id: 'premium5', ico: '🧨', b: say('{0} Premium crackers', F.premiumItems), s: say('The thousand-cracker Hazaar ladi, saravedi, seven shot, double shot and Lakshmi vedi. One free try each, then {0} to {1} a launch.', gem(F.premiumGemsMin), gem(F.premiumGemsMax)) },
+      { id: 'premiumSky', ico: '🦚', b: say('{0} Premium sky shells', F.premiumShells), s: `${shellNames} · ${say('1 free try each, then {0} a launch', gem(F.premiumShellGems))}` },
       { id: 'crackers', ico: '🎆', b: 'Every cracker, free, every night', s: `Grand finales, wedding cakes, sutli bombs and more. One of each costs ${gem(sum)} without Premium.` },
       { id: 'live', ico: '📺', b: say('All {0} light shows, all night', F.shows), s: say('All {0} shows with no time limit: leave it on the TV all night.', F.shows) },
       { id: 'starmine', ico: '🎇', b: say('{0} star-mine crackers', F.liveCrackers), s: 'Star mine, Niagara, Rainbow comb, Petal storm and every Live Sky set piece, yours to fire for free.' },
       { id: 'clean', ico: '✨', b: 'No mark, anywhere', s: 'Your photos, videos, Live Sky and live wallpapers stay clean, without our mark.' },
       { id: 'levels', ico: '🧩', b: say('{0} levels each, all open', F.levels), s: say('Diya Path and Rocket Rush: {0} more levels each, every chapter now, and unlimited hints ({1} each without Premium).', F.moreLevels, gem(PUZZLE_HINT_GEMS)) },
       { id: 'worlds', ico: '🏛️', b: 'India in 3D, and in your room', s: say(tv ? 'All {0} landmarks in 3D.' : 'All {0} landmarks in 3D, and AR fireworks.', F.landmarks3d) },
+      { id: 'unlimited', ico: '♾️', b: 'Only with Premium: no limits', s: say('Up to {0} reasons on a card, {1} crackers at once with Fill street, and streaks that forgive a missed day twice a week.', F.reasons, F.mega) },
       { id: 'wishes', ico: '🎆', b: say('{0} Public Wishes a day', F.wishMax), s: say(wishesIndia() ? 'Wishes of India writes your loved ones’ names over the whole country: {0} a day free, up to {1} with Premium.' : 'Wishes of the World writes your loved ones’ names in the sky for players everywhere: {0} a day free, up to {1} with Premium.', F.wishFree, F.wishMax) },
       { id: 'spirals', ico: '🌀', b: 'Magic Spirals, every gear and pen', s: say('Every ring, bar and big rolling gear, the rainbow pen and {0} signature slots. Without Premium they cost gems.', F.slots) },
       { id: 'streak', ico: '🔥', b: 'A safer streak', s: 'Miss a day twice a week and keep your streak and its bigger gifts.' },
@@ -19181,6 +20202,11 @@
     // The total: in gems always; in rupees only from real store prices (the cheapest per gem), never the web's guesses.
     const packs = !web && gemStore.packs.filter((k) => k.gems > 0 && k.price && k.id !== PASS.id); // (the Pass carries 1 gem to be credited: not a price per gem)
     const per = packs && packs.length ? packs.map((k) => [moneyOf(k.price), k.gems]).filter(([m]) => m).map(([m, g]) => ({ rate: m.n / g, sym: m.sym })).sort((a, b) => a.rate - b.rate)[0] : null;
+    // One honest comparison, only when it is true at the store's own prices: a month of Premium against the smallest pack.
+    const pouch = !web && gemStore.packs.find((k) => k.id === 'gems_pouch'), monthly = premium.plans.find((x) => x.kind === 'monthly');
+    const pm = pouch && moneyOf(pouch.price), mm = monthly && moneyOf(monthly.price);
+    $('#premiumVsGems').hidden = !(pm && mm && pm.sym === mm.sym && mm.n < pm.n);
+    $('#premiumVsGems').textContent = 'Premium costs less than one gem pack a month.';
     $('#premiumTotal').textContent = per
       ? `A grand finale and a wedding cake every evening for a month: ${gem(month)} (about ${per.sym}${numFmt(Math.round(per.rate * month))} at gem-pack prices). With Premium they’re free, with everything above.`
       : `A grand finale and a wedding cake every evening for a month: ${gem(month)}. With Premium they’re free, with everything above.`;
@@ -19206,15 +20232,17 @@
   // [what, free, Premium, glance, phones only, the row's id in the full table]
   function vsRows() {
     const F = premiumFacts(), tv = document.documentElement.classList.contains('tv');
+    const gem = (n) => `💎\u2060${numFmt(n)}`; // (as renderValue writes a gem price)
     return [
-      ['Hazaar ladi, saravedi, seven shot and more', '1 free try each', 'Any time', true],
-      [say('{0} Premium sky shells', F.premiumShells), '1 free try each', 'Any time'],
+      ['Hazaar ladi, saravedi, seven shot and more', '1 free try each, then gems', 'Any time', true],
+      [say('{0} Premium sky shells', F.premiumShells), '1 free try each, then gems', 'Any time'],
       ['Big crackers: finale, cake, sutli bomb…', 'Cost gems', 'All free', true],
       ['Ground crackers at once, and Fill street', say('{0} ({1} on smaller phones)', F.burstFree, F.burstLow), say('Up to {0}, one tap', F.mega), true],
       ['Diya Path & Rocket Rush levels, each', `${numFmt(F.freeLevels)} / ${numFmt(F.levels)}`, say('All {0} puzzle levels', F.levels), true],
       ['Puzzle chapters', 'Open with stars', 'All open now'],
+      ['Premium puzzle chapters', say('{0} each, for good', gem(F.chapterGems)), 'Free'],
       ['Puzzle hints', say('{0} a day', F.hints), 'Unlimited', true],
-      ['Past daily puzzles', 'Today’s', say('Last {0} days', F.archive)],
+      ['Past daily puzzles', say('Today’s, or {0} a past day', gem(F.dayGems)), say('Last {0} days', F.archive)],
       [abroad() ? 'Golden lamps & royal boards' : 'Golden diyas & royal boards', 'Classic', 'All styles', false, false, 'premiumStylesRow'],
       ['Your photos, videos, Live Sky and wallpapers', 'With our mark', 'Clean, no mark', true],
       // Light shows: Tonight's show from Home plays to its end every day; the list keeps a few shows open always (the
@@ -19226,8 +20254,8 @@
       [say('Star mine, Niagara and {0} more Live Sky crackers', F.liveCrackers - 2), say('{0} gems a launch', F.liveCrackerGems), 'All free'],
       [say('Magic Spirals: every gear, pen and {0} signature slots', F.slots), '1 slot, more with gems', 'All', true],
       ['Streaks forgive a missed day', 'Once a week', 'Twice a week'],
-      [say('{0} landmarks in 3D, look around', F.landmarks3d), '2D', '2D & 3D', true],
-      ['AR fireworks and sparkler in your room', '–', '✓', true, true],
+      [say('{0} landmarks in 3D, look around', F.landmarks3d), say('2D, or 3D for {0} a day', gem(F.viewGems)), '2D & 3D', true],
+      ['AR fireworks and sparkler in your room', say('{0} a day', gem(F.viewGems)), '✓', true, true],
       // What both have, the free game's own: a tap in the sky fires, every slot of the cracker bar, cards and reminders.
       [say('Tap the sky to fire, all {0} cracker slots', F.rack), '✓', '✓', true],
       ['Cards with a name in fireworks, Send and reminders', '✓', '✓', true, true], // (a TV sends no card and writes no sparkler)
@@ -19282,7 +20310,7 @@
   // of the last), never over a sheet, a Live Sky show (Tonight's show too: its end card's quiet line is its offer), a
   // recording, a share or a card being played, and never while Home is showing. A tap always opens the page.
   const PAUTO_KEY = 'luts:pauto';
-  const puzzleUp = () => ['diya-open', 'rr-open', 'gears-open', 'pl-open'].some((c) => document.body.classList.contains(c)); // a puzzle covers Home
+  const puzzleUp = () => ['diya-open', 'rr-open', 'gears-open', 'pl-open', 'gg-open'].some((c) => document.body.classList.contains(c)); // a puzzle covers Home
   const homeShowing = () => mode === 'intro' && !puzzleUp();
   const shareUp = () => sending || !$('#shareApps').hidden || !$('#shareBar').hidden; // the app's share row or bar, or the phone's sheet
   function autoPremiumOk() {
@@ -19398,6 +20426,7 @@
     premiumPictures(false);
     premium.intent = null;
     track.back();
+    liveTapResume();
     if (premiumReturnFocus && premiumReturnFocus.focus) premiumReturnFocus.focus({ preventScroll: true });
   }
   function celebrate() {
@@ -19421,18 +20450,10 @@
     document.body.classList.toggle('premium', premium.active);
     syncBar();
     renderGemSheet();
-    if (!premium.active && itemLocked(settings.item)) { // lapsed: the Sivakasi Premium crackers leave the street
-      settings.item = 'flowerpot'; saveSettings(); syncModeUi();
-      for (let i = groundItems.length - 1; i >= 0; i--) if (!groundItems[i].armed && !groundItems[i].shellId && itemLocked(groundItems[i].type)) groundItems.splice(i, 1);
-    }
-    if (!premium.active) { // and the Premium sky shells: their unlit tubes go, and the chosen one becomes Random
-      for (let i = groundItems.length - 1; i >= 0; i--) { const t = groundItems[i]; if (t.shellId && t.skyFuse == null && !t.done && itemLocked(shellKey(t.shellId))) groundItems.splice(i, 1); }
-      if (itemLocked(shellKey(settings.shell))) { settings.shell = 'random'; saveSettings(); syncSettingsUi(); syncLaunchUi(); }
-      if (playMode === 'sky' && !groundItems.some((t) => t.launcher)) placeSkyLauncher();
-    }
+    // (Lapsed: the Premium crackers and shells stay where they are; they cost their gems a launch again.)
     if (premium.intent && premium.intent.view3d && premium.active) { settings.scene3d = true; saveSettings(); } // bought for 3D: show it
     if (typeof syncViewToggle === 'function') { syncViewToggle(); syncWorld3d(); }
-    $('#btnAR').classList.toggle('locked', !premium.active);
+    $('#btnAR').classList.toggle('locked', !premium.active && !viewPass('ar'));
     if (premium.active) {
       const it = premium.intent;
       if (it && it.world) selectWorld(it.world, { silent: true }); // the welcome message speaks for it
@@ -19450,7 +20471,7 @@
     const was = premium.active;
     premium.status = s.status || 'ready';
     premium.manageUrl = s.manageUrl || null;
-    if (Array.isArray(s.plans) && s.plans.length) premium.plans = s.plans;
+    if (Array.isArray(s.plans) && s.plans.length) { premium.plans = s.plans; if (!$('#gemModal').hidden) renderGemSheet(); } // the monthly price on the gem sheet's Premium line
     if (s.known) {
       crackerEntitled = !!(nativeApp && nativeApp.lastPremium === s && s.active);
       premium.active = !!s.active || reviewerAccess || passActive();
@@ -20650,7 +21671,6 @@
       if (waitingItems().length >= burstMax()) { burstFull(); return; }
       if (longWaiting(settings.item)) { toast('One long cracker at a time. Light it first'); return; }
     } else clearStreet(); // free players move their one cracker
-    if (itemLocked(settings.item)) { offerTry(settings.item); return; }
     placeItem(settings.item, x, y);
     syncLaunchUi();
   }
@@ -20663,13 +21683,17 @@
     // A night-sky world is flat only: 2D shows as chosen and 3D can't be picked (the choice is kept for the landmarks).
     viewToggle.querySelectorAll('[data-view]').forEach((b) => {
       b.setAttribute('aria-pressed', String((b.dataset.view === '3d') === (on && !flat)));
-      if (b.dataset.view === '3d') { b.disabled = flat; b.title = flat ? 'This world is 2D only' : ''; b.classList.toggle('premium-lock', !has3d()); }
+      if (b.dataset.view === '3d') { b.disabled = flat; b.title = flat ? 'This world is 2D only' : has3d() ? '' : `3D: ${VIEW_GEMS} gems for today, or Premium`; b.classList.toggle('premium-lock', !has3d()); }
     });
     document.body.classList.toggle('bg-3d', on);
   }
   viewToggle.addEventListener('click', (e) => {
     const b = e.target.closest('[data-view]');
-    if (b && b.dataset.view === '3d' && !has3d()) { openPremium({ view3d: true }); return; } // 3D is Premium
+    if (b && b.dataset.view === '3d' && !has3d()) { // 3D is Premium's, or 💎20 for the day
+      if (launch.state !== 'READY' || !model3d()) return;
+      buyView('3d', () => { settings.scene3d = true; w3dFailed = false; w3dLosses = []; saveSettings(); syncViewToggle(); syncWorld3d(); });
+      return;
+    }
     if (!b || launch.state !== 'READY' || !model3d() || (b.dataset.view === '3d') === (settings.scene3d && !w3dFailed)) return;
     settings.scene3d = b.dataset.view === '3d';
     if (settings.scene3d) { w3dFailed = false; w3dLosses = []; } // asked for again: another try
@@ -20743,7 +21767,7 @@
     get on() { return rush.on && rush.kind === 'duel'; },
     // A shell bursting at a point given in fractions of the screen, so a friend's phone replays the same show.
     fire(type, fx, fy) { launchShell({ x: fx * W, y: fy * H, type: TYPES[type] ? type : 'peony', user: true, exact: true, fast: 1.7, tap: true }); },
-    shells: () => DOCK_ORDER.filter((id) => id !== 'random' && TYPES[id]).map((id) => ({ id, label: shellLabel(id), icon: TYPES[id].icon || '🎆', art: CRACKER_ART[id] || '', gems: SHELL_GEM_COST[id] || 0, premium: PREMIUM_SHELLS.has(id) })),
+    shells: () => DOCK_ORDER.filter((id) => id !== 'random' && TYPES[id]).map((id) => ({ id, label: shellLabel(id), icon: TYPES[id].icon || '🎆', art: CRACKER_ART[id] || '', gems: shellGems(id), premium: PREMIUM_SHELLS.has(id) })), // (a Premium shell's gems a launch, after its free try)
     premium: () => premium.active,
     gems: () => gems(), spend: (n) => spendGems(n, 'duel'), openGems: (cost, label) => openGems({ cost, label }), openPremium: () => openPremium('duel'),
     worlds: () => RUSH_WORLDS.map((id) => ({ id, name: placeName(id) })),
@@ -21011,6 +22035,10 @@
     gems, addGems, toast, buzz, dayKey,
     // The app's mark on a picture made elsewhere (Sky Gears' saved image); Premium pictures carry none.
     brandMark: (g, k) => drawBrandMark(g, k),
+    // A video made elsewhere (Diya Path's clip) is clean, with no mark or closing card, for Premium or with Sign videos off.
+    videoClean: () => !!premium.active || !settings.signVideos,
+    // The closing card (make your own, the app, Free on Google Play and its link) on such a video at fade a (0-1).
+    endCard: (g, w, h, a) => drawEndCard(g, w, h, a),
     // ----- Sky Gears (sky-gears.js) -----
     // Launch: the drawing's points (see drawingBurst) go up as one rocket from the bottom and burst in its shape in the
     // middle of the sky. The sky behind the puzzle screens runs for the length returned (seconds); endSky() stops it early.
@@ -21048,6 +22076,12 @@
     // Puzzle hints past the free ones are paid in gems; short of gems, the shop opens.
     hintCost: () => PUZZLE_HINT_GEMS,
     buyHint() { if (spendGems(PUZZLE_HINT_GEMS, 'puzzle_hint')) return true; openGems({ cost: PUZZLE_HINT_GEMS, label: 'Hint' }); return false; },
+    // Something a puzzle opens for good with gems (a chapter, a past day): the gems-or-Premium sheet; done() once it is
+    // paid (or straight away with Premium). o = { cost, label, line, item, intent }.
+    unlock: (o) => offerUnlock(o),
+    // Tap sky's daily allowance, for the tests: taps left today (Infinity with Premium), and one tap at a point.
+    taps: () => ({ left: tapsLeft(), free: TAP_FREE, more: TAP_MORE, gems: TAP_GEMS }),
+    tapSky: (x, y) => tapFire(x, y),
     // A finished daily puzzle's score for its category leaderboard ("diya" or "rocket"); everyone plays the same puzzle,
     // so Play's daily, weekly and all-time lists rank today's, this week's and the best daily ever. (Pass the Light's
     // doors have no Play Games board yet, so "light" posts nothing until one is set up in GameAchievements.LEADERBOARDS.)

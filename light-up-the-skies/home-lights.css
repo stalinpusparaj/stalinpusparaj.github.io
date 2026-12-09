@@ -66,7 +66,7 @@ html:not(.tv) #intro.home-lights .hl-grid > .hl-wide { grid-column: 1 / -1; }
 html:not(.tv) #intro.home-lights .hl-grid > .hl-tile.hl-pink { --c1: #ff4fa8; --c2: #6ff0ff; } html:not(.tv) #intro.home-lights .hl-grid > .hl-tile.hl-cyan { --c1: #6ff0ff; --c2: #ffd27a; } html:not(.tv) #intro.home-lights .hl-grid > .hl-tile.hl-green { --c1: #7dff9a; --c2: #ff7ad9; }
 /* the picture: the tile's own art where it has a picture of its own, else the one home-lights.js gives it */
 .hl-pic { position: relative; display: block; width: 100%; height: 104px; border-radius: 12px; background: #0d0f30 center / cover no-repeat; overflow: hidden; }
-.hl-wide .hl-pic { height: 132px; }
+.hl-wide .hl-pic, .hl-hero .hl-pic { height: 132px; }
 .hl-pic .hl-over { position: absolute; left: 50%; bottom: 4px; width: 120px; transform: translateX(-50%); filter: drop-shadow(0 0 12px rgba(255, 190, 90, .7)); }
 .hl-pic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .2) 45%, transparent 60%); transform: translateX(-120%); animation: hl-sweep 6s ease-in-out infinite paused; }
 .hl-tile.hl-run .hl-pic::after { animation-play-state: running; }

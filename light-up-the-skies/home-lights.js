@@ -19,17 +19,19 @@
     const litKey = 'luts:home-lit';
     let drawn = ''; // (what the guide and the chips last said)
 
-    // The shows and games, in this order; four of them span the grid's width. A picture for each that has none of its
-    // own (Tonight's show, the story and Magic Spirals keep theirs: the landmark, the chapter, the drawn spiral).
+    // The shows and games, in this order. Start the show and Pass the Light open it side by side, a row of their own
+    // with taller pictures (hero); two more span the grid's width (wide). A picture for each that has none of its own
+    // (Tonight's show, the story and Magic Spirals keep theirs: the landmark, the chapter, the drawn spiral).
     const TILES = [
-      ['btnStart', 'assets/menu/thumb-show.webp', 'wide'],
+      ['btnStart', 'assets/menu/thumb-show.webp', 'hero'],
+      ['btnPassLight', 'assets/pass-light/bg-tall.webp', 'hero', 'assets/pass-light/b-teahouse.webp'],
       ['btnIntroCard', 'assets/menu/thumb-card.webp'],
       ['btnSparkName', 'assets/menu/tab-spark.webp'],
       ['homeWatch'],
       ['btnLiveSky', 'assets/menu/thumb-livesky.webp'],
-      ['btnPassLight', 'assets/pass-light/bg-tall.webp', 'wide', 'assets/pass-light/b-teahouse.webp'],
       ['btnDuel', 'assets/menu/badges/rival.webp'],
       ['btnRush', 'assets/menu/badges/rush.webp'],
+      ['btnGiftGlow', 'assets/menu/thumb-giftglow.webp'],
       ['btnChor', 'assets/menu/thumb-street.webp'],
       ['btnHeist', 'assets/menu/thumb-street.webp'],
       ['btnMela', 'assets/chor/thumb/chor-thanjavur.webp', 'wide'],
@@ -155,7 +157,8 @@
       if (!el) return;
       el.classList.add('hl-tile', `hl-${COLOURS[i % 4]}`);
       el.classList.remove('wide');
-      if (wide) el.classList.add('hl-wide');
+      if (wide === 'wide') el.classList.add('hl-wide');
+      if (wide === 'hero') el.classList.add('hl-hero');
       if (pic) {
         const p = make('span', 'hl-pic'); p.setAttribute('aria-hidden', 'true');
         p.style.backgroundImage = `url("${pic}")`;

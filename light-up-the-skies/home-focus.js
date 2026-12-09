@@ -14,7 +14,7 @@
     const key = 'luts:home-last-activity', moreKey = 'luts:home-more';
     // Play: what a player plays from Home (a daily sky or puzzle, the story, the street, the puzzles' levels, Magic
     // Spirals, Live Sky's shows, a game against a friend), in Home's own order. Each is its own button, moved here.
-    const PLAY = ['btnDailySky', 'btnChDiya', 'btnChRocket', 'homeStory', 'btnChor', 'btnHeist', 'btnDiya', 'btnRocket', 'btnPassLight', 'btnGears', 'btnLiveSky', 'btnMela', 'btnDuel', 'btnRush'];
+    const PLAY = ['btnDailySky', 'btnChDiya', 'btnChRocket', 'homeStory', 'btnGiftGlow', 'btnChor', 'btnHeist', 'btnDiya', 'btnRocket', 'btnPassLight', 'btnGears', 'btnLiveSky', 'btnMela', 'btnDuel', 'btnRush'];
     const DAILY = ['btnDailySky', 'btnChDiya', 'btnChRocket']; // (a new one each day)
     const activities = ['btnStart', 'btnIntroCard', 'btnSparkName', ...PLAY];
     // (A closed More hides what is inside it, but a tile there is still one tap away: only its own state counts.)

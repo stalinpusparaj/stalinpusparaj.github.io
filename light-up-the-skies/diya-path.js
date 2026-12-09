@@ -188,8 +188,9 @@
   // "Courtyard 3": each language has its own "<chapter> {0}" phrase, so it can put the number where it belongs.
   const levelName = (lv) => (lv.daily ? `Daily Diya #${lv.no}` : `${CHAPTERS[data.chapters[lv.chapter].id]} ${lv.index + 1}`);
   // Gems come from the game's shared puzzle rule (LUTSGame.reward). The last 3 chapters (8×8) are Premium; free players
-  // can play their first 5 levels. Premium also opens every chapter now, gives unlimited hints and every past daily.
-  const UNLOCK = 2 / 3, HINTS_A_DAY = 1, PREMIUM_CHAPTERS = 3, TASTER = 5, ARCHIVE_DAYS = 14;
+  // can play their first 5 levels, and open each of them for good for CHAPTER_GEMS. Premium also opens every chapter now,
+  // gives unlimited hints and every past daily; a free player opens one past day for DAY_GEMS (it stays open).
+  const UNLOCK = 2 / 3, HINTS_A_DAY = 1, PREMIUM_CHAPTERS = 3, TASTER = 5, ARCHIVE_DAYS = 14, CHAPTER_GEMS = 300, DAY_GEMS = 30;
   const PER_CHAPTER = 100; // levels in a chapter of assets/diya-path/levels.json (tests/premium-moments-browser.cjs counts the file)
   const TUTORIAL = [
     'Drag from a diya to the diya of the same colour.',
@@ -207,6 +208,9 @@
     try { v = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { v = null; }
     if (!v || typeof v !== 'object') v = {};
     for (const k of ['stars', 'best', 'daily']) v[k] = v[k] && typeof v[k] === 'object' ? v[k] : {};
+    // Bought with gems, kept for good (and in the cloud save with the rest of luts:diya): { ch: { chapter id: 1 }, days: { day: 1 } }
+    v.owned = v.owned && typeof v.owned === 'object' ? v.owned : {};
+    for (const k of ['ch', 'days']) v.owned[k] = v.owned[k] && typeof v.owned[k] === 'object' ? v.owned[k] : {};
     if (!Number.isFinite(v.hints)) v.hints = HINTS_A_DAY;
     // A free hint comes back every day; more cost gems or come with Premium.
     if (v.hintDay !== today()) { v.hints = Math.max(v.hints, HINTS_A_DAY); v.hintDay = today(); }
@@ -237,7 +241,7 @@
   // page never says a count the game doesn't keep.
   api.facts = { levels: Object.keys(CHAPTERS).length * PER_CHAPTER, free: (Object.keys(CHAPTERS).length - PREMIUM_CHAPTERS) * PER_CHAPTER,
     taster: PREMIUM_CHAPTERS * TASTER, // (the first levels of each Premium chapter, free to play: premiumLocked)
-    hints: HINTS_A_DAY, archive: ARCHIVE_DAYS };
+    hints: HINTS_A_DAY, archive: ARCHIVE_DAYS, chapterGems: CHAPTER_GEMS, dayGems: DAY_GEMS };
   const styleOf = (kind) => { const pick = (prog.style || {})[kind], opt = STYLES[kind].find(([id]) => id === pick); return opt && (!opt[2] || isPremium()) ? pick : STYLES[kind][0][0]; };
   function applyStyle() {
     if (!el) return;
@@ -340,7 +344,22 @@
   // Free players try the Premium chapters' first levels any time; the star gates still lead through the free chapters.
   const chapterReached = (i) => i === 0 || isPremium() || chapterStars(data.chapters[i - 1]) >= unlockAt(data.chapters[i - 1]);
   const chapterOpen = (i) => chapterReached(i) || premiumChapter(i);
-  const premiumLocked = (i, j) => premiumChapter(i) && j >= TASTER && !isPremium();
+  const chapterBought = (i) => !!prog.owned.ch[data.chapters[i].id];
+  const premiumLocked = (i, j) => premiumChapter(i) && j >= TASTER && !isPremium() && !chapterBought(i);
+  const dayOpen = (day) => isPremium() || !!prog.owned.days[day];
+  // A Premium chapter for good, or one past day: gems or Premium (the game's one sheet for both, LUTSGame.unlock).
+  function buyChapter(i) {
+    const g = game(), ch = data.chapters[i];
+    if (!g || !g.unlock) { if (g) g.openPremium({ levels: true }); return; }
+    g.unlock({ cost: CHAPTER_GEMS, label: `Unlock ${CHAPTERS[ch.id] || ch.id}`, line: 'All 100 levels, yours for good. Every chapter is free with Premium.',
+      item: 'diya_chapter', intent: { levels: true }, done: () => { prog.owned.ch[ch.id] = 1; save(); renderChapters(false); } });
+  }
+  function buyDay(day, k) {
+    const g = game();
+    if (!g || !g.unlock) { if (g) g.openPremium({ archive: true }); return; }
+    g.unlock({ cost: DAY_GEMS, label: `Daily Diya #${k + 1}`, line: 'Play this past day, and it stays open. Every past day is free with Premium.',
+      item: 'diya_day', intent: { archive: true }, done: () => { prog.owned.days[day] = 1; save(); renderArchive(); play(dailyLevel(day)); } });
+  }
   const levelOpen = (ch, j) => j === 0 || (prog.stars[ch.levels[j - 1].id] || 0) > 0;
   const startOf = () => (data ? data.from : '2026-10-25').split('-').map(Number);
   function dayNo(d = today()) {
@@ -348,7 +367,7 @@
     return Math.round((Date.UTC(y, m - 1, dd) - Date.UTC(y0, m0 - 1, d0)) / 864e5);
   }
   const dayOf = (n) => { const [y0, m0, d0] = startOf(); return new Date(Date.UTC(y0, m0 - 1, d0 + n)).toISOString().slice(0, 10); };
-  // Today's puzzle, or a past day's (the archive is Premium).
+  // Today's puzzle, or a past day's (the archive is Premium's, or a day's for gems).
   function dailyLevel(day = today()) {
     const n = dayNo(day), list = data.daily, lv = list[((n % list.length) + list.length) % list.length];
     return { ...lv, id: `daily-${day}`, daily: true, day, no: n + 1 };
@@ -512,18 +531,18 @@
     renderArchive();
     renderChapters();
   }
-  // The last two weeks of daily puzzles: Premium plays any of them; for free players they open the Premium sheet.
+  // The last two weeks of daily puzzles: Premium plays any of them; a free player opens one for DAY_GEMS (or Premium).
   function renderArchive() {
-    const box = $('#diyaArchiveDays'), n = dayNo(), premium = isPremium();
+    const box = $('#diyaArchiveDays'), n = dayNo();
     box.innerHTML = '';
     for (let k = n - 1; k >= Math.max(0, n - ARCHIVE_DAYS); k--) {
-      const day = dayOf(k), d = prog.daily[day], b = document.createElement('button');
-      b.type = 'button'; b.className = `diya-past${d ? ' won' : ''}${premium ? '' : ' premium-only'}`;
+      const day = dayOf(k), d = prog.daily[day], b = document.createElement('button'), open = dayOpen(day);
+      b.type = 'button'; b.className = `diya-past${d ? ' won' : ''}${open ? '' : ' premium-only'}`;
       b.innerHTML = '<b></b><small></small>';
       b.querySelector('b').textContent = `#${k + 1}`;
-      b.querySelector('small').textContent = d ? starText(d.s) : premium ? '▶' : '👑';
+      b.querySelector('small').textContent = d ? starText(d.s) : open ? '▶' : `💎${DAY_GEMS}`;
       b.setAttribute('aria-label', `Daily Diya #${k + 1}`);
-      b.addEventListener('click', () => (isPremium() ? play(dailyLevel(day)) : game() && game().openPremium({ archive: true })));
+      b.addEventListener('click', () => (dayOpen(day) ? play(dailyLevel(day)) : buyDay(day, k)));
       box.append(b);
     }
     $('#diyaArchive').hidden = !box.children.length;
@@ -545,7 +564,7 @@
       head.querySelector('b').textContent = CHAPTERS[ch.id] || ch.id;
       head.querySelector('small').textContent = `${ch.size}×${ch.size}`;
       head.querySelector('span').textContent = `★ ${chapterStars(ch)}/${ch.levels.length * 3}`;
-      if (premiumChapter(i)) { const c = document.createElement('em'); c.className = 'diya-crown'; c.textContent = '👑'; c.title = 'Premium'; head.querySelector('b').after(c); }
+      if (premiumChapter(i) && !chapterBought(i)) { const c = document.createElement('em'); c.className = 'diya-crown'; c.textContent = '👑'; c.title = 'Premium'; head.querySelector('b').after(c); }
       head.addEventListener('click', () => { shownChapter = shown ? -1 : i; renderChapters(!shown); });
       sec.append(head);
       if (!open) {
@@ -553,11 +572,14 @@
         p.className = 'diya-lock';
         p.textContent = `Collect ${unlockAt(data.chapters[i - 1])} stars in ${CHAPTERS[data.chapters[i - 1].id]} to open`;
         sec.append(p);
-      } else if (premiumChapter(i) && !isPremium()) {
-        const p = document.createElement('p');
+      } else if (premiumChapter(i) && !isPremium() && !chapterBought(i)) {
+        const p = document.createElement('p'), u = document.createElement('button');
         p.className = 'diya-lock';
-        p.textContent = `First ${TASTER} levels free · all 100 with Premium`;
-        sec.append(p);
+        p.textContent = `First ${TASTER} levels free · all 100 for 💎 ${CHAPTER_GEMS} or with Premium`;
+        u.type = 'button'; u.className = 'diya-unlock'; u.textContent = `💎 ${CHAPTER_GEMS} · 👑`;
+        u.setAttribute('aria-label', 'Unlock');
+        u.addEventListener('click', () => buyChapter(i));
+        sec.append(p, u);
       }
       box.append(sec);
       if (!shown || !open) return;
@@ -566,12 +588,12 @@
       ch.levels.forEach((lv, j) => {
         const b = document.createElement('button'), st = prog.stars[lv.id] || 0, crown = premiumLocked(i, j), can = open && !crown && levelOpen(ch, j);
         b.type = 'button'; b.className = `diya-level${st ? ' won' : ''}${st === 3 ? ' gold' : ''}${crown ? ' premium-only' : ''}`;
-        b.disabled = !can && !crown; // a crowned level opens the Premium sheet
+        b.disabled = !can && !crown; // a crowned level opens the gems-or-Premium sheet
         b.innerHTML = '<b></b><small></small>';
         b.querySelector('b').textContent = String(j + 1);
         b.querySelector('small').textContent = crown ? '👑' : can ? starText(st) : '🔒';
         b.setAttribute('aria-label', `Level ${j + 1}`);
-        b.addEventListener('click', () => (crown ? game() && game().openPremium({ levels: true }) : play({ ...lv, chapter: i, index: j })));
+        b.addEventListener('click', () => (crown ? buyChapter(i) : play({ ...lv, chapter: i, index: j })));
         if (can && !st && !next) { next = b; if (trail) b.classList.add('next'); }
         if (trail) Trail.place(grid, b, j);
         grid.append(b);
@@ -841,15 +863,23 @@
     if (g && g.quiet) g.quiet();
     storySeen();
     finale(stars, () => { showResult(); });
-    setTimeout(() => endClip(true), 1200); // the lit board glows on the clip's last second
+    clipTail(true); // the lit board glows, the story's ending, then the closing card (clipFrame)
   }
   // ----- The level's clip: each level is recorded as it is played (the night, the board, the diyas), so Share
-  // video sends the real game. Kept in memory only, up to two minutes, and dropped when the next level starts. -----
+  // video sends the real game. Kept in memory only, up to two minutes, and dropped when the next level starts.
+  // The level's story is in it: the one who waits opens the clip over the dark board (2.5 s, the board coming up behind
+  // them), then stays as a caption above it; when the last pair lights the caption turns gold and tells how it ended,
+  // that ending gets a card of its own, and a free player's clip ends on the game's closing card (make your own, the
+  // app, Free on Google Play and its link) and carries the app's mark. Premium's (or Sign videos off) has neither. -----
   const CLIP_W = 540, CLIP_H = 960, CLIP_MAX = 120;
-  let clip = null, clipVideo = null;
+  const OPEN_HOLD = 2, OPEN_FADE = 0.5; // the opening title, then its fade into the caption
+  const TAIL_LIT = 1.6, TAIL_STORY = 2.2, TAIL_END = 2.2; // after the last pair: the lit board, the ending's card, the closing card
+  let clip = null, clipVideo = null, clipShare = false;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const tr = (s) => (s && root.LUTSLang && root.LUTSLang.t ? root.LUTSLang.t(s) : s || '');
   function startClip() {
     endClip(false);
-    clipVideo = null;
+    clipVideo = null; clipShare = false;
     const cv = document.createElement('canvas');
     if (!root.MediaRecorder || !cv.captureStream) return;
     cv.width = CLIP_W; cv.height = CLIP_H;
@@ -858,13 +888,16 @@
     const mime = types.find((t) => MediaRecorder.isTypeSupported(t)) || '';
     let mr;
     try { mr = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 2.5e6 } : undefined); } catch (e) { return; }
-    const c = { mr, cv, g: cv.getContext('2d'), chunks: [], start: performance.now(), keep: false, level: current };
+    const g0 = game();
+    const c = { mr, cv, g: cv.getContext('2d'), chunks: [], start: performance.now(), keep: false, level: current, tail: 0, ended: false,
+      clean: !g0 || !g0.endCard || (g0.videoClean ? g0.videoClean() : isPremium()), wraps: {} };
     mr.ondataavailable = (e) => { if (e.data && e.data.size) c.chunks.push(e.data); };
     mr.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
       if (!c.keep || current !== c.level) return;
       const type = (mr.mimeType || mime || 'video/webm').split(';')[0];
       clipVideo = { blob: new Blob(c.chunks, { type }), type, name: `diya-path.${type.includes('mp4') ? 'mp4' : 'webm'}` };
+      if (clipShare) { clipShare = false; shareVideo(); } // Share video was tapped while the clip's ending was still being made
     };
     try { mr.start(1000); } catch (e) { return; }
     clip = c;
@@ -876,9 +909,42 @@
     c.keep = keep;
     try { c.mr.stop(); } catch (e) { /* already stopped */ }
   }
-  function clipFrame() {
+  // The clip's ending (ended: the level was finished, so the story's ending is told): its frames run on their own
+  // clock, so leaving the board for the map doesn't freeze them; the clip stops when its closing card has shown.
+  function clipTail(ended) {
+    const c = clip;
+    if (!c || c.tail) return;
+    c.tail = performance.now(); c.ended = ended;
+    const tick = (now) => { if (clip !== c) return; clipFrame(now); if (clip === c) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  }
+  const tailLength = (c) => (c.ended && story ? TAIL_LIT + TAIL_STORY : 1.2) + (c.clean ? 0 : TAIL_END);
+  // Lines of text that fit width w in font f (cached: the same lines are drawn every frame).
+  function wrap(c, g, text, f, w) {
+    const key = `${f}|${w}|${text}`;
+    return c.wraps[key] || (c.wraps[key] = wrapText(g, text, f, w));
+  }
+  function wrapText(g, text, f, w) {
+    g.font = f;
+    const lines = [];
+    let line = '';
+    for (const word of text.split(/\s+/)) {
+      const t = line ? `${line} ${word}` : word;
+      if (line && g.measureText(t).width > w) { lines.push(line); line = word; } else line = t;
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+  function drawLines(g, lines, x, y, lh) { lines.forEach((l, i) => g.fillText(l, x, y + i * lh)); return y + lines.length * lh; }
+  // The story's text as the player reads it (the strip's own lines, in the player's language).
+  const storyText = () => (story ? { who: story[0], need: story[1], line: tr(story[2]), after: tr(story[3]) } : null);
+  function clipFrame(now = performance.now()) {
     const c = clip, g = c.g, W = CLIP_W, H = CLIP_H;
-    if ((performance.now() - c.start) / 1000 > CLIP_MAX) { endClip(true); return; }
+    const t = (now - c.start) / 1000, tt = c.tail ? (now - c.tail) / 1000 : -1;
+    if (!c.tail && t > CLIP_MAX - TAIL_END) { clipTail(false); return; }
+    if (c.tail && tt > tailLength(c)) { endClip(true); return; }
+    const st = storyText(), ending = c.ended && !!st;
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     g.fillStyle = '#07061a'; g.fillRect(0, 0, W, H);
     const side = W * 0.92, x = (W - side) / 2, y = H * 0.52 - side / 2;
     const a = parseFloat(getComputedStyle(el.canvas).opacity) || 0;
@@ -887,10 +953,45 @@
     g.fillStyle = 'rgba(10, 10, 40, 0.55)'; g.fillRect(x, y, side, side);
     g.drawImage(el.canvas, x, y, side, side);
     g.restore();
-    g.fillStyle = '#ffe2a8'; g.font = '600 30px Outfit, sans-serif'; g.textAlign = 'center';
+    g.fillStyle = '#ffe2a8'; g.font = '600 30px Outfit, sans-serif';
     g.fillText(levelName(current), W / 2, y - 28);
-    g.font = '500 22px Outfit, sans-serif'; g.fillStyle = 'rgba(255, 226, 168, 0.8)';
-    g.fillText('Diya Path · Light Up the Skies', W / 2, H - 40);
+    // The caption above the board: who waits, and their opening line (gold, and how it ended, once the light reached them).
+    const open = !c.tail && st ? clamp(1 - (t - OPEN_HOLD) / OPEN_FADE, 0, 1) : 0; // the opening title's strength
+    if (st && open < 1) {
+      g.save();
+      g.globalAlpha = 1 - open;
+      const f = '500 21px Outfit, sans-serif', lines = wrap(c, g, ending ? st.after : st.line, f, W * 0.8).slice(0, 4);
+      g.font = '40px sans-serif'; g.fillText(`${st.who} ${ending ? '✨' : st.need}`, W / 2, 62);
+      g.font = f; g.fillStyle = ending ? '#ffd77e' : 'rgba(255, 244, 224, 0.92)';
+      drawLines(g, lines, W / 2, Math.max(98, y - 66 - (lines.length - 1) * 26), 26);
+      g.restore();
+    }
+    if (!c.clean) { // the app's mark, as on every video a free player makes
+      g.save(); g.font = '500 20px Outfit, sans-serif'; g.fillStyle = 'rgba(255, 226, 168, 0.8)';
+      g.fillText('Diya Path', W / 2, H - 160); g.restore();
+      const gm = game(); if (gm && gm.brandMark) { g.save(); g.textAlign = 'left'; gm.brandMark(g, 1.5); g.restore(); }
+    }
+    // The opening: the one who waits, big over the dark board, before the first moves.
+    if (open > 0) storyCard(g, st.who, st.need, st.line, 'rgba(255, 244, 224, 0.95)', open, c);
+    if (!c.tail) return;
+    // The ending: the story's ending on its own card, then (free players) the game's closing card.
+    const lit = ending ? TAIL_LIT : 1.2, told = lit + (ending ? TAIL_STORY : 0);
+    const card = !c.clean && tt > told ? clamp((tt - told) / 0.45, 0, 1) : 0; // (the ending's card gives way to it)
+    if (ending && tt > lit && card < 1) storyCard(g, st.who, '✨', st.after, '#ffd77e', clamp((tt - lit) / 0.4, 0, 1) * (1 - card), c);
+    if (card > 0) game().endCard(g, W, H, card);
+  }
+  // A card for one line of the story over a dark wash: who, what they need (or ✨), and the line.
+  function storyCard(g, who, need, line, col, a, c) {
+    const W = CLIP_W, H = CLIP_H;
+    g.save();
+    g.globalAlpha = a * 0.82; g.fillStyle = '#05061a'; g.fillRect(0, 0, W, H);
+    g.globalAlpha = a;
+    g.font = '84px sans-serif'; g.fillText(`${who} ${need}`, W / 2, H * 0.36);
+    const f = '600 32px Outfit, sans-serif', lines = wrap(c, g, line, f, W * 0.84).slice(0, 6);
+    g.font = f; g.fillStyle = col;
+    g.shadowColor = 'rgba(0, 0, 0, 0.8)'; g.shadowBlur = 8;
+    drawLines(g, lines, W / 2, H * 0.36 + 80, 44);
+    g.restore();
   }
   const shareLine = () => `🪔 I lit every diya on ${levelName(current)} in Diya Path ${starText(award.stars)}`;
   function shareLevel() {
@@ -906,6 +1007,7 @@
     const g = game();
     if (!g || !award || !board) return;
     if (clipVideo && g.shareVideo) { g.shareVideo(clipVideo.blob, clipVideo.name, clipVideo.type, shareLine()); return; }
+    if (clip && clip.tail && g.shareVideo) { clipShare = true; return; } // the clip's ending is still being made: it goes when done
     // No clip (this browser can't record a canvas): the level's paths drawn again under the game's recorder.
     if (!g.recordSky || replay) return;
     const lv = current, final = board.snapshot(), b = board;
@@ -916,7 +1018,19 @@
       el.root.classList.add('diya-clean'); // no board picture on screen either (the app's recorder films the screen)
       replay = { final, c: 0, t: 0, done: () => { replay = null; b.paths = final; setTimeout(() => { el.root.classList.remove('diya-clean'); if (stop) stop(); if (current === lv) showResult(); }, 1200); } };
     };
-    const layer = (cg, sx, sy) => { const r = el.canvas.getBoundingClientRect(); cg.drawImage(el.canvas, r.left * sx, r.top * sy, r.width * sx, r.height * sy); };
+    // The board, and above it the story's ending (the strip is on the page, which the web recorder doesn't see).
+    const st = storyText();
+    const layer = (cg, sx, sy) => {
+      const r = el.canvas.getBoundingClientRect();
+      cg.drawImage(el.canvas, r.left * sx, r.top * sy, r.width * sx, r.height * sy);
+      if (!st) return;
+      const w = cg.canvas.width, u = w / 400, f = `600 ${(15 * u).toFixed(1)}px Outfit, sans-serif`;
+      cg.save(); cg.textAlign = 'center'; cg.textBaseline = 'alphabetic'; cg.shadowColor = 'rgba(0,0,0,0.85)'; cg.shadowBlur = 6 * u;
+      cg.font = `${(30 * u).toFixed(1)}px sans-serif`; cg.fillText(`${st.who} ✨`, w / 2, 56 * u);
+      cg.fillStyle = '#ffd77e';
+      drawLines(cg, wrapText(cg, st.after, f, w * 0.84), w / 2, 84 * u, 20 * u);
+      cg.restore();
+    };
     stop = g.recordSky(begin, { caption: shareLine(), layer });
   }
   function stepReplay(dt) {
@@ -1019,7 +1133,7 @@
     const dt = Math.min(0.05, (now - last) / 1000 || 0);
     last = now;
     if (replay) stepReplay(dt);
-    if (clip) clipFrame();
+    if (clip && !clip.tail) clipFrame(now); // (the ending runs on its own clock: clipTail)
     const g = el.canvas.getContext('2d'), n = board.n, W = el.canvas.width;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, W);

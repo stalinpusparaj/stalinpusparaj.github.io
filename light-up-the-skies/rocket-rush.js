@@ -251,12 +251,13 @@
   // Whole phrases, so each language can put the number where it belongs.
   const levelName = (lv) => (lv.daily ? `Daily Rocket #${lv.no}` : `${WORLDS[data.worlds[lv.world].id]} ${lv.index + 1}`);
   // Gems come from the game's shared puzzle rule (LUTSGame.reward). The last 3 worlds are Premium; free players can play
-  // their first 5 levels. Premium also opens every world now, gives unlimited hints and every past daily.
-  const UNLOCK = 2 / 3, HINTS_A_DAY = 1, PREMIUM_WORLDS = 3, TASTER = 5, ARCHIVE_DAYS = 14;
+  // their first 5 levels, and open each of them for good for WORLD_GEMS. Premium also opens every world now, gives
+  // unlimited hints and every past daily; a free player opens one past day for DAY_GEMS (it stays open).
+  const UNLOCK = 2 / 3, HINTS_A_DAY = 1, PREMIUM_WORLDS = 3, TASTER = 5, ARCHIVE_DAYS = 14, WORLD_GEMS = 300, DAY_GEMS = 30;
   const PER_WORLD = 100; // levels in a world of assets/rocket-rush/levels.json (tests/premium-moments-browser.cjs counts the file)
   // The numbers the Premium page states about this game (game.js premiumFacts), from the lists and rules here.
   api.facts = { levels: Object.keys(WORLDS).length * PER_WORLD, free: (Object.keys(WORLDS).length - PREMIUM_WORLDS) * PER_WORLD,
-    taster: PREMIUM_WORLDS * TASTER, hints: HINTS_A_DAY, archive: ARCHIVE_DAYS }; // (taster: the first levels of each Premium world, free to play)
+    taster: PREMIUM_WORLDS * TASTER, hints: HINTS_A_DAY, archive: ARCHIVE_DAYS, chapterGems: WORLD_GEMS, dayGems: DAY_GEMS }; // (taster: the first levels of each Premium world, free to play)
   const TUTORIAL = [
     'Tap a rocket. It flies along its body and out the way its arrow points.',
     'A rocket flies only if its arrow’s lane is empty. A blocked tap burns a fuse.',
@@ -274,6 +275,9 @@
     try { v = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { v = null; }
     if (!v || typeof v !== 'object') v = {};
     for (const k of ['stars', 'best', 'daily']) v[k] = v[k] && typeof v[k] === 'object' ? v[k] : {};
+    // Bought with gems, kept for good (and in the cloud save with the rest of luts:rocket): { ch: { world id: 1 }, days: { day: 1 } }
+    v.owned = v.owned && typeof v.owned === 'object' ? v.owned : {};
+    for (const k of ['ch', 'days']) v.owned[k] = v.owned[k] && typeof v.owned[k] === 'object' ? v.owned[k] : {};
     if (!Number.isFinite(v.hints)) v.hints = HINTS_A_DAY;
     // A free hint comes back every day; more cost gems or come with Premium.
     if (v.hintDay !== today()) { v.hints = Math.max(v.hints, HINTS_A_DAY); v.hintDay = today(); }
@@ -300,7 +304,22 @@
   // Free players try the Premium worlds' first levels any time; the star gates still lead through the free worlds.
   const worldReached = (i) => i === 0 || isPremium() || worldStars(data.worlds[i - 1]) >= unlockAt(data.worlds[i - 1]);
   const worldOpen = (i) => worldReached(i) || premiumWorld(i);
-  const premiumLocked = (i, j) => premiumWorld(i) && j >= TASTER && !isPremium();
+  const worldBought = (i) => !!prog.owned.ch[data.worlds[i].id];
+  const premiumLocked = (i, j) => premiumWorld(i) && j >= TASTER && !isPremium() && !worldBought(i);
+  const dayOpen = (day) => isPremium() || !!prog.owned.days[day];
+  // A Premium world for good, or one past day: gems or Premium (the game's one sheet for both, LUTSGame.unlock).
+  function buyWorld(i) {
+    const g = game(), wd = data.worlds[i];
+    if (!g || !g.unlock) { if (g) g.openPremium({ levels: true }); return; }
+    g.unlock({ cost: WORLD_GEMS, label: `Unlock ${WORLDS[wd.id] || wd.id}`, line: 'All 100 levels, yours for good. Every world is free with Premium.',
+      item: 'rocket_world', intent: { levels: true }, done: () => { prog.owned.ch[wd.id] = 1; save(); renderWorlds(false); } });
+  }
+  function buyDay(day, k) {
+    const g = game();
+    if (!g || !g.unlock) { if (g) g.openPremium({ archive: true }); return; }
+    g.unlock({ cost: DAY_GEMS, label: `Daily Rocket #${k + 1}`, line: 'Play this past day, and it stays open. Every past day is free with Premium.',
+      item: 'rocket_day', intent: { archive: true }, done: () => { prog.owned.days[day] = 1; save(); renderArchive(); play(daily(day)); } });
+  }
   const levelOpen = (wd, j) => j === 0 || (prog.stars[wd.levels[j - 1].id] || 0) > 0;
   const startOf = () => (data ? data.from : '2026-10-25').split('-').map(Number);
   function dayNo(d = today()) {
@@ -308,7 +327,7 @@
     return Math.round((Date.UTC(y, m - 1, dd) - Date.UTC(y0, m0 - 1, d0)) / 864e5);
   }
   const dayOf = (n) => { const [y0, m0, d0] = startOf(); return new Date(Date.UTC(y0, m0 - 1, d0 + n)).toISOString().slice(0, 10); };
-  // Today's board, or a past day's (the archive is Premium).
+  // Today's board, or a past day's (the archive is Premium's, or a day's for gems).
   const dailyCache = new Map();
   function daily(day = today()) {
     if (!dailyCache.has(day)) { const n = dayNo(day); dailyCache.set(day, { ...dailyLevel(n), id: `daily-${day}`, daily: true, day, no: n + 1 }); }
@@ -462,18 +481,18 @@
     renderArchive();
     renderWorlds();
   }
-  // The last two weeks of daily boards: Premium plays any of them; for free players they open the Premium sheet.
+  // The last two weeks of daily boards: Premium plays any of them; a free player opens one for DAY_GEMS (or Premium).
   function renderArchive() {
-    const box = $('#rrArchiveDays'), n = dayNo(), premium = isPremium();
+    const box = $('#rrArchiveDays'), n = dayNo();
     box.innerHTML = '';
     for (let k = n - 1; k >= Math.max(0, n - ARCHIVE_DAYS); k--) {
-      const day = dayOf(k), d = prog.daily[day], b = document.createElement('button');
-      b.type = 'button'; b.className = `diya-past${d ? ' won' : ''}${premium ? '' : ' premium-only'}`;
+      const day = dayOf(k), d = prog.daily[day], b = document.createElement('button'), open = dayOpen(day);
+      b.type = 'button'; b.className = `diya-past${d ? ' won' : ''}${open ? '' : ' premium-only'}`;
       b.innerHTML = '<b></b><small></small>';
       b.querySelector('b').textContent = `#${k + 1}`;
-      b.querySelector('small').textContent = d ? starText(d.s) : premium ? '▶' : '👑';
+      b.querySelector('small').textContent = d ? starText(d.s) : open ? '▶' : `💎${DAY_GEMS}`;
       b.setAttribute('aria-label', `Daily Rocket #${k + 1}`);
-      b.addEventListener('click', () => (isPremium() ? play(daily(day)) : game() && game().openPremium({ archive: true })));
+      b.addEventListener('click', () => (dayOpen(day) ? play(daily(day)) : buyDay(day, k)));
       box.append(b);
     }
     $('#rrArchive').hidden = !box.children.length;
@@ -495,7 +514,7 @@
       head.querySelector('b').textContent = WORLDS[wd.id] || wd.id;
       head.querySelector('small').textContent = wd.size;
       head.querySelector('span').textContent = `★ ${worldStars(wd)}/${wd.levels.length * 3}`;
-      if (premiumWorld(i)) { const c = document.createElement('em'); c.className = 'diya-crown'; c.textContent = '👑'; c.title = 'Premium'; head.querySelector('b').after(c); }
+      if (premiumWorld(i) && !worldBought(i)) { const c = document.createElement('em'); c.className = 'diya-crown'; c.textContent = '👑'; c.title = 'Premium'; head.querySelector('b').after(c); }
       head.addEventListener('click', () => { shownWorld = shown ? -1 : i; renderWorlds(!shown); });
       sec.append(head);
       if (!open) {
@@ -503,11 +522,14 @@
         p.className = 'diya-lock';
         p.textContent = `Collect ${unlockAt(data.worlds[i - 1])} stars in ${WORLDS[data.worlds[i - 1].id]} to open`;
         sec.append(p);
-      } else if (premiumWorld(i) && !isPremium()) {
-        const p = document.createElement('p');
+      } else if (premiumWorld(i) && !isPremium() && !worldBought(i)) {
+        const p = document.createElement('p'), u = document.createElement('button');
         p.className = 'diya-lock';
-        p.textContent = `First ${TASTER} levels free · all 100 with Premium`;
-        sec.append(p);
+        p.textContent = `First ${TASTER} levels free · all 100 for 💎 ${WORLD_GEMS} or with Premium`;
+        u.type = 'button'; u.className = 'diya-unlock'; u.textContent = `💎 ${WORLD_GEMS} · 👑`;
+        u.setAttribute('aria-label', 'Unlock');
+        u.addEventListener('click', () => buyWorld(i));
+        sec.append(p, u);
       }
       box.append(sec);
       if (!shown || !open) return;
@@ -517,12 +539,12 @@
       wd.levels.forEach((lv, j) => {
         const b = document.createElement('button'), st = prog.stars[lv.id] || 0, crown = premiumLocked(i, j), can = !crown && levelOpen(wd, j);
         b.type = 'button'; b.className = `diya-level${st ? ' won' : ''}${st === 3 ? ' gold' : ''}${lv.breather ? ' rr-breather' : ''}${crown ? ' premium-only' : ''}`;
-        b.disabled = !can && !crown; // a crowned level opens the Premium sheet
+        b.disabled = !can && !crown; // a crowned level opens the gems-or-Premium sheet
         b.innerHTML = '<b></b><small></small>';
         b.querySelector('b').textContent = String(j + 1);
         b.querySelector('small').textContent = crown ? '👑' : can ? starText(st) : '🔒';
         b.setAttribute('aria-label', `Level ${j + 1}`);
-        b.addEventListener('click', () => (crown ? game() && game().openPremium({ levels: true }) : play({ ...lv, world: i, index: j })));
+        b.addEventListener('click', () => (crown ? buyWorld(i) : play({ ...lv, world: i, index: j })));
         if (can && !st && !next) { next = b; if (trail) b.classList.add('next'); }
         if (trail) T.place(grid, b, j);
         grid.append(b);

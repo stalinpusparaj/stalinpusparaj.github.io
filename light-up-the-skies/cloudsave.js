@@ -9,8 +9,8 @@
 (() => {
   const KEYS = ['luts:diya', 'luts:rocket', 'luts:chor', 'luts:gems', 'luts:joy', 'luts:cards', 'luts:birthdays', 'luts:goals', 'luts:ach',
     'luts:game', 'luts:rush', 'luts:streakPrizes', 'luts:puzzles-done', 'luts:fest', 'luts:duel', 'luts:mela', 'luts:draw', 'luts:settings',
-    'luts:me', 'luts:from', 'luts:lights', 'luts:finales', 'luts:tried', 'luts:tries', 'luts:world', 'luts:welcomed', 'luts:lang', 'luts:rate', 'luts:prompts', 'luts:pass', 'luts:rack', 'luts:gratitude',
-    'luts:recap']; // (Your 2026 Sky: 2026's show count as kept in 2026, and whether its one invitation has shown)
+    'luts:me', 'luts:from', 'luts:lights', 'luts:finales', 'luts:tried', 'luts:tries', 'luts:world', 'luts:welcomed', 'luts:lang', 'luts:rate', 'luts:prompts', 'luts:pass', 'luts:rack', 'luts:gratitude', 'luts:views',
+    'luts:recap', 'luts:pl']; // (luts:recap: Your 2026 Sky's show count as kept in 2026, and whether its one invitation has shown; luts:pl: Pass the Light's doors and 600 levels, while its flame identity luts:pl-id stays with the device)
   const META = 'luts:cloud', GAP = 120e3;
   const native = () => (window.LUTSNative && typeof window.LUTSNative.service === 'function' ? window.LUTSNative : null);
   const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
@@ -22,13 +22,13 @@
     for (const k of KEYS) { const v = localStorage.getItem(k); if (v !== null) data[k] = v; }
     return { v: 1, at: Date.now(), data };
   }
-  // How far along a copy is: stars in both puzzles, heist trophies (timed and calm), and gems.
+  // How far along a copy is: stars in the puzzles (Diya Path, Rocket Rush, Pass the Light), heist trophies (timed and calm), and gems.
   function score(data) {
     const j = (k) => { try { return JSON.parse(data[k] || 'null'); } catch (e) { return null; } };
     const stars = (p) => (p && p.stars ? Object.values(p.stars).reduce((a, b) => a + (+b || 0), 0) : 0);
     const chor = j('luts:chor') || {}, gems = j('luts:gems') || {};
     const count = (o) => Object.values(o || {}).reduce((a, b) => a + (+b || 0), 0);
-    return stars(j('luts:diya')) + stars(j('luts:rocket')) + 5 * (count(chor.trophies) + count(chor.calm)) + Math.floor((+gems.b || 0) / 20);
+    return stars(j('luts:diya')) + stars(j('luts:rocket')) + stars(j('luts:pl')) + 5 * (count(chor.trophies) + count(chor.calm)) + Math.floor((+gems.b || 0) / 20);
   }
   const local = () => gather().data;
 

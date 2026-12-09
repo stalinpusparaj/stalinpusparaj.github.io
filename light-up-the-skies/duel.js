@@ -24,7 +24,8 @@
   const save = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { /* full: the duel still plays */ } };
   const photo = () => { try { return localStorage.getItem(PHOTO_KEY) || ''; } catch (e) { return ''; } };
   const myLoadout = () => { const l = load().loadout; return Array.isArray(l) && l.length === SLOTS && l.every((id) => BY_ID[id]) ? l : DEFAULT.slice(); };
-  const usable = (id) => BY_ID[id] && (!BY_ID[id].premium || D.premium());
+  // Every shell can be loaded: a Premium one costs its gems a shot without Premium, as a gem one does (free with Premium).
+  const usable = (id) => !!BY_ID[id];
   const spent = (l) => l.reduce((n, id) => n + power(id), 0);
 
   // ----- The crowd's score: worked out from the taps alone, so a replay on any phone gets the same number -----
@@ -432,10 +433,10 @@
   }
 
   const affordable = (id) => run.free || D.premium() || !BY_ID[id].gems || BY_ID[id].gems <= D.gems();
-  function begin({ world, loadout, vs = null, replay = null, free = false }) {
+  function begin({ world, loadout, vs = null, replay = null, free = false, friend = false }) {
     if (!hud) buildHud();
     if (!replay && window.LUTSTrack) { LUTSTrack.screen('sky_duel'); LUTSTrack.level('sky_duel', vs ? 'vs' : 'solo'); }
-    Object.assign(run, { on: true, replay: !!replay, t: -3, taps: [], loadout: loadout.slice(), uses: loadout.map(() => USES), slot: 0, world, vs, score: 0, free, next: 0, show: replay });
+    Object.assign(run, { on: true, replay: !!replay, t: -3, taps: [], loadout: loadout.slice(), uses: loadout.map(() => USES), slot: 0, world, vs, score: 0, free, next: 0, show: replay, friend });
     D.start(world);
     hud.hidden = false;
     const goal = hud.querySelector('.duel-goal');
@@ -502,7 +503,7 @@
   D.hooks.quit = () => { if (run.on) stop(true); };
 
   function finish() {
-    const replay = run.replay, r = { world: run.world, loadout: run.loadout, taps: run.taps, score: run.score, vs: run.vs };
+    const replay = run.replay, r = { world: run.world, loadout: run.loadout, taps: run.taps, score: run.score, vs: run.vs, friend: run.friend };
     stop(false);
     if (replay) { showSheet('turn'); return; }
     const st = load();
@@ -568,7 +569,7 @@
         b.className = `duel-chip${on ? ' on' : ''}${ok ? '' : ' locked'}`;
         b.textContent = `${s.icon} ${s.label}`;
         const tagEl = document.createElement('small');
-        tagEl.textContent = s.premium ? '👑' : s.gems ? `💎${s.gems}` : 'free';
+        tagEl.textContent = s.premium && !D.premium() ? `💎${s.gems} · 👑` : s.premium ? '👑' : s.gems ? `💎${s.gems}` : 'free';
         b.append(tagEl);
         b.addEventListener('click', () => {
           if (!ok) { D.openPremium(); return; }
@@ -710,10 +711,21 @@
   }
 
   let go = null; // what the main button does
+  // How a duel with a friend goes, in three steps, at the top of the Sky Duel screen.
+  function howItWorks() {
+    const box = document.createElement('div'); box.className = 'duel-how';
+    const h = document.createElement('b'); h.textContent = 'How a Sky Duel works'; box.append(h);
+    const ol = document.createElement('ol');
+    for (const t of [`Pick ${SLOTS} crackers`, 'Fire a 30-second show. The crowd scores it', 'Send it to a friend. They watch it, then try to beat it with the same crackers']) {
+      const li = document.createElement('li'); li.textContent = t; ol.append(li);
+    }
+    box.append(ol);
+    body().append(box);
+  }
   function showSheet(state, w) {
     if (window.LUTSTrack) LUTSTrack.screen('sky_duel');
     body().innerHTML = '';
-    let title = 'Sky Duel', sub = '', goText = 'Start the show', chal = false, steal = null;
+    let title = 'Sky Duel', sub = '', goText = 'Start the show', chal = false, steal = null, solo = null, lead = 'go';
     const world = w || D.world(), champ = champOf(world);
     if (state === 'setup' || state === 'champ') {
       const l = myLoadout();
@@ -722,13 +734,18 @@
         const c = line('duel-champline', '');
         c.append(avatar(champ.p, champ.n), document.createTextNode(` 👑 ${champ.n || 'A friend'} rules this street with ${fmt(champ.s)}`));
       } else if (champ) line('duel-champline', `👑 You’re the Champion here · ${fmt(champ.s)}`);
-      passChip();
+      // First what a duel is and your crackers; then your name and photo, the street's week and the pass.
+      howItWorks();
+      body().append(loadoutPicker(l, (v) => { const st = load(); st.loadout = v.slice(); save(st); }));
       identity();
       if (ON) streetBoard(world);
-      body().append(loadoutPicker(l, (v) => { const st = load(); st.loadout = v.slice(); save(st); }));
+      passChip();
       const vs = champ && !champ.me ? { n: champ.n, p: champ.p, s: champ.s } : null;
-      go = () => { const ld = myLoadout(); if (ld.length < 2) { D.toast('Pick at least two crackers'); return; } D.closeSheet(sheet); begin({ world, loadout: ld, vs }); };
-      if (vs) goText = `Beat ${fmt(vs.s)}`;
+      const play = (o) => { const ld = myLoadout(); if (ld.length < 2) { D.toast('Pick at least two crackers'); return; } D.closeSheet(sheet); begin({ world, loadout: ld, ...o }); };
+      // Two ways in: Duel a friend (your show, then straight to sending it) or a Solo show; with a Champion over this
+      // street, beating them leads and the friend's duel stands beside it.
+      if (vs) { goText = `Beat ${fmt(vs.s)}`; go = () => play({ vs }); solo = ['Duel a friend', () => play({ friend: true })]; }
+      else { goText = 'Duel a friend'; go = () => play({ friend: true }); solo = ['Solo show', () => play({})]; }
     } else if (state === 'pass') {
       title = `🎟️ ${seasonName()} Street Pass`;
       sub = 'Every Sky Duel earns XP: your show’s score, +50 for a win, +20 for taking a street.';
@@ -778,7 +795,9 @@
       if (r.xp) line('duel-meta duel-pill xp', `🎟️ +${r.xp} Street Pass XP`);
       if (r.champ) line('duel-meta', ON ? 'Your name and photo now hang over this street, for everyone who plays here this week.' : 'Your name and photo now hang over this street.');
       sub = r.vs ? `Over ${D.placeName(r.world)}` : 'Dare a friend to beat it, with the very same crackers.';
+      if (r.friend) line('duel-meta duel-next', 'Now send it: your friend watches your show, then tries to beat it with your crackers.');
       chal = true;
+      if (!r.vs) lead = 'challenge'; // your own show: sending it is the next step
       // A rematch of a friend's challenge: the first is free, then 💎5 each (free with Premium).
       const paid = r.vs && retries >= 1 && !D.premium();
       goText = r.vs ? (paid ? `Rematch 💎${RETRY_GEMS}` : 'Rematch') : 'Play again';
@@ -786,13 +805,20 @@
         if (paid && !D.spend(RETRY_GEMS)) { D.openGems(RETRY_GEMS, 'a rematch'); return; }
         if (r.vs) retries++;
         D.closeSheet(sheet);
-        begin({ world: r.world, loadout: r.loadout, vs: r.vs, free: !!(r.vs && invite) });
+        begin({ world: r.world, loadout: r.loadout, vs: r.vs, free: !!(r.vs && invite), friend: !!r.friend });
       };
     }
     $('#duelTitle').textContent = title;
     $('#duelSub').textContent = sub;
     $('#btnDuelGo').lastChild.textContent = goText;
     $('#btnDuelChallenge').hidden = !chal;
+    $('#btnDuelChallenge').lastChild.textContent = lead === 'challenge' ? 'Send to a friend' : 'Challenge a friend';
+    $('#btnDuelChallenge').classList.toggle('primary', lead === 'challenge'); $('#btnDuelChallenge').classList.toggle('ghost', lead !== 'challenge');
+    $('#btnDuelGo').classList.toggle('primary', lead === 'go'); $('#btnDuelGo').classList.toggle('ghost', lead !== 'go');
+    $('#btnDuelChallenge').style.order = lead === 'challenge' ? '2' : ''; $('#btnDuelGo').style.order = lead === 'challenge' ? '1' : '';
+    const soloBtn = $('#btnDuelSolo');
+    soloBtn.hidden = !solo;
+    if (solo) { soloBtn.lastChild.textContent = solo[0]; soloBtn.onclick = solo[1]; } else soloBtn.onclick = null;
     $('#btnDuelSteal').hidden = !steal;
     $('#btnDuelSteal').onclick = steal ? () => { const st = load(); st.loadout = steal.l.slice(); save(st); D.toast(`Saved ${steal.n ? `${steal.n}’s` : 'their'} crackers as yours: ${steal.l.map((id) => BY_ID[id].icon).join(' ')}`, 3200); } : null;
     D.openSheet(sheet);

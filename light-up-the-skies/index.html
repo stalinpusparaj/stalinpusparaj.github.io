@@ -35,6 +35,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="home-focus.css">
   <link rel="stylesheet" href="home-lights.css">
+  <link rel="stylesheet" href="gift-glow.css">
   <link rel="stylesheet" href="gameplay-focus.css">
 </head>
 <body>
@@ -170,6 +171,8 @@
     <span class="rush-time"><b id="rushTime">30</b>s</span>
     <span class="rush-score"><b id="rushScore">0</b> pts <i id="rushCombo"></i></span>
     <span class="rush-target" id="rushTarget" hidden></span>
+    <span class="rush-wave" id="rushWave" hidden></span>
+    <span class="rush-hearts" id="rushHearts" hidden></span>
   </div>
   <button id="btnShowUi" class="show-ui" aria-label="Show controls">Show controls</button>
   <button id="btnLiveExit" class="live-exit" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.2L12 4l8.5 7.2"/><path d="M6 9.6V20h4.6v-5.4h2.8V20H18V9.6"/></svg><span>Home</span></button>
@@ -349,6 +352,13 @@
       <section class="home-sec" aria-labelledby="homePlayHead">
         <div class="home-ch-head home-sec-head"><h3 id="homePlayHead">Play</h3></div>
         <div class="home-tiles">
+        <!-- Gift Glow (gift-glow.js): slice glowing gift boxes tossed up from below for gold coins and gems; endless, with
+             four difficulties and a friend's score to beat (#ggvs=) -->
+        <button class="home-tile" id="btnGiftGlow" type="button">
+          <picture class="tile-ico tile-art" aria-hidden="true"><img src="assets/menu/thumb-giftglow.webp" alt="" width="40" height="40" decoding="async"></picture>
+          <span class="tile-text"><b>Gift Glow</b><small>Slice glowing gifts for gold and gems</small></span>
+          <span class="tile-badge" aria-hidden="true">New</span>
+        </button>
         <button class="home-tile" id="btnChor" type="button">
           <picture class="tile-ico tile-art" aria-hidden="true"><img src="assets/menu/thumb-street.webp" alt="" width="40" height="40" decoding="async"></picture>
           <span class="tile-text"><b>Festival Street</b><small id="tileChor">Keys, crackers and a calm steal · friends watch live</small></span>
@@ -649,6 +659,7 @@
         <label class="set-row col" for="setVolume"><span>Volume</span>
           <input type="range" id="setVolume" min="0" max="1" step="0.05">
         </label>
+        <label class="switch"><span>Background music</span><input type="checkbox" id="setBgMusic"><i></i></label>
       </div>
 
       <div class="set-group">
@@ -824,6 +835,7 @@
           <h3 id="premiumValueTitle">Everything Premium gives you</h3>
           <ul class="premium-vstack" id="premiumStack"></ul>
           <p class="premium-total" id="premiumTotal"></p>
+          <p class="premium-total" id="premiumVsGems" hidden></p>
           <p class="premium-proof" id="premiumProof" hidden></p>
           <p class="premium-easy" id="premiumRefund" hidden>Changed your mind? You can ask Google Play for a refund within 48 hours of buying.</p>
         </section>
@@ -1282,14 +1294,14 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back
         </button>
         <div>
-          <h2 id="tryTitle">Keep lighting this cracker</h2>
+          <h2 id="tryTitle">Gems</h2>
           <p id="tryLine"></p>
         </div>
       </header>
       <div class="modal-body sheet-body">
         <picture class="try-art"><source type="image/webp" srcset="assets/premium/hero-hazaar.webp"><img src="assets/premium/hero-hazaar.webp" alt="" width="1100" height="614" loading="lazy" decoding="async"></picture>
-        <button type="button" class="btn primary" id="btnTryGems"><span aria-hidden="true">💎</span><span>Get gems</span></button>
-        <button type="button" class="btn ghost" id="btnTryPremium"><i class="crown-ico" aria-hidden="true"></i>Light it any time with Premium</button>
+        <button type="button" class="btn primary" id="btnTryGems"><span id="tryGemsLabel">💎</span></button>
+        <button type="button" class="btn ghost" id="btnTryPremium"><i class="crown-ico" aria-hidden="true"></i>Free with Premium</button>
       </div>
     </div>
   </div>
@@ -1882,6 +1894,7 @@
       </div>
       <footer class="modal-foot">
         <button type="button" class="btn ghost" id="btnDuelSteal" hidden>Use their crackers</button>
+        <button type="button" class="btn ghost" id="btnDuelSolo" hidden><span class="btn-ico firework-glyph" aria-hidden="true"></span>Solo show</button>
         <button type="button" class="btn ghost" id="btnDuelChallenge" hidden><span class="btn-ico share-glyph" aria-hidden="true"></span>Challenge a friend</button>
         <button type="button" class="btn primary" id="btnDuelGo"><span class="btn-ico firework-glyph" aria-hidden="true"></span>Start the show</button>
       </footer>
@@ -1904,6 +1917,7 @@
           <li><img class="rule-art" src="assets/menu/glyphs/lantern.webp" alt="" width="32" height="32">Tap the sky lanterns to burst them with fireworks</li>
           <li><img class="rule-art" src="assets/menu/glyphs/combo.webp" alt="" width="32" height="32">Hits in a row multiply your points, up to ×10. A miss resets it</li>
           <li><img class="rule-art" src="assets/menu/glyphs/gold.webp" alt="" width="32" height="32">Gold lanterns are worth triple. You have 30 seconds</li>
+          <li hidden><img class="rule-art" src="assets/menu/glyphs/combo.webp" alt="" width="32" height="32">Every wave is harder: new lanterns and crackers join. A Lantern Frenzy every 30 seconds</li>
         </ul>
         <label class="field" id="rushNameField" hidden>
           <span class="label">Your name <small>shown to the friends you challenge</small></span>
@@ -1926,6 +1940,8 @@
   <script src="diya-path.js"></script>
   <script src="rocket-rush.js"></script>
   <script src="sky-gears.js"></script>
+  <script src="gift-glow.js"></script>
+  <script src="pass-light-stories.js"></script>
   <script src="pass-light.js"></script>
   <script src="character-art.js"></script>
   <script src="drone-show.js"></script>

@@ -10,5 +10,6 @@
   "giftByWin": true,
   "nysky": true,
   "recap": true,
-  "seasonFirst": true
+  "seasonFirst": true,
+  "liveTapFreeSecs": 10
 }
